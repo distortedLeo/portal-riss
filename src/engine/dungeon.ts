@@ -1,10 +1,14 @@
-import { DIMENSION_THEMES, ENEMY_DEFS } from '../content/enemies';
-import { ACTIVE_ITEMS, CHIPS, PASSIVE_ITEMS } from '../content/items';
+import { CHAMPION_INFO, DIMENSION_THEMES, ENEMY_DEFS } from '../content/enemies';
+import { ACTIVE_ITEMS, CHIPS, PASSIVE_ITEMS, TRINKETS } from '../content/items';
 import { SeededRng } from './rng';
 import {
+  DOOR_COL,
+  DOOR_ROW,
   ROOM_COLS,
   ROOM_ROWS,
   TILE_SIZE,
+  type ChampionKind,
+  type DifficultyMode,
   type DimensionId,
   type Dir,
   type EnemyEntity,
@@ -22,6 +26,20 @@ export function allocEntityId(): number {
   return ++nextEntityId;
 }
 
+/**
+ * Crucial reload fix (Agent 10): synchronizes nextEntityId above every persisted ID in the loaded floor!
+ */
+export function syncEntityIdCounter(floor: FloorData): void {
+  let maxId = nextEntityId;
+  for (const room of Object.values(floor.rooms)) {
+    for (const e of room.enemies) if (e.id > maxId) maxId = e.id;
+    for (const p of room.pickups) if (p.id > maxId) maxId = p.id;
+    for (const ped of room.pedestals) if (ped.id > maxId) maxId = ped.id;
+    for (const m of room.machines) if (m.id > maxId) maxId = m.id;
+  }
+  nextEntityId = maxId + 10;
+}
+
 export function roomKey(gx: number, gy: number): string {
   return `${gx},${gy}`;
 }
@@ -34,18 +52,21 @@ export const DIR_OFFSET: Record<Dir, { dx: number; dy: number; opp: Dir }> = {
 };
 
 const DIRS: Dir[] = ['N', 'S', 'W', 'E'];
+const CHAMPIONS: ChampionKind[] = ['red', 'cyan', 'green', 'gold', 'violet', 'shadow'];
 
-// 18+ handcrafted 9x9 interior templates (legend: . floor, R rock, B barrel, P pit, ^ spikes, S slime)
+// 18 handcrafted 9x11 portrait interior templates (legend: . floor, R rock, B barrel, C crate, M slime_pile, P pit, ^ spikes, S slime)
 const COMBAT_TEMPLATES: string[][] = [
   [
     '.........',
-    '.R.....R.',
+    '.R..M..R.',
     '..B...B..',
     '.........',
+    '...C.C...',
     '....R....',
+    '...C.C...',
     '.........',
     '..B...B..',
-    '.R.....R.',
+    '.R..M..R.',
     '.........',
   ],
   [
@@ -54,6 +75,8 @@ const COMBAT_TEMPLATES: string[][] = [
     '..R...R..',
     '....S....',
     '...SSS...',
+    '..C.S.C..',
+    '...SSS...',
     '....S....',
     '..R...R..',
     '..RR.RR..',
@@ -61,90 +84,106 @@ const COMBAT_TEMPLATES: string[][] = [
   ],
   [
     '.........',
-    '.P.....P.',
+    '.PP...PP.',
     '.P..B..P.',
     '.........',
-    '..R...R..',
+    '..R.M.R..',
+    '.........',
+    '..R.M.R..',
     '.........',
     '.P..B..P.',
-    '.P.....P.',
+    '.PP...PP.',
     '.........',
   ],
   [
     '.........',
-    '....R....',
+    '....C....',
     '..R.B.R..',
     '..^...^..',
     '....R....',
+    '..M...M..',
+    '....R....',
     '..^...^..',
     '..R.B.R..',
-    '....R....',
+    '....C....',
     '.........',
   ],
   [
     '.........',
     '..S...S..',
     '.SR...RS.',
-    '.........',
+    '....C....',
     '...P.P...',
-    '.........',
+    '....M....',
+    '...P.P...',
+    '....C....',
     '.SR...RS.',
     '..S...S..',
     '.........',
   ],
   [
     '.........',
-    '.R.R.R.R.',
+    '.R.C.C.R.',
     '.........',
     '.B.....B.',
     '....^....',
+    '..R.M.R..',
+    '....^....',
     '.B.....B.',
     '.........',
-    '.R.R.R.R.',
+    '.R.C.C.R.',
     '.........',
   ],
   [
     '.........',
     '..PP.PP..',
-    '..P...P..',
+    '..P.C.P..',
     '....B....',
     '.........',
+    '..M...M..',
+    '.........',
     '....B....',
-    '..P...P..',
+    '..P.C.P..',
     '..PP.PP..',
     '.........',
   ],
   [
     '.........',
-    '.B.....B.',
+    '.B..M..B.',
     '..R...R..',
     '...S.S...',
     '....R....',
+    '.C.....C.',
+    '....R....',
     '...S.S...',
     '..R...R..',
-    '.B.....B.',
+    '.B..M..B.',
     '.........',
   ],
   [
     '.........',
     '.........',
     '..RRR....',
-    '..R.B....',
+    '..R.B..C.',
     '....^....',
-    '....B.R..',
+    '....M....',
+    '....^....',
+    '.C..B.R..',
     '....RRR..',
     '.........',
     '.........',
   ],
   [
     '.........',
-    '.^.....^.',
+    '.^..C..^.',
     '..R.B.R..',
     '.........',
     '.R.SSS.R.',
+    '....M....',
+    '.R.SSS.R.',
     '.........',
     '..R.B.R..',
-    '.^.....^.',
+    '.^..C..^.',
     '.........',
   ],
   [
@@ -152,7 +191,9 @@ const COMBAT_TEMPLATES: string[][] = [
     '..R...R..',
     '.R..P..R.',
     '....P....',
-    '..B...B..',
+    '..B.C.B..',
+    '....M....',
+    '..B.C.B..',
     '....P....',
     '.R..P..R.',
     '..R...R..',
@@ -160,22 +201,26 @@ const COMBAT_TEMPLATES: string[][] = [
   ],
   [
     '.........',
-    '.S.S.S.S.',
+    '.S.M.M.S.',
     '....R....',
     '..R.B.R..',
     '.........',
+    '..C...C..',
+    '.........',
     '..R.B.R..',
     '....R....',
-    '.S.S.S.S.',
+    '.S.M.M.S.',
     '.........',
   ],
   [
     '.........',
     '..B...B..',
     '...R.R...',
-    '.R.....R.',
+    '.R..C..R.',
     '....P....',
-    '.R.....R.',
+    '....P....',
+    '....P....',
+    '.R..C..R.',
     '...R.R...',
     '..B...B..',
     '.........',
@@ -184,9 +229,11 @@ const COMBAT_TEMPLATES: string[][] = [
     '.........',
     '.RR...RR.',
     '.R..^..R.',
-    '.........',
+    '....M....',
     '..B.R.B..',
     '.........',
+    '..B.R.B..',
+    '....M....',
     '.R..^..R.',
     '.RR...RR.',
     '.........',
@@ -195,9 +242,11 @@ const COMBAT_TEMPLATES: string[][] = [
     '.........',
     '....B....',
     '..S.R.S..',
-    '.S.....S.',
+    '.S..C..S.',
     '..R.^.R..',
-    '.S.....S.',
+    '....M....',
+    '..R.^.R..',
+    '.S..C..S.',
     '..S.R.S..',
     '....B....',
     '.........',
@@ -207,20 +256,25 @@ const COMBAT_TEMPLATES: string[][] = [
     '.P.R.R.P.',
     '.........',
     '..B...B..',
+    '...C.C...',
     '...R.R...',
+    '...C.C...',
     '..B...B..',
     '.........',
     '.P.R.R.P.',
     '.........',
   ],
+  // Loot island template: central treasure behind pit corners!
   [
     '.........',
     '.........',
-    '..^...^..',
-    '..R.B.R..',
-    '.........',
-    '..R.B.R..',
-    '..^...^..',
+    '..PPPPP..',
+    '..P...P..',
+    '..P.C.P..',
+    '....M....',
+    '..P.C.P..',
+    '..P...P..',
+    '..PPPPP..',
     '.........',
     '.........',
   ],
@@ -229,7 +283,9 @@ const COMBAT_TEMPLATES: string[][] = [
     '.R..S..R.',
     '...R.R...',
     '.B..^..B.',
-    '.........',
+    '....C....',
+    '..M...M..',
+    '....C....',
     '.B..^..B.',
     '...R.R...',
     '.R..S..R.',
@@ -253,18 +309,18 @@ function createEmptyGrid(): TileType[][] {
   return tiles;
 }
 
-function clearDoorCorridors(tiles: TileType[][]): void {
-  // Always keep doorway entry corridors completely walkable so player never spawns trapped
+function clearDoorCorridors(tiles: TileType[][], propHp: Record<string, number>): void {
   const safe: Array<[number, number]> = [
-    [5, 1], [5, 2], [4, 1], [6, 1],
-    [5, 9], [5, 8], [4, 9], [6, 9],
-    [1, 5], [2, 5], [1, 4], [1, 6],
-    [9, 5], [8, 5], [9, 4], [9, 6],
-    [5, 5],
+    [DOOR_COL, 1], [DOOR_COL, 2], [DOOR_COL - 1, 1], [DOOR_COL + 1, 1],
+    [DOOR_COL, ROOM_ROWS - 2], [DOOR_COL, ROOM_ROWS - 3], [DOOR_COL - 1, ROOM_ROWS - 2], [DOOR_COL + 1, ROOM_ROWS - 2],
+    [1, DOOR_ROW], [2, DOOR_ROW], [1, DOOR_ROW - 1], [1, DOOR_ROW + 1],
+    [ROOM_COLS - 2, DOOR_ROW], [ROOM_COLS - 3, DOOR_ROW], [ROOM_COLS - 2, DOOR_ROW - 1], [ROOM_COLS - 2, DOOR_ROW + 1],
+    [DOOR_COL, DOOR_ROW],
   ];
   for (const [c, r] of safe) {
-    if (tiles[r][c] !== 'wall') {
+    if (tiles[r]?.[c] && tiles[r][c] !== 'wall') {
       tiles[r][c] = 'floor';
+      delete propHp[`${c},${r}`];
     }
   }
 }
@@ -274,87 +330,155 @@ export function spawnEnemyEntity(
   x: number,
   y: number,
   loopCount: number,
-  rng: SeededRng
+  rng: SeededRng,
+  difficulty: DifficultyMode = 'normal',
+  champion?: ChampionKind,
+  spawnGrace = 0.52
 ): EnemyEntity {
   const def = ENEMY_DEFS[kind];
-  const scale = 1 + loopCount * 0.45;
-  const maxHp = Math.round(def.hp * scale);
+  // Exponential endless scaling (Agent 7)!
+  const loopScale = Math.pow(1.58, loopCount);
+  const diffScale = difficulty === 'chaos' ? 1.25 : 1;
+  const champMult = champion ? CHAMPION_INFO[champion].hpMult : 1;
+  const maxHp = Math.round(def.hp * loopScale * diffScale * champMult);
+
   return {
     id: allocEntityId(),
     kind,
+    champion,
     x,
     y,
     vx: 0,
     vy: 0,
+    kbVx: 0,
+    kbVy: 0,
+    z: 0,
+    vz: 0,
     hp: maxHp,
     maxHp,
-    radius: def.radius,
+    shieldHits: champion === 'cyan' ? 3 : kind === 'boss_hydra' ? 4 : undefined,
+    radius: champion ? Math.round(def.radius * 1.15) : def.radius,
     facing: rng.float(0, Math.PI * 2),
-    stateTimer: rng.float(0.4, 1.3),
-    attackCooldown: rng.float(0.8, 1.7),
+    spawnGrace: def.isBoss ? 0.85 : spawnGrace,
+    stateTimer: rng.float(0.45, 1.25),
+    attackCooldown: def.isBoss ? 1.15 : rng.float(0.85, 1.7),
     telegraphTimer: 0,
     phase: 1,
     hitFlash: 0,
+    hitSquash: 0,
     poisonTimer: 0,
     poisonTick: 0,
     stunTimer: 0,
     freezeTimer: 0,
-    animSeed: rng.float(0, 100),
     shieldAngle: 0,
+    shieldOpenTimer: 0,
+    shieldBlockHits: 0,
+    recentDamage: 0,
+    animSeed: rng.float(0, 100),
   };
 }
 
+/**
+ * Weighted Q1–Q4 pool rolling with achievement unlock gating and cross-pool anti-duplicate fallback!
+ */
 export function rollItemFromPool(
   pool: ItemPool,
   rng: SeededRng,
   usedItemIds: Set<string>,
-  allowActive = true
+  allowActive = true,
+  unlockedAchievements: string[] = [],
+  luck = 0
 ): { itemKind: 'passive' | 'active'; itemId: string } {
+  const isUnlocked = (ach?: string) => !ach || unlockedAchievements.includes(ach);
+
   const passiveCandidates = PASSIVE_ITEMS.filter(
-    (p) => p.pools.includes(pool) && !usedItemIds.has(p.id)
+    (p) => p.pools.includes(pool) && !usedItemIds.has(p.id) && isUnlocked(p.unlockAchievementId)
   );
   const activeCandidates = allowActive
     ? ACTIVE_ITEMS.filter((a) => a.pools.includes(pool) && !usedItemIds.has(a.id))
     : [];
 
-  const wantActive = allowActive && activeCandidates.length > 0 && (passiveCandidates.length === 0 || rng.chance(0.22));
+  const wantActive =
+    allowActive && activeCandidates.length > 0 && (passiveCandidates.length === 0 || rng.chance(0.2));
+
+  const weightedPick = <T extends { quality: 1 | 2 | 3 | 4 }>(list: T[]): T => {
+    const luckBoost = Math.max(0, luck) * 0.04;
+    const weights = list.map((it) => {
+      if (it.quality === 4) return 0.32 + luckBoost;
+      if (it.quality === 3) return 0.72 + luckBoost * 0.5;
+      if (it.quality === 2) return 1.1;
+      return 1.2;
+    });
+    const total = weights.reduce((a, b) => a + b, 0);
+    let r = rng.next() * total;
+    for (let i = 0; i < list.length; i++) {
+      r -= weights[i];
+      if (r <= 0) return list[i];
+    }
+    return list[list.length - 1];
+  };
+
   if (wantActive) {
-    const picked = rng.pick(activeCandidates);
+    const picked = weightedPick(activeCandidates);
     usedItemIds.add(picked.id);
     return { itemKind: 'active', itemId: picked.id };
   }
   if (passiveCandidates.length > 0) {
-    const picked = rng.pick(passiveCandidates);
+    const picked = weightedPick(passiveCandidates);
     usedItemIds.add(picked.id);
     return { itemKind: 'passive', itemId: picked.id };
   }
-  // Fallback if player exhausted pool in deep endless loops
-  const fallback = rng.pick(PASSIVE_ITEMS.filter((p) => !p.weaponOverride));
-  return { itemKind: 'passive', itemId: fallback.id };
+
+  // Cross-pool unused fallback before ever duplicating!
+  const anyUnused = PASSIVE_ITEMS.filter(
+    (p) => !usedItemIds.has(p.id) && !p.weaponOverride && isUnlocked(p.unlockAchievementId)
+  );
+  if (anyUnused.length > 0) {
+    const picked = weightedPick(anyUnused);
+    usedItemIds.add(picked.id);
+    return { itemKind: 'passive', itemId: picked.id };
+  }
+
+  const statFallback = PASSIVE_ITEMS.filter((p) => !p.weaponOverride && p.stats);
+  return { itemKind: 'passive', itemId: rng.pick(statFallback).id };
 }
 
 function populateCombatRoom(
   room: RoomData,
   dimension: DimensionId,
   loopCount: number,
+  difficulty: DifficultyMode,
+  distFromStart: number,
+  tintedBudget: { left: number },
   rng: SeededRng
 ): void {
   const tpl = rng.pick(COMBAT_TEMPLATES);
   const flipX = rng.chance(0.5);
   const flipY = rng.chance(0.5);
 
-  for (let ir = 0; ir < 9; ir++) {
+  for (let ir = 0; ir < 11; ir++) {
     for (let ic = 0; ic < 9; ic++) {
-      const sr = flipY ? 8 - ir : ir;
+      const sr = flipY ? 10 - ir : ir;
       const sc = flipX ? 8 - ic : ic;
       const ch = tpl[sr][sc];
       const r = ir + 1;
       const c = ic + 1;
       if (ch === 'R') {
-        room.tiles[r][c] = rng.chance(0.16) ? 'tinted_rock' : 'rock';
+        if (tintedBudget.left > 0 && rng.chance(0.055)) {
+          room.tiles[r][c] = 'tinted_rock';
+          tintedBudget.left--;
+        } else {
+          room.tiles[r][c] = 'rock';
+        }
       } else if (ch === 'B') {
         room.tiles[r][c] = 'barrel';
-        room.barrelHp[`${c},${r}`] = 8;
+        room.propHp[`${c},${r}`] = 9;
+      } else if (ch === 'C') {
+        room.tiles[r][c] = 'crate';
+        room.propHp[`${c},${r}`] = 7;
+      } else if (ch === 'M') {
+        room.tiles[r][c] = 'slime_pile';
+        room.propHp[`${c},${r}`] = 6;
       } else if (ch === 'P') {
         room.tiles[r][c] = 'pit';
       } else if (ch === '^') {
@@ -364,37 +488,66 @@ function populateCombatRoom(
       }
     }
   }
-  clearDoorCorridors(room.tiles);
+  clearDoorCorridors(room.tiles, room.propHp);
 
+  // Fair Encounter Budget (Agent 7) with 110px safe doorway radius!
   const theme = DIMENSION_THEMES[dimension];
-  const baseCount = dimension === 1 ? rng.int(3, 5) : dimension === 2 ? rng.int(4, 6) : rng.int(4, 7);
-  const enemyCount = Math.min(8, baseCount + Math.min(2, loopCount));
+  const baseBudget =
+    (dimension === 1 ? 6 : dimension === 2 ? 8.5 : 11) +
+    Math.min(3, distFromStart * 0.7) +
+    loopCount * 2.5 +
+    (difficulty === 'chaos' ? 2 : 0);
 
-  const floorSpots: Array<{ c: number; r: number }> = [];
-  for (let r = 2; r <= 8; r++) {
-    for (let c = 2; c <= 8; c++) {
+  const doorPoints = [
+    { x: DOOR_COL * TILE_SIZE + 20, y: TILE_SIZE + 20 },
+    { x: DOOR_COL * TILE_SIZE + 20, y: (ROOM_ROWS - 2) * TILE_SIZE + 20 },
+    { x: TILE_SIZE + 20, y: DOOR_ROW * TILE_SIZE + 20 },
+    { x: (ROOM_COLS - 2) * TILE_SIZE + 20, y: DOOR_ROW * TILE_SIZE + 20 },
+  ];
+
+  const floorSpots: Array<{ x: number; y: number }> = [];
+  for (let r = 2; r <= ROOM_ROWS - 3; r++) {
+    for (let c = 2; c <= ROOM_COLS - 3; c++) {
       if (room.tiles[r][c] === 'floor') {
-        // Keep away from immediate door entry edges
-        const nearDoor =
-          (c === 5 && (r <= 2 || r >= 8)) || (r === 5 && (c <= 2 || c >= 8));
-        if (!nearDoor) floorSpots.push({ c, r });
+        const x = c * TILE_SIZE + TILE_SIZE * 0.5;
+        const y = r * TILE_SIZE + TILE_SIZE * 0.5;
+        const tooCloseToDoor = doorPoints.some((dp) => Math.hypot(dp.x - x, dp.y - y) < 110);
+        if (!tooCloseToDoor) floorSpots.push({ x, y });
       }
     }
   }
   rng.shuffle(floorSpots);
 
-  for (let i = 0; i < Math.min(enemyCount, floorSpots.length); i++) {
-    const spot = floorSpots[i];
+  const typeCounts: Partial<Record<EnemyKind, number>> = {};
+  const champChance = Math.min(
+    0.45,
+    (dimension === 1 ? 0.1 : dimension === 2 ? 0.16 : 0.22) + loopCount * 0.08 + (difficulty === 'chaos' ? 0.08 : 0)
+  );
+
+  let budgetLeft = baseBudget;
+  let spotIdx = 0;
+  let attempts = 0;
+  const maxEnemies = Math.min(7, 4 + dimension + Math.min(2, loopCount));
+
+  while (budgetLeft >= 1.5 && room.enemies.length < maxEnemies && spotIdx < floorSpots.length && attempts < 24) {
+    attempts++;
     const kind = rng.pick(theme.enemyPool);
-    room.enemies.push(
-      spawnEnemyEntity(
-        kind,
-        spot.c * TILE_SIZE + TILE_SIZE * 0.5,
-        spot.r * TILE_SIZE + TILE_SIZE * 0.5,
-        loopCount,
-        rng
-      )
-    );
+    const def = ENEMY_DEFS[kind];
+    const cap = kind === 'shield_guard' || kind === 'synapse_leech' || kind === 'tentacle_worm' || kind === 'slime_hive' ? 2 : 3;
+    if ((typeCounts[kind] ?? 0) >= cap) continue;
+    if (def.dangerCost > budgetLeft + 0.5 && room.enemies.length >= 2) continue;
+
+    const spot = floorSpots[spotIdx++];
+    const champion = rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
+    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion));
+    typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
+    budgetLeft -= def.dangerCost + (champion ? 1.2 : 0);
+  }
+
+  // Guarantee at least 2 enemies in every combat room
+  while (room.enemies.length < 2 && spotIdx < floorSpots.length) {
+    const spot = floorSpots[spotIdx++];
+    room.enemies.push(spawnEnemyEntity(rng.pick(theme.enemyPool), spot.x, spot.y, loopCount, rng, difficulty));
   }
 }
 
@@ -402,16 +555,20 @@ export function generateFloor(
   dimension: DimensionId,
   loopCount: number,
   rng: SeededRng,
-  usedItemIds: Set<string>
+  usedItemIds: Set<string>,
+  difficulty: DifficultyMode = 'normal',
+  unlockedAchievements: string[] = [],
+  luck = 0,
+  allianzChance = 0.25
 ): FloorData {
   const theme = DIMENSION_THEMES[dimension];
-  const targetRoomCount = dimension === 1 ? 8 : dimension === 2 ? 10 : 12;
+  // Expanded room counts so Shop economy & Active Item charges shine (Agent 7)!
+  const targetRoomCount = dimension === 1 ? 10 : dimension === 2 ? 12 : 14;
 
-  // Isaac-style BFS expansion avoiding 2x2 loops so dead-ends exist naturally
   let coords: Array<{ gx: number; gy: number }> = [];
   let coordSet = new Set<string>();
 
-  for (let attempt = 0; attempt < 25; attempt++) {
+  for (let attempt = 0; attempt < 30; attempt++) {
     coords = [{ gx: 0, gy: 0 }];
     coordSet = new Set(['0,0']);
     const queue: Array<{ gx: number; gy: number }> = [{ gx: 0, gy: 0 }];
@@ -428,7 +585,6 @@ export function generateFloor(
         if (coordSet.has(nk)) continue;
         if (Math.abs(nx) > 3 || Math.abs(ny) > 3) continue;
 
-        // Count existing neighbors of candidate cell — prefer <= 1 neighbor for clean Isaac branching
         let adj = 0;
         for (const d2 of DIRS) {
           if (coordSet.has(roomKey(nx + DIR_OFFSET[d2].dx, ny + DIR_OFFSET[d2].dy))) adj++;
@@ -445,7 +601,6 @@ export function generateFloor(
       }
     }
 
-    // Count non-start dead-ends
     const deadEnds = coords.filter((c) => {
       if (c.gx === 0 && c.gy === 0) return false;
       let n = 0;
@@ -454,10 +609,10 @@ export function generateFloor(
       }
       return n === 1;
     });
-    if (coords.length >= targetRoomCount && deadEnds.length >= 3) break;
+    if (coords.length >= targetRoomCount && deadEnds.length >= 4) break;
   }
 
-  // Compute BFS distance from start (0,0)
+  // BFS distances from start (0,0)
   const distMap = new Map<string, number>();
   distMap.set('0,0', 0);
   const bfsQ: Array<{ gx: number; gy: number }> = [{ gx: 0, gy: 0 }];
@@ -475,11 +630,8 @@ export function generateFloor(
     }
   }
 
-  // Classify room types
   const typeMap = new Map<string, RoomType>();
-  for (const c of coords) {
-    typeMap.set(roomKey(c.gx, c.gy), 'combat');
-  }
+  for (const c of coords) typeMap.set(roomKey(c.gx, c.gy), 'combat');
   typeMap.set('0,0', 'start');
 
   const nonStart = coords.filter((c) => !(c.gx === 0 && c.gy === 0));
@@ -494,37 +646,47 @@ export function generateFloor(
     (a, b) => (distMap.get(roomKey(b.gx, b.gy)) ?? 0) - (distMap.get(roomKey(a.gx, a.gy)) ?? 0)
   );
 
-  // Boss room: farthest dead-end (or farthest room)
+  // Boss at farthest dead-end
   const bossCoord = deadEnds[0] ?? byDistDesc[0];
   const bossKey = roomKey(bossCoord.gx, bossCoord.gy);
   typeMap.set(bossKey, 'boss');
 
-  const pickSpecial = (exclude: Set<string>): string | null => {
+  // Avoid clustering all special rooms at dist 1 from start (Agent 3)!
+  const pickSpecial = (exclude: Set<string>, preferFar = true): string | null => {
+    const farDead = deadEnds.find((c) => !exclude.has(roomKey(c.gx, c.gy)) && (distMap.get(roomKey(c.gx, c.gy)) ?? 0) >= 2);
+    if (preferFar && farDead) return roomKey(farDead.gx, farDead.gy);
     const freeDead = deadEnds.find((c) => !exclude.has(roomKey(c.gx, c.gy)));
     if (freeDead) return roomKey(freeDead.gx, freeDead.gy);
-    const freeAny = nonStart.find((c) => !exclude.has(roomKey(c.gx, c.gy)));
-    return freeAny ? roomKey(freeAny.gx, freeAny.gy) : null;
+    const farAny = byDistDesc.find((c) => !exclude.has(roomKey(c.gx, c.gy)));
+    return farAny ? roomKey(farAny.gx, farAny.gy) : null;
   };
 
   const claimed = new Set<string>(['0,0', bossKey]);
-  const treasureKey = pickSpecial(claimed);
+  const treasureKey = pickSpecial(claimed, true);
   if (treasureKey) {
     typeMap.set(treasureKey, 'treasure');
     claimed.add(treasureKey);
   }
-  const shopKey = pickSpecial(claimed);
+  const shopKey = pickSpecial(claimed, true);
   if (shopKey) {
     typeMap.set(shopKey, 'shop');
     claimed.add(shopKey);
   }
-  const glitchKey = pickSpecial(claimed);
+  const glitchKey = pickSpecial(claimed, true);
   if (glitchKey) {
     typeMap.set(glitchKey, 'glitch');
     claimed.add(glitchKey);
   }
+  // Arcade room on Dim 2+ (Blood Donation + Slot Machine!)
+  if (dimension >= 2 || loopCount > 0) {
+    const arcadeKey = pickSpecial(claimed, false);
+    if (arcadeKey) {
+      typeMap.set(arcadeKey, 'arcade');
+      claimed.add(arcadeKey);
+    }
+  }
 
-  // Place Secret Room adjacent to >= 2 non-boss rooms (fallback >= 1 non-boss room)
-  let secretCoord: { gx: number; gy: number } | null = null;
+  // Secret Room (prefer >= 2 adjacent non-boss rooms, avoid touching Treasure if possible!)
   const candidateSecrets: Array<{ gx: number; gy: number; score: number }> = [];
   const checked = new Set<string>();
   for (const c of coords) {
@@ -536,28 +698,40 @@ export function generateFloor(
       checked.add(sk);
       let adjNormal = 0;
       let touchesBoss = false;
+      let touchesTreasure = false;
       for (const d2 of DIRS) {
         const nk = roomKey(sx + DIR_OFFSET[d2].dx, sy + DIR_OFFSET[d2].dy);
         if (coordSet.has(nk)) {
           if (nk === bossKey) touchesBoss = true;
-          else adjNormal++;
+          else {
+            if (nk === treasureKey) touchesTreasure = true;
+            adjNormal++;
+          }
         }
       }
       if (!touchesBoss && adjNormal >= 1) {
-        candidateSecrets.push({ gx: sx, gy: sy, score: adjNormal * 10 - (Math.abs(sx) + Math.abs(sy)) });
+        candidateSecrets.push({
+          gx: sx,
+          gy: sy,
+          score: adjNormal * 12 - (touchesTreasure ? 6 : 0) - (Math.abs(sx) + Math.abs(sy)),
+        });
       }
     }
   }
   candidateSecrets.sort((a, b) => b.score - a.score);
   if (candidateSecrets.length > 0) {
-    secretCoord = { gx: candidateSecrets[0].gx, gy: candidateSecrets[0].gy };
-    const sk = roomKey(secretCoord.gx, secretCoord.gy);
-    coords.push(secretCoord);
+    const sec = { gx: candidateSecrets[0].gx, gy: candidateSecrets[0].gy };
+    const sk = roomKey(sec.gx, sec.gy);
+    coords.push(sec);
     coordSet.add(sk);
     typeMap.set(sk, 'secret');
   }
 
-  // Build RoomData objects
+  // Cap Tinted Rocks strictly to 2 per floor (Agent 3 & 7)!
+  const tintedBudget = { left: 2 };
+  const bossKind = rng.pick(theme.bossPool);
+  const shopItemPrice = dimension === 1 ? 10 : dimension === 2 ? 12 : 15;
+
   const rooms: Record<string, RoomData> = {};
   for (const c of coords) {
     const key = roomKey(c.gx, c.gy);
@@ -568,7 +742,7 @@ export function generateFloor(
       gy: c.gy,
       type,
       tiles: createEmptyGrid(),
-      barrelHp: {},
+      propHp: {},
       doors: {},
       visited: type === 'start',
       cleared: type !== 'combat' && type !== 'boss',
@@ -576,69 +750,150 @@ export function generateFloor(
       enemies: [],
       pickups: [],
       pedestals: [],
+      machines: [],
+      decals: [],
       decorSeed: rng.int(1, 999999),
     };
 
     if (type === 'combat') {
-      populateCombatRoom(room, dimension, loopCount, rng);
+      populateCombatRoom(
+        room,
+        dimension,
+        loopCount,
+        difficulty,
+        distMap.get(key) ?? 1,
+        tintedBudget,
+        rng
+      );
     } else if (type === 'treasure') {
-      // Corner decorative rocks + centered pedestal
+      // Corner decor rocks + Choice Treasure (25% chance: pick 1 of 2!)
       room.tiles[2][2] = 'rock';
       room.tiles[2][8] = 'rock';
-      room.tiles[8][2] = 'rock';
-      room.tiles[8][8] = 'rock';
-      const rolled = rollItemFromPool('treasure', rng, usedItemIds, true);
-      room.pedestals.push({
-        id: allocEntityId(),
-        x: 5.5 * TILE_SIZE,
-        y: 5.5 * TILE_SIZE,
-        itemKind: rolled.itemKind,
-        itemId: rolled.itemId,
-        taken: false,
-      });
+      room.tiles[10][2] = 'rock';
+      room.tiles[10][8] = 'rock';
+      if (rng.chance(0.28)) {
+        const a = rollItemFromPool('treasure', rng, usedItemIds, true, unlockedAchievements, luck);
+        const b = rollItemFromPool('treasure', rng, usedItemIds, true, unlockedAchievements, luck);
+        room.pedestals.push(
+          {
+            id: allocEntityId(),
+            x: 3.8 * TILE_SIZE,
+            y: 6.5 * TILE_SIZE,
+            itemKind: a.itemKind,
+            itemId: a.itemId,
+            choiceGroup: 1,
+            taken: false,
+          },
+          {
+            id: allocEntityId(),
+            x: 7.2 * TILE_SIZE,
+            y: 6.5 * TILE_SIZE,
+            itemKind: b.itemKind,
+            itemId: b.itemId,
+            choiceGroup: 1,
+            taken: false,
+          }
+        );
+      } else {
+        const rolled = rollItemFromPool('treasure', rng, usedItemIds, true, unlockedAchievements, luck);
+        room.pedestals.push({
+          id: allocEntityId(),
+          x: 5.5 * TILE_SIZE,
+          y: 6.5 * TILE_SIZE,
+          itemKind: rolled.itemKind,
+          itemId: rolled.itemId,
+          taken: false,
+        });
+      }
     } else if (type === 'shop') {
-      room.hasRerollMachine = true;
-      room.rerollCost = 5;
-      // 1 pedestal item (15 coins) + 3 pickups (heart, bomb, key/shield/chip)
-      const shopItem = rollItemFromPool('shop', rng, usedItemIds, true);
+      // Blorg stands behind a counter safely at (2.8, 3.0), NEVER blocking North door spawn!
+      room.machines.push({
+        id: allocEntityId(),
+        kind: 'reroll',
+        x: 8.3 * TILE_SIZE,
+        y: 3.1 * TILE_SIZE,
+        cost: 4,
+        uses: 0,
+        broken: false,
+        cooldown: 0,
+      });
+
+      const shopItem = rollItemFromPool('shop', rng, usedItemIds, true, unlockedAchievements, luck);
       room.pedestals.push({
         id: allocEntityId(),
-        x: 3.5 * TILE_SIZE,
-        y: 5.5 * TILE_SIZE,
+        x: 3.1 * TILE_SIZE,
+        y: 6.4 * TILE_SIZE,
         itemKind: shopItem.itemKind,
         itemId: shopItem.itemId,
-        priceCoins: 15,
+        priceCoins: shopItemPrice,
         taken: false,
       });
-      const shopPickups: Array<{ kind: PickupEntity['kind']; price: number; chipId?: string }> = [
+
+      const shopPickups: Array<{ kind: PickupEntity['kind']; price: number; chipId?: string; trinketId?: string }> = [
         { kind: 'heart_full', price: 3 },
         { kind: 'shield_heart', price: 5 },
         { kind: rng.chance(0.5) ? 'bomb' : 'key', price: 4 },
-        { kind: 'chip', price: 6, chipId: rng.pick(CHIPS).id },
+        rng.chance(0.5)
+          ? { kind: 'chip', price: 5, chipId: rng.pick(CHIPS).id }
+          : { kind: 'trinket', price: 6, trinketId: rng.pick(TRINKETS).id },
       ];
       shopPickups.forEach((sp, idx) => {
         room.pickups.push({
           id: allocEntityId(),
           kind: sp.kind,
-          x: (5.2 + idx * 1.15) * TILE_SIZE,
-          y: 5.6 * TILE_SIZE,
+          x: (4.9 + idx * 1.15) * TILE_SIZE,
+          y: 6.5 * TILE_SIZE,
           vx: 0,
           vy: 0,
           price: sp.price,
           chipId: sp.chipId,
+          trinketId: sp.trinketId,
           bobPhase: idx * 1.1,
         });
       });
+    } else if (type === 'arcade') {
+      // Blood Donation Machine + Blorg Slot Machine!
+      room.machines.push(
+        {
+          id: allocEntityId(),
+          kind: 'blood',
+          x: 3.4 * TILE_SIZE,
+          y: 6.5 * TILE_SIZE,
+          cost: 1, // 1 half-heart
+          uses: 0,
+          broken: false,
+          cooldown: 0,
+        },
+        {
+          id: allocEntityId(),
+          kind: 'slot',
+          x: 7.6 * TILE_SIZE,
+          y: 6.5 * TILE_SIZE,
+          cost: 1, // 1 coin
+          uses: 0,
+          broken: false,
+          cooldown: 0,
+        }
+      );
+      room.pickups.push({
+        id: allocEntityId(),
+        kind: 'coin',
+        x: 5.5 * TILE_SIZE,
+        y: 8.6 * TILE_SIZE,
+        vx: 0,
+        vy: 0,
+        bobPhase: 0,
+      });
     } else if (type === 'secret') {
-      // Secret bonus: coins, tinted rocks, and 50% chance for a free secret pedestal or gold chest
       room.tiles[2][2] = 'tinted_rock';
-      room.tiles[2][8] = 'tinted_rock';
-      if (rng.chance(0.55)) {
-        const secItem = rollItemFromPool('secret', rng, usedItemIds, true);
+      room.tiles[2][8] = 'crate';
+      room.propHp['8,2'] = 7;
+      if (rng.chance(0.6)) {
+        const secItem = rollItemFromPool('secret', rng, usedItemIds, true, unlockedAchievements, luck);
         room.pedestals.push({
           id: allocEntityId(),
           x: 5.5 * TILE_SIZE,
-          y: 5.2 * TILE_SIZE,
+          y: 6.0 * TILE_SIZE,
           itemKind: secItem.itemKind,
           itemId: secItem.itemId,
           taken: false,
@@ -648,7 +903,7 @@ export function generateFloor(
           id: allocEntityId(),
           kind: 'chest_gold',
           x: 5.5 * TILE_SIZE,
-          y: 5.2 * TILE_SIZE,
+          y: 6.0 * TILE_SIZE,
           vx: 0,
           vy: 0,
           bobPhase: 0,
@@ -658,52 +913,55 @@ export function generateFloor(
         room.pickups.push({
           id: allocEntityId(),
           kind: i === 0 ? 'coin_5' : 'coin',
-          x: (3.8 + i * 1.1) * TILE_SIZE,
-          y: 6.9 * TILE_SIZE,
+          x: (3.6 + i * 1.2) * TILE_SIZE,
+          y: 8.2 * TILE_SIZE,
           vx: 0,
           vy: 0,
           bobPhase: i,
         });
       }
     } else if (type === 'glitch') {
-      // Risk arena: gold chest in center triggers 2 waves!
       room.tiles[3][3] = 'barrel';
-      room.barrelHp['3,3'] = 8;
+      room.propHp['3,3'] = 9;
       room.tiles[3][7] = 'barrel';
-      room.barrelHp['7,3'] = 8;
-      room.tiles[7][3] = 'barrel';
-      room.barrelHp['3,7'] = 8;
-      room.tiles[7][7] = 'barrel';
-      room.barrelHp['7,7'] = 8;
+      room.propHp['7,3'] = 9;
+      room.tiles[9][3] = 'barrel';
+      room.propHp['3,9'] = 9;
+      room.tiles[9][7] = 'barrel';
+      room.propHp['7,9'] = 9;
       room.pickups.push({
         id: allocEntityId(),
         kind: 'chest_gold',
         x: 5.5 * TILE_SIZE,
-        y: 5.5 * TILE_SIZE,
+        y: 6.5 * TILE_SIZE,
         vx: 0,
         vy: 0,
         bobPhase: 0,
       });
     } else if (type === 'boss') {
-      // Clean spacious arena with 4 corner rocks/barrels for cover
       if (dimension === 1) {
-        room.tiles[2][2] = 'barrel';
-        room.barrelHp['2,2'] = 8;
-        room.tiles[8][8] = 'barrel';
-        room.barrelHp['8,8'] = 8;
+        room.tiles[3][2] = 'barrel';
+        room.propHp['2,3'] = 9;
+        room.tiles[9][8] = 'barrel';
+        room.propHp['8,9'] = 9;
       } else if (dimension === 2) {
         room.tiles[3][3] = 'slime';
-        room.tiles[7][7] = 'slime';
+        room.tiles[9][7] = 'slime';
+      } else {
+        room.tiles[4][2] = 'rock';
+        room.tiles[8][8] = 'rock';
       }
-      room.enemies.push(
-        spawnEnemyEntity(theme.bossKind, 5.5 * TILE_SIZE, 4.2 * TILE_SIZE, loopCount, rng)
-      );
+      // Spawn boss dead-center with generous 0.85s grace period!
+      const boss = spawnEnemyEntity(bossKind, 5.5 * TILE_SIZE, 6.2 * TILE_SIZE, loopCount, rng, difficulty, undefined, 0.85);
+      room.enemies.push(boss);
+      room.bossTotalMaxHp = boss.maxHp;
+      room.bossName = ENEMY_DEFS[bossKind].name;
     }
 
     rooms[key] = room;
   }
 
-  // Link doors between adjacent rooms
+  // Link doors symmetrically
   for (const room of Object.values(rooms)) {
     for (const dir of DIRS) {
       const nk = roomKey(room.gx + DIR_OFFSET[dir].dx, room.gy + DIR_OFFSET[dir].dy);
@@ -721,6 +979,7 @@ export function generateFloor(
         locked: lockedTreasure,
         hidden: isSecretEdge && room.type !== 'secret',
         open: room.cleared && !lockedTreasure && !(isSecretEdge && room.type !== 'secret'),
+        animClose: room.cleared ? 0 : 1,
       };
     }
   }
@@ -733,42 +992,49 @@ export function generateFloor(
     rooms,
     startKey: '0,0',
     bossKey,
+    bossKind,
     tookRedDamageOnFloor: false,
     pactSpawned: false,
+    pactUsed: false,
+    allianzChance,
   };
 }
 
-export function attachPactRoomToBoss(
+export function attachSpecialDealRoomToBoss(
   floor: FloorData,
+  kind: 'pact' | 'allianz',
   rng: SeededRng,
-  usedItemIds: Set<string>
+  usedItemIds: Set<string>,
+  unlockedAchievements: string[] = [],
+  luck = 0
 ): Dir | null {
   const bossRoom = floor.rooms[floor.bossKey];
   if (!bossRoom || floor.pactSpawned) return null;
 
-  // Find a free wall direction on the boss room
   const freeDir = DIRS.find((d) => !bossRoom.doors[d]);
   if (!freeDir) return null;
 
   const px = bossRoom.gx + DIR_OFFSET[freeDir].dx;
   const py = bossRoom.gy + DIR_OFFSET[freeDir].dy;
-  const pKey = `pact_${px}_${py}`;
+  const pKey = `${kind}_${px}_${py}`;
 
-  const itemA = rollItemFromPool('pact', rng, usedItemIds, false);
-  const itemB = rollItemFromPool('pact', rng, usedItemIds, true);
+  const pool: ItemPool = kind === 'allianz' ? 'allianz' : 'pact';
+  const itemA = rollItemFromPool(pool, rng, usedItemIds, false, unlockedAchievements, luck);
+  const itemB = rollItemFromPool(pool, rng, usedItemIds, true, unlockedAchievements, luck);
 
-  const costFor = (itemId: string): number => {
+  const costFor = (itemId: string): number | undefined => {
+    if (kind === 'allianz') return undefined; // Allianz Vault is FREE (pick 1 of 2)!
     const p = PASSIVE_ITEMS.find((x) => x.id === itemId);
     return p?.pactCostHearts ?? 1;
   };
 
-  const pactRoom: RoomData = {
+  const dealRoom: RoomData = {
     key: pKey,
     gx: px,
     gy: py,
-    type: 'pact',
+    type: kind,
     tiles: createEmptyGrid(),
-    barrelHp: {},
+    propHp: {},
     doors: {
       [DIR_OFFSET[freeDir].opp]: {
         dir: DIR_OFFSET[freeDir].opp,
@@ -777,6 +1043,7 @@ export function attachPactRoomToBoss(
         locked: false,
         hidden: false,
         open: true,
+        animClose: 0,
       },
     },
     visited: false,
@@ -787,34 +1054,39 @@ export function attachPactRoomToBoss(
     pedestals: [
       {
         id: allocEntityId(),
-        x: 3.8 * TILE_SIZE,
-        y: 5.5 * TILE_SIZE,
+        x: 3.7 * TILE_SIZE,
+        y: 6.8 * TILE_SIZE,
         itemKind: itemA.itemKind,
         itemId: itemA.itemId,
         priceHearts: costFor(itemA.itemId),
+        choiceGroup: kind === 'allianz' ? 2 : undefined,
         taken: false,
       },
       {
         id: allocEntityId(),
-        x: 7.2 * TILE_SIZE,
-        y: 5.5 * TILE_SIZE,
+        x: 7.3 * TILE_SIZE,
+        y: 6.8 * TILE_SIZE,
         itemKind: itemB.itemKind,
         itemId: itemB.itemId,
         priceHearts: costFor(itemB.itemId),
+        choiceGroup: kind === 'allianz' ? 2 : undefined,
         taken: false,
       },
     ],
+    machines: [],
+    decals: [],
     decorSeed: rng.int(1, 999999),
   };
 
-  floor.rooms[pKey] = pactRoom;
+  floor.rooms[pKey] = dealRoom;
   bossRoom.doors[freeDir] = {
     dir: freeDir,
     targetKey: pKey,
-    targetType: 'pact',
+    targetType: kind,
     locked: false,
     hidden: false,
     open: true,
+    animClose: 0,
   };
   floor.pactSpawned = true;
   return freeDir;
@@ -823,7 +1095,9 @@ export function attachPactRoomToBoss(
 export function rerollRoomPedestals(
   room: RoomData,
   rng: SeededRng,
-  usedItemIds: Set<string>
+  usedItemIds: Set<string>,
+  unlockedAchievements: string[] = [],
+  luck = 0
 ): boolean {
   const activePedestals = room.pedestals.filter((p) => !p.taken);
   if (activePedestals.length === 0) return false;
@@ -832,16 +1106,24 @@ export function rerollRoomPedestals(
       ? 'shop'
       : room.type === 'pact'
         ? 'pact'
-        : room.type === 'secret'
-          ? 'secret'
-          : room.type === 'boss'
-            ? 'boss'
-            : 'treasure';
+        : room.type === 'allianz'
+          ? 'allianz'
+          : room.type === 'secret'
+            ? 'secret'
+            : room.type === 'boss'
+              ? 'boss'
+              : 'treasure';
 
   for (const ped of activePedestals) {
-    const rolled = rollItemFromPool(pool, rng, usedItemIds, true);
+    const rolled = rollItemFromPool(pool, rng, usedItemIds, true, unlockedAchievements, luck);
     ped.itemKind = rolled.itemKind;
     ped.itemId = rolled.itemId;
+    ped.storedCharge = undefined;
+    // Properly update pact heart cost when rerolling inside Pact room (Agent 7 & 10)!
+    if (room.type === 'pact') {
+      const def = PASSIVE_ITEMS.find((x) => x.id === rolled.itemId);
+      ped.priceHearts = def?.pactCostHearts ?? 1;
+    }
   }
   return true;
 }
@@ -850,51 +1132,62 @@ export function createWaveEnemies(
   dimension: DimensionId,
   loopCount: number,
   wave: number,
+  playerX: number,
+  playerY: number,
+  difficulty: DifficultyMode,
   rng: SeededRng
 ): EnemyEntity[] {
   const theme = DIMENSION_THEMES[dimension];
   const count = wave === 1 ? 3 + dimension : 4 + dimension;
   const spots: Array<[number, number]> = [
-    [2.5, 2.5], [8.5, 2.5], [2.5, 8.5], [8.5, 8.5],
-    [5.5, 2.5], [5.5, 8.5], [2.5, 5.5], [8.5, 5.5],
+    [2.5, 2.5], [8.5, 2.5], [2.5, 10.5], [8.5, 10.5],
+    [5.5, 2.5], [5.5, 10.5], [2.5, 6.5], [8.5, 6.5],
   ];
-  rng.shuffle(spots);
+  // Filter spots at least 120px away from player so Wave 2 NEVER spawns on top of you (Agent 7)!
+  const safeSpots = spots.filter(([cx, cy]) => Math.hypot(cx * TILE_SIZE - playerX, cy * TILE_SIZE - playerY) >= 120);
+  const poolSpots = safeSpots.length >= count ? safeSpots : spots;
+  rng.shuffle(poolSpots);
+
   const out: EnemyEntity[] = [];
-  for (let i = 0; i < Math.min(count, spots.length); i++) {
+  for (let i = 0; i < Math.min(count, poolSpots.length); i++) {
+    const champ = wave === 2 && i === 0 ? rng.pick(CHAMPIONS) : undefined;
     out.push(
       spawnEnemyEntity(
         rng.pick(theme.enemyPool),
-        spots[i][0] * TILE_SIZE,
-        spots[i][1] * TILE_SIZE,
+        poolSpots[i][0] * TILE_SIZE,
+        poolSpots[i][1] * TILE_SIZE,
         loopCount,
-        rng
+        rng,
+        difficulty,
+        champ,
+        0.65
       )
     );
   }
   return out;
 }
 
-export function spawnShopRestock(room: RoomData, rng: SeededRng): void {
-  // Spawn a random chip or pickup on room clear/reward
+export function spawnRoomReward(room: RoomData, rng: SeededRng, luck = 0, x = 5.5 * TILE_SIZE, y = 6.5 * TILE_SIZE): void {
   const roll = rng.next();
-  const kind: PickupEntity['kind'] =
-    roll < 0.35
-      ? 'coin'
-      : roll < 0.55
-        ? 'heart_half'
-        : roll < 0.72
-          ? 'bomb'
-          : roll < 0.86
-            ? 'key'
-            : 'chip';
+  let kind: PickupEntity['kind'];
+  if (roll < 0.28) kind = rng.chance(0.16 + luck * 0.02) ? 'coin_5' : 'coin';
+  else if (roll < 0.48) kind = rng.chance(0.45) ? 'heart_full' : 'heart_half';
+  else if (roll < 0.62) kind = 'bomb';
+  else if (roll < 0.74) kind = 'key';
+  else if (roll < 0.82) kind = 'battery';
+  else if (roll < 0.92) kind = 'chip';
+  else if (roll < 0.97) kind = 'trinket';
+  else kind = 'chest_normal';
+
   room.pickups.push({
     id: allocEntityId(),
     kind,
-    x: 5.5 * TILE_SIZE + rng.float(-18, 18),
-    y: 5.5 * TILE_SIZE + rng.float(-18, 18),
-    vx: rng.float(-40, 40),
-    vy: rng.float(-40, 40),
+    x: Math.max(TILE_SIZE + 20, Math.min((ROOM_COLS - 1) * TILE_SIZE - 20, x + rng.float(-16, 16))),
+    y: Math.max(TILE_SIZE + 20, Math.min((ROOM_ROWS - 1) * TILE_SIZE - 20, y + rng.float(-16, 16))),
+    vx: rng.float(-35, 35),
+    vy: rng.float(-35, 35),
     chipId: kind === 'chip' ? rng.pick(CHIPS).id : undefined,
+    trinketId: kind === 'trinket' ? rng.pick(TRINKETS).id : undefined,
     bobPhase: rng.float(0, 6),
   });
 }

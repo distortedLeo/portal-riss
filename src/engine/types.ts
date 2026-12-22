@@ -1,8 +1,10 @@
 export const ROOM_COLS = 11;
-export const ROOM_ROWS = 11;
+export const ROOM_ROWS = 13; // Native mobile portrait 11x13 (9x11 walkable) — eliminates black letterbox bars!
 export const TILE_SIZE = 40;
 export const ROOM_WIDTH = ROOM_COLS * TILE_SIZE; // 440
-export const ROOM_HEIGHT = ROOM_ROWS * TILE_SIZE; // 440
+export const ROOM_HEIGHT = ROOM_ROWS * TILE_SIZE; // 520
+export const DOOR_COL = 5;
+export const DOOR_ROW = 6;
 
 export type Dir = 'N' | 'S' | 'W' | 'E';
 
@@ -12,6 +14,8 @@ export type TileType =
   | 'rock'
   | 'tinted_rock'
   | 'barrel'
+  | 'crate'
+  | 'slime_pile'
   | 'pit'
   | 'spikes'
   | 'slime';
@@ -23,14 +27,19 @@ export type RoomType =
   | 'shop'
   | 'secret'
   | 'glitch'
+  | 'arcade'
   | 'boss'
-  | 'pact';
+  | 'pact'
+  | 'allianz';
 
 export type DimensionId = 1 | 2 | 3;
-
 export type CharacterId = 'vex' | 'milo' | 'drone09' | 'gurkvex';
-
-export type WeaponOverride = 'none' | 'beam' | 'ring' | 'saw';
+export type DifficultyMode = 'normal' | 'chaos';
+export type WeaponOverride = 'beam' | 'ring' | 'saw';
+export type ItemQuality = 1 | 2 | 3 | 4;
+export type ItemPool = 'treasure' | 'shop' | 'boss' | 'pact' | 'allianz' | 'secret';
+export type ItemTag = 'cronenberg' | 'swarm' | 'cyborg' | 'cosmic';
+export type TransformationId = ItemTag;
 
 export type MutationTag =
   | 'third_eye'
@@ -46,22 +55,22 @@ export type MutationTag =
   | 'mini_size'
   | 'thorns'
   | 'xray_glasses'
-  | 'drunk_blush';
-
-export type ItemPool = 'treasure' | 'shop' | 'boss' | 'pact' | 'secret';
+  | 'drunk_blush'
+  | 'halo_ring';
 
 export interface StatDeltas {
-  maxRedHearts?: number; // in half-hearts (2 = 1 full heart)
+  maxRedHearts?: number; // half-hearts (2 = 1 full container)
   healRed?: number;
-  shieldHearts?: number; // in half-hearts (2 = 1 full shield heart)
+  shieldHearts?: number; // half-hearts
   damage?: number;
   damageMult?: number;
-  fireRate?: number; // shots/sec delta
+  fireRate?: number;
   shotSpeed?: number;
   range?: number;
   moveSpeed?: number;
   luck?: number;
   projectileSize?: number;
+  knockback?: number;
   coins?: number;
   bombs?: number;
   keys?: number;
@@ -72,15 +81,17 @@ export interface PassiveItemDef {
   name: string;
   subtitle: string;
   quote: string;
-  icon: string;
+  iconKey: string;
   color: string;
+  quality: ItemQuality;
   pools: ItemPool[];
+  tags?: ItemTag[];
   stats?: StatDeltas;
   weaponOverride?: WeaponOverride;
   mutation?: MutationTag;
   synergy?: Partial<SynergyFlags>;
-  pactCostHearts?: number; // in full red heart containers (1 or 2)
-  unlockRequirement?: string;
+  pactCostHearts?: number; // 1 or 2 full containers
+  unlockAchievementId?: string;
 }
 
 export interface ActiveItemDef {
@@ -89,11 +100,36 @@ export interface ActiveItemDef {
   shortName: string;
   subtitle: string;
   quote: string;
-  icon: string;
+  iconKey: string;
   color: string;
+  quality: ItemQuality;
   maxCharge: number;
   pools: ItemPool[];
 }
+
+export interface TrinketDef {
+  id: string;
+  name: string;
+  shortName: string;
+  subtitle: string;
+  quote: string;
+  color: string;
+  iconKey: string;
+}
+
+export type SyringeColorId = 'neon' | 'crimson' | 'amber' | 'cyan' | 'violet' | 'lime';
+
+export type SyringeEffectId =
+  | 'dmg_up'
+  | 'tears_up'
+  | 'speed_up'
+  | 'full_heal'
+  | 'shield_up'
+  | 'spiders'
+  | 'bad_trip'
+  | 'tears_down'
+  | 'tele_rift'
+  | 'map_scan';
 
 export interface ChipDef {
   id: string;
@@ -101,8 +137,10 @@ export interface ChipDef {
   shortName: string;
   subtitle: string;
   quote: string;
-  icon: string;
+  iconKey: string;
   color: string;
+  isSyringe?: boolean;
+  syringeColor?: SyringeColorId;
 }
 
 export interface SynergyFlags {
@@ -127,6 +165,10 @@ export interface SynergyFlags {
   blinkSlime: boolean;
   acidTrail: boolean;
   shrinkHitbox: boolean;
+  holyMantle: boolean; // 1 free shield absorb per room!
+  phdSyringes: boolean; // identifies all syringes & converts bad -> good!
+  doubleBattery: boolean; // chance for +1 extra active charge!
+  shopDiscount: boolean; // 30% off shop items
 }
 
 export interface CharacterDef {
@@ -136,8 +178,8 @@ export interface CharacterDef {
   role: string;
   description: string;
   quote: string;
-  redHeartContainers: number; // full containers (e.g. 3 => 6 half-hearts)
-  shieldHearts: number; // full shield hearts (e.g. 1 => 2 half-hearts)
+  redHeartContainers: number;
+  shieldHearts: number;
   onlyShieldHearts?: boolean;
   damage: number;
   fireRate: number;
@@ -159,32 +201,43 @@ export interface CharacterDef {
   accentColor: string;
 }
 
+export type ChampionKind = 'red' | 'cyan' | 'green' | 'gold' | 'violet' | 'shadow';
+
 export type EnemyKind =
   | 'lab_slime'
   | 'mini_slime'
   | 'acid_spitter'
+  | 'beaker_lobber'
+  | 'slime_hive'
   | 'head_crab'
   | 'flesh_turret'
   | 'tentacle_worm'
+  | 'flesh_charger'
+  | 'synapse_leech'
+  | 'spore_puff'
   | 'bureaucrat_bug'
   | 'file_drone'
   | 'clone_vex'
   | 'shield_guard'
   | 'boom_blob'
+  | 'shredder_bot'
   | 'boss_glibber'
   | 'boss_glibber_half'
+  | 'boss_kraken'
   | 'boss_cronenberg'
-  | 'boss_bureaucrat';
+  | 'boss_worm_king'
+  | 'boss_bureaucrat'
+  | 'boss_hydra';
 
 export interface EnemyDef {
   kind: EnemyKind;
   name: string;
   desc: string;
-  icon: string;
   hp: number;
   speed: number;
   radius: number;
-  contactDamage: number; // in half-hearts
+  contactDamage: number; // half-hearts
+  dangerCost: number; // for fair encounter budgets
   flying?: boolean;
   isBoss?: boolean;
   dimensions: DimensionId[];
@@ -200,9 +253,11 @@ export type PickupKind =
   | 'coin_5'
   | 'bomb'
   | 'key'
+  | 'battery'
   | 'chest_normal'
   | 'chest_gold'
-  | 'chip';
+  | 'chip'
+  | 'trinket';
 
 export interface PickupEntity {
   id: number;
@@ -212,8 +267,10 @@ export interface PickupEntity {
   vx: number;
   vy: number;
   chipId?: string;
-  price?: number; // for shop items
+  trinketId?: string;
+  price?: number;
   opened?: boolean;
+  pickupDelay?: number;
   bobPhase: number;
 }
 
@@ -224,8 +281,32 @@ export interface PedestalEntity {
   itemKind: 'passive' | 'active';
   itemId: string;
   priceCoins?: number;
-  priceHearts?: number; // full red containers for pact room
+  priceHearts?: number; // full red containers
+  storedCharge?: number;
+  alreadyScored?: boolean;
+  choiceGroup?: number; // picking one vanishes siblings in same choiceGroup!
   taken: boolean;
+}
+
+export interface RoomMachine {
+  id: number;
+  kind: 'reroll' | 'blood' | 'slot';
+  x: number;
+  y: number;
+  cost: number;
+  uses: number;
+  broken: boolean;
+  cooldown: number;
+}
+
+export interface FloorDecal {
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  kind: 'splat' | 'scorch' | 'rubble' | 'acid_stain';
+  seed: number;
+  alpha: number;
 }
 
 export interface DoorState {
@@ -235,35 +316,49 @@ export interface DoorState {
   locked: boolean;
   hidden: boolean;
   open: boolean;
+  animClose: number; // 0 = open, 1 = slammed shut
 }
 
 export interface EnemyEntity {
   id: number;
   kind: EnemyKind;
+  champion?: ChampionKind;
   x: number;
   y: number;
   vx: number;
   vy: number;
+  kbVx: number; // dedicated knockback velocity (never overwritten by AI!)
+  kbVy: number;
+  z: number; // height for parabolic jumps (Glibber-Rex, Head-Crab)
+  vz: number;
   hp: number;
   maxHp: number;
+  shieldHits?: number; // for cyan champion or boss hydra
   radius: number;
   facing: number;
+  spawnGrace: number; // 0.55s portal materialization grace!
   stateTimer: number;
   attackCooldown: number;
   telegraphTimer: number;
-  telegraphType?: 'shot' | 'jump' | 'laser' | 'burrow' | 'portal';
+  telegraphType?: 'shot' | 'jump' | 'laser' | 'burrow' | 'portal' | 'charge' | 'lob' | 'grid';
   telegraphX?: number;
   telegraphY?: number;
+  portalSpots?: Array<{ x: number; y: number }>;
   burrowed?: boolean;
+  dyingFuse?: number; // for fair boom_blob 0.65s fuse before exploding!
   phase: number;
   hitFlash: number;
+  hitSquash: number;
   poisonTimer: number;
   poisonTick: number;
   stunTimer: number;
   freezeTimer: number;
-  animSeed: number;
   shieldAngle?: number;
-  portalAngles?: number[];
+  shieldOpenTimer?: number;
+  shieldBlockHits?: number;
+  healTargetId?: number;
+  recentDamage?: number; // for Soft-Boss-Armor
+  animSeed: number;
 }
 
 export interface ProjectileEntity {
@@ -271,11 +366,15 @@ export interface ProjectileEntity {
   fromPlayer: boolean;
   x: number;
   y: number;
+  z: number;
+  vz: number;
   vx: number;
   vy: number;
   radius: number;
   damage: number;
+  knockback: number;
   rangeLeft: number;
+  initialRange: number;
   color: string;
   coreColor: string;
   homing?: boolean;
@@ -290,8 +389,14 @@ export interface ProjectileEntity {
   isCrit?: boolean;
   isFreeze?: boolean;
   isRing?: boolean;
+  isBeamRing?: boolean; // Beam + Ring mega combo!
   ringRadius?: number;
+  isLob?: boolean; // arc potion/beaker
+  lobTargetX?: number;
+  lobTargetY?: number;
   hitIds?: number[];
+  hitCooldowns?: Record<number, number>; // dt-based ring tick cooldowns (no setTimeout!)
+  hitBarrels?: string[];
   age: number;
 }
 
@@ -309,6 +414,14 @@ export interface BeamEffect {
   fromPlayer: boolean;
 }
 
+export interface WallPortalVisual {
+  x: number;
+  y: number;
+  ttl: number;
+  maxTtl: number;
+  color: string;
+}
+
 export interface BombEntity {
   id: number;
   x: number;
@@ -320,6 +433,10 @@ export interface BombEntity {
   radius: number;
   damage: number;
   fromPlayer: boolean;
+  poison?: boolean;
+  homing?: boolean;
+  chainLightning?: boolean;
+  split?: boolean;
 }
 
 export interface HazardPuddle {
@@ -333,13 +450,20 @@ export interface HazardPuddle {
   dps: number;
 }
 
+export type ParticleShape = 'circle' | 'shard' | 'spark' | 'ring' | 'smoke' | 'droplet';
+
 export interface Particle {
   x: number;
   y: number;
   vx: number;
   vy: number;
+  z?: number;
+  vz?: number;
   size: number;
   color: string;
+  shape?: ParticleShape;
+  rot?: number;
+  vRot?: number;
   outline?: boolean;
   ttl: number;
   maxTtl: number;
@@ -355,6 +479,15 @@ export interface FloatingText {
   scale: number;
   ttl: number;
   maxTtl: number;
+}
+
+export interface SpeechBubbleWorld {
+  x: number;
+  y: number;
+  text: string;
+  ttl: number;
+  maxTtl: number;
+  followPlayer?: boolean;
 }
 
 export interface HelperMinion {
@@ -383,17 +516,19 @@ export interface RoomData {
   gy: number;
   type: RoomType;
   tiles: TileType[][];
-  barrelHp: Record<string, number>;
+  propHp: Record<string, number>; // barrels, crates, slime_piles
   doors: Partial<Record<Dir, DoorState>>;
   visited: boolean;
+  mapped?: boolean; // revealed by scanner without marking visited!
   cleared: boolean;
-  glitchWave: number; // 0 = not started, 1..2 = active waves, 3 = done
+  glitchWave: number;
+  bossTotalMaxHp?: number;
+  bossName?: string;
   enemies: EnemyEntity[];
   pickups: PickupEntity[];
   pedestals: PedestalEntity[];
-  hasRerollMachine?: boolean;
-  rerollCost?: number;
-  rerollBroken?: boolean;
+  machines: RoomMachine[];
+  decals: FloorDecal[];
   portalExit?: { x: number; y: number; active: boolean; isLoopPortal?: boolean };
   decorSeed: number;
 }
@@ -406,14 +541,27 @@ export interface FloorData {
   rooms: Record<string, RoomData>;
   startKey: string;
   bossKey: string;
+  bossKind: EnemyKind;
   tookRedDamageOnFloor: boolean;
   pactSpawned: boolean;
+  pactUsed: boolean;
+  allianzChance: number;
+}
+
+export interface PickupHoldAnim {
+  iconKey: string;
+  color: string;
+  quality: ItemQuality;
+  timer: number;
+  maxTimer: number;
 }
 
 export interface PlayerState {
   charId: CharacterId;
   x: number;
   y: number;
+  lastSafeX: number;
+  lastSafeY: number;
   vx: number;
   vy: number;
   aimX: number;
@@ -422,10 +570,11 @@ export interface PlayerState {
   facingY: number;
   radius: number;
 
-  maxRedHearts: number; // half-hearts (6 = 3 full)
-  redHearts: number; // half-hearts
-  shieldHearts: number; // half-hearts
+  maxRedHearts: number;
+  redHearts: number;
+  shieldHearts: number;
   onlyShieldHearts: boolean;
+  holyMantleReady: boolean;
 
   damage: number;
   fireRate: number;
@@ -434,6 +583,7 @@ export interface PlayerState {
   moveSpeed: number;
   luck: number;
   projectileSize: number;
+  knockback: number;
 
   coins: number;
   bombs: number;
@@ -442,13 +592,18 @@ export interface PlayerState {
   activeItemId: string | null;
   activeCharge: number;
   chipId: string | null;
+  trinketId: string | null;
   passiveIds: string[];
   mutations: MutationTag[];
-  weaponOverride: WeaponOverride;
+  transformations: TransformationId[];
+  weaponOverrides: WeaponOverride[];
   synergy: SynergyFlags;
 
+  syringeMap: Record<SyringeColorId, SyringeEffectId>;
+  identifiedSyringes: Record<SyringeColorId, boolean>;
+
   fireCooldown: number;
-  chargeRatio: number; // for beam/ring charge
+  chargeRatio: number;
   shotCounter: number;
   killsForVamp: number;
   invulnTimer: number;
@@ -457,14 +612,22 @@ export interface PlayerState {
   blinkActiveTimer: number;
   blinkDirX: number;
   blinkDirY: number;
+  blinkCounteredThisDash: boolean;
+  blinkBuffTimer: number;
   flaskBuffTimer: number;
   roomDamageBoost: number;
   hitSpeedBoost: number;
   shopVoucherActive: boolean;
+  pedestalCooldown: number;
   sawX: number;
   sawY: number;
   orbitalAngle: number;
   droneFireTimer: number;
+  recoilTimer: number;
+  muzzleFlashTimer: number;
+  squashX: number;
+  squashY: number;
+  pickupAnim: PickupHoldAnim | null;
   animTime: number;
 }
 
@@ -472,23 +635,65 @@ export interface GameSettings {
   leftHanded: boolean;
   sfxEnabled: boolean;
   musicEnabled: boolean;
+  sfxVolume: number; // 0..1
+  musicVolume: number; // 0..1
   hapticsEnabled: boolean;
   wobbleEnabled: boolean;
+  showLiveStats: boolean;
+}
+
+export interface AchievementDef {
+  id: string;
+  name: string;
+  desc: string;
+  iconKey: string;
+  unlockItemId?: string;
+}
+
+export interface RunHistoryEntry {
+  date: string;
+  charId: CharacterId;
+  won: boolean;
+  score: number;
+  kills: number;
+  elapsedSec: number;
+  dimension: DimensionId;
+  loopCount: number;
+  seedText: string;
+  difficulty: DifficultyMode;
+  killerName?: string;
+  passiveIds: string[];
+}
+
+export interface RivalChallenge {
+  seedText: string;
+  rivalScore: number;
+  rivalName: string;
+  charId?: CharacterId;
+  difficulty?: DifficultyMode;
+  beaten?: boolean;
 }
 
 export interface MetaSaveData {
   version: number;
   unlockedChars: CharacterId[];
+  unlockedAchievements: string[];
   seenItems: string[];
   seenEnemies: EnemyKind[];
+  seenTips: string[];
+  tutorialDone: boolean;
   totalKills: number;
   totalRuns: number;
   totalWins: number;
   secretsBombed: number;
+  bestScore: number;
   bestFloorReached: number;
   bestLoopReached: number;
   dailyBestDate: string;
   dailyBestScore: number;
+  dailyStreak: number;
+  dailyLastPlayedDate: string;
+  runHistory: RunHistoryEntry[];
   settings: GameSettings;
 }
 
@@ -496,6 +701,8 @@ export interface SavedRunSnapshot {
   version: number;
   seedText: string;
   isDaily: boolean;
+  difficulty: DifficultyMode;
+  rival: RivalChallenge | null;
   rngState: number;
   score: number;
   elapsedSec: number;
@@ -504,11 +711,27 @@ export interface SavedRunSnapshot {
   player: PlayerState;
   floor: FloorData;
   usedItemIds: string[];
+  declinedPactFloors: number;
 }
 
 export interface ToastPayload {
   title: string;
   subtitle: string;
-  quote: string;
+  quote?: string;
+  quality?: ItemQuality;
   duration?: number;
+}
+
+export interface InspectPrompt {
+  title: string;
+  tag: string;
+  subtitle: string;
+  statHint?: string;
+  priceText?: string;
+  canAfford: boolean;
+  actionLabel: string;
+  accentColor: string;
+  holdProgress?: number; // 0..1 when standing near to auto-confirm or tap button
+  targetId: number;
+  targetKind: 'pedestal' | 'pickup' | 'machine';
 }

@@ -4,11 +4,15 @@ export interface InputState {
 }
 
 export interface InputCallbacks {
+  isGameplayActive: () => boolean;
   onBlink: () => void;
   onActiveItem: () => void;
+  onActiveLongPress: () => void;
   onBomb: () => void;
   onChip: () => void;
+  onChipLongPress: () => void;
   onPause: () => void;
+  onArenaTap: (normX: number, normY: number) => void;
   onAnyInteraction: () => void;
 }
 
@@ -29,7 +33,7 @@ export class InputManager {
   private moveZone: HTMLElement;
   private moveBase: HTMLElement;
   private moveKnob: HTMLElement;
-  private maxRadius = 38;
+  private maxRadius = 40;
 
   constructor(callbacks: InputCallbacks) {
     this.callbacks = callbacks;
@@ -39,6 +43,7 @@ export class InputManager {
 
     this.bindMoveStick();
     this.bindButtons();
+    this.bindArenaTap();
     this.bindKeyboard();
     this.resetStickVisuals();
   }
@@ -58,20 +63,45 @@ export class InputManager {
     this.moveKnob.style.transform = 'translate(0px, 0px)';
   }
 
+  /**
+   * Floating-Follow Thumb Stick (Agent 9): anchors cleanly at touch point with smooth follow-drift!
+   */
   private bindMoveStick(): void {
     const zone = this.moveZone;
     const base = this.moveBase;
     const knob = this.moveKnob;
     const tracker = this.moveStick;
 
+    const placeBase = (rect: DOMRect) => {
+      const lx = tracker.originX - rect.left;
+      const ly = tracker.originY - rect.top;
+      base.style.left = `${lx - 48}px`;
+      base.style.top = `${ly - 48}px`;
+    };
+
     const updateFromPoint = (clientX: number, clientY: number) => {
-      const rx = clientX - tracker.originX;
-      const ry = clientY - tracker.originY;
-      const dist = Math.hypot(rx, ry);
+      const rect = zone.getBoundingClientRect();
+      let rx = clientX - tracker.originX;
+      let ry = clientY - tracker.originY;
+      let dist = Math.hypot(rx, ry);
+
+      // Gentle follow-drift when thumb moves far past outer ring
+      const followThresh = this.maxRadius * 1.3;
+      if (dist > followThresh) {
+        const pull = dist - followThresh;
+        const ang = Math.atan2(ry, rx);
+        tracker.originX = Math.max(rect.left + 32, Math.min(rect.right - 32, tracker.originX + Math.cos(ang) * pull));
+        tracker.originY = Math.max(rect.top + 32, Math.min(rect.bottom - 32, tracker.originY + Math.sin(ang) * pull));
+        placeBase(rect);
+        rx = clientX - tracker.originX;
+        ry = clientY - tracker.originY;
+        dist = Math.hypot(rx, ry);
+      }
+
       const clamped = Math.min(dist, this.maxRadius);
       const angle = Math.atan2(ry, rx);
-      const nx = dist > 4 ? (Math.cos(angle) * clamped) / this.maxRadius : 0;
-      const ny = dist > 4 ? (Math.sin(angle) * clamped) / this.maxRadius : 0;
+      const nx = dist > 5 ? (Math.cos(angle) * clamped) / this.maxRadius : 0;
+      const ny = dist > 5 ? (Math.sin(angle) * clamped) / this.maxRadius : 0;
       tracker.dx = nx;
       tracker.dy = ny;
       knob.style.transform = `translate(${nx * this.maxRadius}px, ${ny * this.maxRadius}px)`;
@@ -86,16 +116,12 @@ export class InputManager {
       try {
         zone.setPointerCapture(e.pointerId);
       } catch {
-        // Ignore if capture not supported
+        // Ignore
       }
       const rect = zone.getBoundingClientRect();
-      const pad = 48;
-      const localX = Math.max(pad, Math.min(rect.width - pad, e.clientX - rect.left));
-      const localY = Math.max(pad, Math.min(rect.height - pad, e.clientY - rect.top));
-      tracker.originX = rect.left + localX;
-      tracker.originY = rect.top + localY;
-      base.style.left = `${localX - 48}px`;
-      base.style.top = `${localY - 48}px`;
+      tracker.originX = Math.max(rect.left + 32, Math.min(rect.right - 32, e.clientX));
+      tracker.originY = Math.max(rect.top + 32, Math.min(rect.bottom - 32, e.clientY));
+      placeBase(rect);
       updateFromPoint(e.clientX, e.clientY);
     });
 
@@ -122,25 +148,84 @@ export class InputManager {
   }
 
   private bindButtons(): void {
-    const wire = (id: string, fn: () => void) => {
+    // Instant firing on BLINK (zero dodge latency!)
+    const blinkEl = document.getElementById('btn-blink');
+    if (blinkEl) {
+      blinkEl.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.callbacks.onAnyInteraction();
+        blinkEl.classList.add('pressed');
+        this.callbacks.onBlink();
+      });
+      const clear = () => blinkEl.classList.remove('pressed');
+      blinkEl.addEventListener('pointerup', clear);
+      blinkEl.addEventListener('pointercancel', clear);
+      blinkEl.addEventListener('pointerleave', clear);
+    }
+
+    // Bomb triggers cleanly on tap
+    const bombEl = document.getElementById('btn-bomb');
+    if (bombEl) {
+      bombEl.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.callbacks.onAnyInteraction();
+        bombEl.classList.add('pressed');
+        this.callbacks.onBomb();
+      });
+      const clear = () => bombEl.classList.remove('pressed');
+      bombEl.addEventListener('pointerup', clear);
+      bombEl.addEventListener('pointercancel', clear);
+      bombEl.addEventListener('pointerleave', clear);
+    }
+
+    // Active Item & Chip support Long-Press (380ms) to inspect without firing!
+    const wireWithLongPress = (id: string, onTap: () => void, onLong: () => void) => {
       const el = document.getElementById(id);
       if (!el) return;
+      let timer: number | null = null;
+      let longFired = false;
+
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         this.callbacks.onAnyInteraction();
         el.classList.add('pressed');
-        fn();
+        longFired = false;
+        timer = window.setTimeout(() => {
+          longFired = true;
+          onLong();
+        }, 380);
       });
-      const clear = () => el.classList.remove('pressed');
-      el.addEventListener('pointerup', clear);
-      el.addEventListener('pointercancel', clear);
-      el.addEventListener('pointerleave', clear);
+
+      const finish = (fire: boolean) => {
+        el.classList.remove('pressed');
+        if (timer !== null) {
+          window.clearTimeout(timer);
+          timer = null;
+        }
+        if (fire && !longFired) onTap();
+      };
+
+      el.addEventListener('pointerup', () => finish(true));
+      el.addEventListener('pointercancel', () => finish(false));
+      el.addEventListener('pointerleave', () => finish(false));
     };
 
-    wire('btn-blink', () => this.callbacks.onBlink());
-    wire('btn-active-item', () => this.callbacks.onActiveItem());
-    wire('btn-bomb', () => this.callbacks.onBomb());
-    wire('btn-chip', () => this.callbacks.onChip());
+    wireWithLongPress('btn-active-item', () => this.callbacks.onActiveItem(), () => this.callbacks.onActiveLongPress());
+    wireWithLongPress('btn-chip', () => this.callbacks.onChip(), () => this.callbacks.onChipLongPress());
+  }
+
+  private bindArenaTap(): void {
+    const canvas = document.getElementById('game-canvas');
+    if (!canvas) return;
+    canvas.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (!this.callbacks.isGameplayActive()) return;
+      this.callbacks.onAnyInteraction();
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const nx = (e.clientX - rect.left) / rect.width;
+      const ny = (e.clientY - rect.top) / rect.height;
+      this.callbacks.onArenaTap(nx, ny);
+    });
   }
 
   private bindKeyboard(): void {
@@ -149,7 +234,8 @@ export class InputManager {
       const code = e.code;
       this.callbacks.onAnyInteraction();
 
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
+      // Only prevent default scrolling during active gameplay (Agent 10 fix!)
+      if (this.callbacks.isGameplayActive() && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
         e.preventDefault();
       }
       if (!e.repeat) {
@@ -157,9 +243,7 @@ export class InputManager {
         else if (code === 'KeyE') this.callbacks.onBomb();
         else if (code === 'KeyQ') this.callbacks.onActiveItem();
         else if (code === 'KeyF') this.callbacks.onChip();
-        else if (code === 'Escape' || code === 'KeyP') {
-          this.callbacks.onPause();
-        }
+        else if (code === 'Escape' || code === 'KeyP') this.callbacks.onPause();
       }
       this.keys.add(code);
     });
@@ -187,7 +271,6 @@ export class InputManager {
         my /= mLen;
       }
     }
-
     return { moveX: mx, moveY: my };
   }
 }

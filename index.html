@@ -12,8 +12,17 @@
     <meta name="apple-mobile-web-app-title" content="PORTAL-RISS" />
     <meta
       name="description"
-      content="PORTAL-RISS — Ein mobiles Hochformat-Roguelike im abgedrehten Cartoon-Sci-Fi-Stil mit tiefen Item-Synergien, Dimensionen und Multi-Phasen-Bossen."
+      content="PORTAL-RISS — Abgedrehtes Cartoon-Sci-Fi-Roguelike im Handy-Hochformat mit Auto-Aim, wilden Isaac-Synergien, 6 Bossen und Freunde-Challenges!"
     />
+    <!-- OpenGraph / WhatsApp Link Preview -->
+    <meta property="og:title" content="PORTAL-RISS — Multiversum im Keller" />
+    <meta
+      property="og:description"
+      content="Mobiles Cartoon-Roguelike mit Auto-Aim, 35+ Item-Synergien, Champions & 6 Bossen. Direkt im Handy-Browser spielbar!"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://distortedleo.github.io/portal-riss/icon.svg" />
+    <meta name="twitter:card" content="summary" />
     <title>PORTAL-RISS — Multiversum im Keller</title>
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
@@ -27,35 +36,45 @@
   </head>
   <body>
     <main id="app" class="handheld-shell">
+      <!-- Landscape orientation guard on phones -->
+      <div class="landscape-guard" aria-hidden="true">
+        <div class="landscape-card">
+          <div class="landscape-title">HOCHFORMAT BITTE!</div>
+          <p>Dreh dein Handy hochkant — PORTAL-RISS ist für das Hochformat gebaut.</p>
+        </div>
+      </div>
+
       <!-- Top HUD -->
       <header id="hud-bar" class="hud-bar hidden" aria-label="Spielstatus">
         <div class="hud-left">
-          <div class="hud-char-row">
-            <span id="hud-char-badge" class="hud-char-badge">VEX</span>
-            <span id="hud-floor-label" class="hud-floor-label">C-404 · LAB</span>
+          <div class="hud-top-row">
+            <div id="hud-portrait" class="hud-portrait"></div>
+            <div class="hud-info-col">
+              <div class="hud-char-row">
+                <span id="hud-char-badge" class="hud-char-badge">VEX</span>
+                <span id="hud-floor-label" class="hud-floor-label">C-404 · LAB</span>
+              </div>
+              <div id="hud-hearts" class="hud-hearts" aria-label="Lebenspunkte"></div>
+            </div>
           </div>
-          <div id="hud-hearts" class="hud-hearts" aria-label="Lebenspunkte"></div>
           <div class="hud-resources" aria-label="Ressourcen">
-            <span class="res-pill res-coins" title="Smeckles">
-              <span class="res-ico">◉</span><span id="hud-coins">0</span>
+            <span id="pill-coins" class="res-pill res-coins" title="Smeckles">
+              <span id="ico-coins" class="res-ico"></span><span id="hud-coins">0</span>
             </span>
-            <span class="res-pill res-bombs" title="Portal-Bomben">
-              <span class="res-ico">●</span><span id="hud-bombs">1</span>
+            <span id="pill-bombs" class="res-pill res-bombs" title="Portal-Bomben">
+              <span id="ico-bombs" class="res-ico"></span><span id="hud-bombs">1</span>
             </span>
-            <span class="res-pill res-keys" title="Energie-Zellen">
-              <span class="res-ico">⚡</span><span id="hud-keys">1</span>
+            <span id="pill-keys" class="res-pill res-keys" title="Energie-Zellen">
+              <span id="ico-keys" class="res-ico"></span><span id="hud-keys">1</span>
             </span>
+            <span id="hud-score-pill" class="res-pill res-score">0 PKT</span>
           </div>
         </div>
 
         <div class="hud-right">
-          <button
-            id="btn-minimap"
-            class="minimap-btn"
-            type="button"
-            aria-label="Minimap vergrößern"
-          >
-            <canvas id="minimap-canvas" width="84" height="66"></canvas>
+          <button id="btn-minimap" class="minimap-btn" type="button" aria-label="Etagenkarte öffnen">
+            <canvas id="minimap-canvas" width="84" height="62"></canvas>
+            <span class="minimap-expand-tag" aria-hidden="true">⛶</span>
           </button>
           <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause">
             <span>❚❚</span>
@@ -63,73 +82,93 @@
         </div>
       </header>
 
-      <!-- Arena Viewport -->
+      <!-- Compact Live Found-HUD Stat Bar + Rival Target + Non-Blocking Toast Dock -->
+      <div id="sub-hud" class="sub-hud hidden">
+        <div id="live-stats-bar" class="live-stats-bar"></div>
+        <div id="rival-bar" class="rival-bar hidden"></div>
+      </div>
+
+      <!-- Non-blocking Toast Banner docked cleanly ABOVE arena combat (never blocks enemies or Blorg!) -->
+      <div id="toast-banner" class="toast-banner hidden" aria-live="polite">
+        <div class="toast-head-row">
+          <div id="toast-title" class="toast-title"></div>
+          <span id="toast-quality" class="toast-quality hidden"></span>
+        </div>
+        <div id="toast-sub" class="toast-sub"></div>
+        <div id="toast-quote" class="toast-quote"></div>
+      </div>
+
+      <!-- Arena Viewport (11x13 Native Mobile Portrait) -->
       <section id="arena-stage" class="arena-stage" aria-label="Spielarena">
         <div id="arena-frame" class="arena-frame">
           <canvas id="game-canvas"></canvas>
 
-          <!-- Item / Room / Dialogue Banner Overlay (non-blocking) -->
-          <div id="toast-banner" class="toast-banner hidden" aria-live="polite">
-            <div id="toast-title" class="toast-title"></div>
-            <div id="toast-sub" class="toast-sub"></div>
-            <div id="toast-quote" class="toast-quote"></div>
+          <!-- Context Pre-Buy / Pedestal / Machine Inspector Card (zero blind buys!) -->
+          <div id="inspect-card" class="inspect-card hidden">
+            <div class="inspect-meta">
+              <div class="inspect-head">
+                <span id="inspect-tag" class="inspect-tag">SHOP</span>
+                <span id="inspect-title" class="inspect-title">ITEM</span>
+              </div>
+              <div id="inspect-sub" class="inspect-sub"></div>
+            </div>
+            <button id="btn-inspect-confirm" class="inspect-act-btn" type="button">KAUFEN</button>
           </div>
 
-          <!-- Boss HP Bar inside bottom of arena -->
+          <!-- Boss HP Bar with Delayed White Drain -->
           <div id="boss-bar" class="boss-bar hidden">
             <div class="boss-bar-header">
               <span id="boss-name" class="boss-name">BOSS</span>
               <span id="boss-phase" class="boss-phase">PHASE 1</span>
             </div>
             <div class="boss-hp-track">
+              <div id="boss-hp-lag" class="boss-hp-lag"></div>
               <div id="boss-hp-fill" class="boss-hp-fill"></div>
             </div>
           </div>
 
-          <!-- Boss Intro VS Card -->
+          <!-- Comic VS Boss Intro Card with real Boss Artwork -->
           <div id="boss-intro" class="boss-intro hidden">
             <div class="boss-intro-tag">DIMENSIONS-ANOMALIE</div>
+            <div id="boss-intro-art" class="boss-intro-art"></div>
             <div id="boss-intro-name" class="boss-intro-name">GLIBBER-REX 3000</div>
-            <div id="boss-intro-sub" class="boss-intro-sub">Tippen zum Überspringen</div>
+            <div class="boss-intro-sub">Tippen zum Überspringen</div>
           </div>
 
-          <!-- Expanded Full Floor Map Overlay -->
+          <!-- Expanded Full Floor Map Overlay (pauses combat cleanly!) -->
           <div id="fullmap-overlay" class="fullmap-overlay hidden">
             <div class="fullmap-card">
               <div class="fullmap-head">
                 <span id="fullmap-title">ETAGEN-KARTE</span>
                 <button id="btn-close-fullmap" class="mini-close-btn" type="button">✕</button>
               </div>
-              <canvas id="fullmap-canvas" width="260" height="220"></canvas>
+              <canvas id="fullmap-canvas" width="280" height="230"></canvas>
               <div class="fullmap-legend">
                 <span><i class="leg-dot leg-cur"></i>Du</span>
                 <span><i class="leg-dot leg-tre"></i>Schatz</span>
                 <span><i class="leg-dot leg-sho"></i>Shop</span>
+                <span><i class="leg-dot leg-arc"></i>Arcade</span>
                 <span><i class="leg-dot leg-bos"></i>Boss</span>
                 <span><i class="leg-dot leg-sec"></i>Geheim</span>
                 <span><i class="leg-dot leg-gli"></i>Glitch</span>
+                <span><i class="leg-dot leg-pak"></i>Pakt</span>
+                <span><i class="leg-dot leg-all"></i>Allianz</span>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Bottom Sci-Fi Handheld Control Deck (Pure Auto-Aim Mobile Layout) -->
+      <!-- Bottom Sci-Fi Handheld Control Deck (Asymmetric Ergonomic Thumb Arc!) -->
       <section id="control-deck" class="control-deck hidden" aria-label="Steuerung">
-        <!-- Quick utility rail along top edge of deck -->
         <div class="deck-rail">
-          <div class="rail-status" aria-label="Auto-Aim aktiv">
-            <span class="rail-led"></span>
-            <span>AUTO-AIM AKTIV</span>
-          </div>
-          <div id="passive-strip" class="passive-strip" aria-label="Gesammelte Items"></div>
-          <button id="btn-sound-quick" class="rail-mini-btn" type="button" aria-label="Ton an oder aus">
-            🔊
-          </button>
+          <div id="trinket-pill" class="trinket-pill hidden" title="Ausgerüstetes Relikt"></div>
+          <div id="passive-strip" class="passive-strip" aria-label="Gesammelte Items (antippbar)"></div>
+          <button id="btn-sound-quick" class="rail-mini-btn" type="button" aria-label="Ton an oder aus"></button>
         </div>
 
         <div id="deck-body" class="deck-body">
-          <!-- Left side: Spacious Movement Stick Zone -->
+          <!-- Left side: Spacious Floating-Follow Move Stick -->
           <div id="move-zone" class="stick-zone move-zone">
             <div class="stick-hint">LAUFEN &amp; AUSWEICHEN</div>
             <div id="move-base" class="stick-base">
@@ -137,38 +176,41 @@
             </div>
           </div>
 
-          <!-- Right side: Large Ergonomic 2x2 Action Buttons -->
-          <div id="action-cluster" class="action-cluster">
-            <button id="btn-active-item" class="act-btn act-item" type="button" aria-label="Aktives Item">
-              <span id="active-item-icon" class="act-icon">🧪</span>
-              <span id="active-item-charge" class="act-badge">3/3</span>
-              <span id="active-item-name" class="act-label">FLASCHE</span>
-            </button>
+          <!-- Right side: Asymmetric Thumb Arc (Large Primary BLINK + Crisp Satellite Buttons!) -->
+          <div id="action-cluster" class="action-arc">
+            <div class="action-satellites">
+              <button id="btn-active-item" class="act-btn act-item" type="button" aria-label="Aktives Item (halten für Info)">
+                <div id="active-fluid-fill" class="active-fluid-fill"></div>
+                <span id="active-item-icon" class="act-icon"></span>
+                <span id="active-item-charge" class="act-badge">3/3</span>
+                <span id="active-item-name" class="act-label">FLASCHE</span>
+              </button>
 
-            <button id="btn-bomb" class="act-btn act-bomb" type="button" aria-label="Portal-Bombe legen">
-              <span class="act-icon">💣</span>
-              <span id="bomb-count-badge" class="act-badge">1</span>
-              <span class="act-label">BOMBE</span>
-            </button>
+              <button id="btn-bomb" class="act-btn act-bomb" type="button" aria-label="Portal-Bombe legen">
+                <span id="bomb-btn-icon" class="act-icon"></span>
+                <span id="bomb-count-badge" class="act-badge">1</span>
+                <span class="act-label">BOMBE</span>
+              </button>
 
-            <button id="btn-chip" class="act-btn act-chip" type="button" aria-label="Einweg-Chip benutzen">
-              <span id="chip-icon" class="act-icon">💉</span>
-              <span id="chip-label" class="act-label">LEER</span>
-            </button>
+              <button id="btn-chip" class="act-btn act-chip" type="button" aria-label="Einweg-Chip (halten für Info)">
+                <span id="chip-icon" class="act-icon"></span>
+                <span id="chip-label" class="act-label">LEER</span>
+              </button>
+            </div>
 
-            <button id="btn-blink" class="act-btn act-blink" type="button" aria-label="Portal-Blink Dash">
-              <svg class="cooldown-ring" viewBox="0 0 48 48" aria-hidden="true">
-                <circle cx="24" cy="24" r="20" class="cd-bg" />
-                <circle id="blink-cd-arc" cx="24" cy="24" r="20" class="cd-fg" />
+            <button id="btn-blink" class="act-btn act-blink-hero" type="button" aria-label="Portal-Blink Dash">
+              <svg class="cooldown-ring" viewBox="0 0 64 64" aria-hidden="true">
+                <circle cx="32" cy="32" r="27" class="cd-bg" />
+                <circle id="blink-cd-arc" cx="32" cy="32" r="27" class="cd-fg" />
               </svg>
-              <span class="act-icon">🌀</span>
+              <span id="blink-btn-icon" class="act-icon"></span>
               <span class="act-label">BLINK</span>
             </button>
           </div>
         </div>
       </section>
 
-      <!-- Fullscreen Overlay Layer for Menus (Title, Char Select, Compendium, Settings, Pause, Game Over, Victory) -->
+      <!-- Fullscreen Overlay Layer for Menus & Passive Info Popover -->
       <div id="menu-layer" class="menu-layer"></div>
     </main>
 

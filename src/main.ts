@@ -1,14 +1,18 @@
 import './styles/main.css';
+import { PASSIVE_BY_ID, TRINKET_BY_ID } from './content/items';
 import { AudioEngine } from './engine/audio';
 import { GameEngine } from './engine/game';
 import { InputManager } from './engine/input';
+import { randomSeedText } from './engine/rng';
 import { CartoonRenderer } from './engine/renderer';
-import { loadMeta, loadRunSnapshot, saveMeta } from './engine/storage';
+import { loadMeta, loadRunSnapshot, resetAllSaveData, saveMeta } from './engine/storage';
+import { ROOM_HEIGHT, ROOM_WIDTH, type CharacterId, type DifficultyMode, type RivalChallenge } from './engine/types';
 import { ControlDeckUI } from './ui/controls';
 import { HudController } from './ui/hud';
+import { svgIcon } from './ui/icons';
 import { MenuController } from './ui/menus';
 
-const meta = loadMeta();
+let meta = loadMeta();
 const audio = new AudioEngine(meta.settings);
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const renderer = new CartoonRenderer(canvas);
@@ -18,72 +22,201 @@ let hud!: HudController;
 let deck!: ControlDeckUI;
 let menus!: MenuController;
 let input!: InputManager;
+let itemPopoverOpen = false;
 
 function showGameplayChrome(visible: boolean): void {
   hud.setVisible(visible);
   deck.setVisible(visible);
 }
 
+function isGameplayActive(): boolean {
+  return game.running && !game.paused && !hud.isFullmapOpen() && !itemPopoverOpen;
+}
+
 function togglePause(): void {
   if (!game.running) return;
+  if (hud.isFullmapOpen()) {
+    hud.setFullmapOpen(false);
+    return;
+  }
+  if (itemPopoverOpen) {
+    itemPopoverOpen = false;
+    game.paused = false;
+    menus.hide();
+    game.syncRoomMusic();
+    return;
+  }
   game.paused = !game.paused;
   if (game.paused) {
     input.resetAll();
-    audio.setMusicState(false, false);
+    audio.setMusicContext('off');
     menus.showPause(game);
   } else {
     menus.hide();
-    audio.setMusicState(true, game.room.type === 'boss' && !game.room.cleared);
+    game.syncRoomMusic();
   }
 }
 
 function toggleQuickSound(): void {
+  audio.unlock();
   const turnOn = !(meta.settings.sfxEnabled || meta.settings.musicEnabled);
   meta.settings.sfxEnabled = turnOn;
   meta.settings.musicEnabled = turnOn;
   saveMeta(meta);
   audio.updateSettings(meta.settings);
   deck.applySettings(meta.settings);
+  if (turnOn && game.running && !game.paused) {
+    game.syncRoomMusic();
+  }
 }
 
-hud = new HudController(togglePause, () => game.skipBossIntro());
-deck = new ControlDeckUI(toggleQuickSound);
+function parseRivalFromUrl(): RivalChallenge | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const rawSeed = params.get('seed')?.trim().toUpperCase().replace(/[^A-Z0-9\-_]/g, '');
+    const rawRival = Number(params.get('rival'));
+    if (!rawSeed || !Number.isFinite(rawRival) || rawRival <= 0) return null;
+    const rawName = (params.get('rname') || 'FREUND').trim().slice(0, 14).toUpperCase();
+    const rawChar = params.get('char') as CharacterId | null;
+    const rawDiff = params.get('diff') as DifficultyMode | null;
+    // Strip query string cleanly so refreshing later doesn't trap user on invite screen
+    window.history.replaceState({}, '', window.location.pathname);
+    return {
+      seedText: rawSeed.slice(0, 12),
+      rivalScore: Math.min(999999, Math.round(rawRival)),
+      rivalName: rawName || 'FREUND',
+      charId: rawChar ?? undefined,
+      difficulty: rawDiff === 'chaos' ? 'chaos' : 'normal',
+    };
+  } catch {
+    return null;
+  }
+}
+
+hud = new HudController({
+  onPause: togglePause,
+  onSkipBossIntro: () => game.skipBossIntro(),
+  onConfirmInspect: () => game.confirmActiveInspect(),
+  onFullmapToggle: (open) => {
+    if (!game.running) return;
+    if (open) {
+      input.resetAll();
+      game.paused = true;
+      hud.sync(game);
+    } else if (!itemPopoverOpen) {
+      game.paused = false;
+    }
+  },
+});
+
+deck = new ControlDeckUI({
+  onToggleSound: toggleQuickSound,
+  onInspectPassive: (pid) => {
+    if (!isGameplayActive()) return;
+    const it = PASSIVE_BY_ID[pid];
+    if (!it) return;
+    input.resetAll();
+    itemPopoverOpen = true;
+    game.paused = true;
+    menus.showItemDetail(
+      it.name,
+      it.subtitle,
+      it.quote,
+      svgIcon(it.iconKey, 24, it.color),
+      `Q${it.quality}`,
+      () => {
+        itemPopoverOpen = false;
+        game.paused = false;
+        menus.hide();
+      }
+    );
+  },
+  onInspectTrinket: (tid) => {
+    if (!isGameplayActive()) return;
+    const t = TRINKET_BY_ID[tid];
+    if (!t) return;
+    input.resetAll();
+    itemPopoverOpen = true;
+    game.paused = true;
+    menus.showItemDetail(
+      t.name,
+      t.subtitle,
+      t.quote,
+      svgIcon(t.iconKey, 24, t.color),
+      'RELIKT',
+      () => {
+        itemPopoverOpen = false;
+        game.paused = false;
+        menus.hide();
+      }
+    );
+  },
+});
 deck.applySettings(meta.settings);
 
 game = new GameEngine(meta, audio, {
   onToast: (t) => hud.showToast(t),
-  onBossIntro: (name) => hud.showBossIntro(name),
+  onBossIntro: (name, kind) => hud.showBossIntro(name, kind),
   onGameOver: (summary) => {
     input.resetAll();
+    itemPopoverOpen = false;
     showGameplayChrome(false);
+    audio.setMusicContext('off');
     menus.showRunEnd(summary, meta);
   },
   onVictory: (summary) => {
     input.resetAll();
+    itemPopoverOpen = false;
     showGameplayChrome(false);
+    audio.setMusicContext('off');
     menus.showRunEnd(summary, meta);
   },
   onStateDirty: () => {
     hud.sync(game);
     deck.sync(game);
   },
+  onInspectChange: (prompt) => hud.setInspect(prompt),
+  onHudPulse: (kind) => hud.pulse(kind),
 });
 
 input = new InputManager({
+  isGameplayActive,
   onBlink: () => game.triggerBlink(),
   onActiveItem: () => game.triggerActiveItem(),
+  onActiveLongPress: () => {
+    const info = game.getActiveItemDescription();
+    if (info) hud.showToast(info);
+  },
   onBomb: () => game.triggerBomb(),
   onChip: () => game.triggerChip(),
+  onChipLongPress: () => {
+    const info = game.getChipDescription();
+    if (info) hud.showToast(info);
+  },
   onPause: togglePause,
+  onArenaTap: (nx, ny) => {
+    // Map canvas-normalized tap accurately into 11x13 room space (accounting for aspect fit)
+    const cw = canvas.width || ROOM_WIDTH;
+    const ch = canvas.height || ROOM_HEIGHT;
+    const scale = Math.min(cw / ROOM_WIDTH, ch / ROOM_HEIGHT);
+    const ox = (cw - ROOM_WIDTH * scale) * 0.5;
+    const oy = (ch - ROOM_HEIGHT * scale) * 0.5;
+    const rnx = (nx * cw - ox) / (ROOM_WIDTH * scale);
+    const rny = (ny * ch - oy) / (ROOM_HEIGHT * scale);
+    if (rnx >= 0 && rnx <= 1 && rny >= 0 && rny <= 1) {
+      game.handleArenaTap(rnx, rny);
+    }
+  },
   onAnyInteraction: () => audio.unlock(),
 });
 
 menus = new MenuController({
-  onStartRun: (charId, seed, isDaily) => {
+  onStartRun: (charId, seed, isDaily, difficulty, rival) => {
     audio.unlock();
+    itemPopoverOpen = false;
     menus.hide();
     showGameplayChrome(true);
-    game.startNewRun(charId, seed, isDaily);
+    game.startNewRun(charId, seed, isDaily, difficulty, rival ?? null);
     renderer.resizeToContainer();
   },
   onResumeSavedRun: () => {
@@ -93,6 +226,7 @@ menus = new MenuController({
       menus.showTitle(meta);
       return;
     }
+    itemPopoverOpen = false;
     menus.hide();
     showGameplayChrome(true);
     game.resumeFromSnapshot(snap);
@@ -101,18 +235,30 @@ menus = new MenuController({
   onResumePaused: () => {
     game.paused = false;
     menus.hide();
-    audio.setMusicState(true, game.room.type === 'boss' && !game.room.cleared);
+    game.syncRoomMusic();
+  },
+  onQuickRestart: () => {
+    audio.unlock();
+    itemPopoverOpen = false;
+    const charId = game.player?.charId ?? 'vex';
+    const diff = game.difficulty;
+    menus.hide();
+    showGameplayChrome(true);
+    game.startNewRun(charId, randomSeedText(), false, diff, null);
+    renderer.resizeToContainer();
   },
   onAbandonRun: () => {
     game.saveAutoSnapshot();
     game.running = false;
     game.paused = false;
-    audio.setMusicState(false, false);
+    itemPopoverOpen = false;
+    audio.setMusicContext('title');
     showGameplayChrome(false);
     menus.showTitle(meta);
   },
   onContinueEndless: () => {
     audio.unlock();
+    itemPopoverOpen = false;
     menus.hide();
     showGameplayChrome(true);
     game.continueEndlessLoop();
@@ -122,6 +268,18 @@ menus = new MenuController({
     saveMeta(meta);
     audio.updateSettings(settings);
     deck.applySettings(settings);
+    if (game.running) hud.sync(game);
+  },
+  onResetTutorial: () => {
+    meta.tutorialDone = false;
+    saveMeta(meta);
+  },
+  onResetSave: () => {
+    meta = resetAllSaveData();
+    game.meta = meta;
+    audio.updateSettings(meta.settings);
+    deck.applySettings(meta.settings);
+    return meta;
   },
   onUiClick: () => {
     audio.unlock();
@@ -147,15 +305,33 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     });
   } else {
-    navigator.serviceWorker.getRegistrations().then((regs) => {
-      regs.forEach((r) => r.unregister());
-    }).catch(() => {});
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => {
+        regs.forEach((r) => r.unregister());
+      })
+      .catch(() => {});
   }
 }
 
-// Show Title Screen on boot
+// Check for incoming Friend Challenge deep link (?seed=...&rival=...) or show Title Screen
 showGameplayChrome(false);
-menus.showTitle(meta);
+const incomingRival = parseRivalFromUrl();
+if (incomingRival) {
+  menus.showRivalInvite(incomingRival, meta);
+} else {
+  menus.showTitle(meta);
+}
+
+// Gentle Title Screen synth groove upon first tap
+window.addEventListener(
+  'pointerdown',
+  () => {
+    audio.unlock();
+    if (!game.running) audio.setMusicContext('title');
+  },
+  { once: true }
+);
 
 // 60 FPS Simulation & Render Loop
 let lastTime = performance.now();
@@ -186,5 +362,7 @@ requestAnimationFrame(frame);
 // Expose minimal read/test handle on window for diagnostics
 (window as unknown as Record<string, unknown>).__PORTAL_RISS__ = {
   game,
-  meta,
+  get meta() {
+    return meta;
+  },
 };

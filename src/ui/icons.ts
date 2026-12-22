@@ -1,0 +1,207 @@
+import { CHARACTERS } from '../content/characters';
+import { ENEMY_DEFS } from '../content/enemies';
+import type { CharacterId, EnemyKind } from '../engine/types';
+
+const INK = '#0c1012';
+
+/**
+ * Unified hand-drawn Cartoon-Ink SVG Icon System (replaces ALL inconsistent OS emojis!).
+ */
+export function svgIcon(key: string, size = 20, color = '#46e83a'): string {
+  const s = `width="${size}" height="${size}" viewBox="0 0 32 32" class="ink-ico" aria-hidden="true"`;
+
+  switch (key) {
+    case 'portal':
+      return `<svg ${s}><ellipse cx="16" cy="16" rx="12" ry="13" fill="#1e9c27" stroke="${INK}" stroke-width="2.6"/><ellipse cx="16" cy="16" rx="8.5" ry="9.5" fill="#46e83a" stroke="${INK}" stroke-width="1.6"/><path d="M10 14c2-5 10-5 12 0 1.5 4-1.5 9-7 9-4 0-6-3-5-6 1-3 5-4 8-2" fill="none" stroke="#c8ff57" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+    case 'blink':
+      return `<svg ${s}><circle cx="16" cy="16" r="12" fill="#46e83a" stroke="${INK}" stroke-width="2.6"/><path d="M9 16c0-5 5-8 9-6 3 1.5 4 5.5 1.5 8-2 2-6 1.5-6.5-1.5" fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/><path d="M21 9l4 2-2 4" fill="none" stroke="#d9ff78" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    case 'bomb':
+      return `<svg ${s}><circle cx="15" cy="18" r="10" fill="#2d393e" stroke="${INK}" stroke-width="2.6"/><circle cx="12" cy="15" r="2.5" fill="#5b6f78"/><path d="M18 9c2-4 5-4 7-2" fill="none" stroke="#f4cc3e" stroke-width="2.6" stroke-linecap="round"/><circle cx="25" cy="7" r="3" fill="#ff7e29" stroke="${INK}" stroke-width="1.8"/></svg>`;
+    case 'coin':
+      return `<svg ${s}><circle cx="16" cy="16" r="11.5" fill="#f4cc3e" stroke="${INK}" stroke-width="2.6"/><circle cx="16" cy="16" r="7.5" fill="#ffe77a" stroke="${INK}" stroke-width="1.6"/><path d="M18.5 12.5c-1-1-4-1-4.5 0.5-.5 1.5 4.5 2 4 4-.5 1.5-3.5 2-5 0.5M16 10v12" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/></svg>`;
+    case 'key':
+      return `<svg ${s}><rect x="9" y="5" width="14" height="22" rx="4" fill="#3ad7f2" stroke="${INK}" stroke-width="2.6"/><rect x="13" y="2" width="6" height="4" rx="1.5" fill="#d7edf2" stroke="${INK}" stroke-width="2"/><path d="M17 9l-5 8h4l-1 6 5-8h-4z" fill="#f4cc3e" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+    case 'flask':
+      return `<svg ${s}><rect x="12" y="4" width="8" height="4" rx="1.5" fill="#c7d6db" stroke="${INK}" stroke-width="2.2"/><path d="M12 8h8l6 15a4 4 0 0 1-3.7 5.5H9.7A4 4 0 0 1 6 23z" fill="#d8f7e0" stroke="${INK}" stroke-width="2.5"/><path d="M9 19h14l2.5 5a2 2 0 0 1-1.8 2.8H8.3A2 2 0 0 1 6.5 24z" fill="${color}" stroke="${INK}" stroke-width="1.8"/></svg>`;
+    case 'syringe':
+      return `<svg ${s}><g transform="rotate(-40 16 16)"><rect x="12" y="8" width="8" height="14" rx="2" fill="#e8f5ec" stroke="${INK}" stroke-width="2.2"/><rect x="13.5" y="13" width="5" height="7.5" fill="${color}"/><path d="M16 22v6M11 8h10M16 4v4M13 4h6" stroke="${INK}" stroke-width="2.3" stroke-linecap="round"/></g></svg>`;
+    case 'beam':
+      return `<svg ${s}><path d="M5 24L18 4l-2 10h11L13 28l2-10z" fill="${color}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
+    case 'ring':
+      return `<svg ${s}><circle cx="16" cy="16" r="11" fill="none" stroke="${INK}" stroke-width="6.5"/><circle cx="16" cy="16" r="11" fill="none" stroke="${color}" stroke-width="3.2"/><circle cx="16" cy="16" r="3.5" fill="#d9ff78" stroke="${INK}" stroke-width="1.8"/></svg>`;
+    case 'saw':
+      return `<svg ${s}><path d="M16 3l3 4 5-1 0 5 4 3-3 4 1 5-5 0-3 4-4-3-5 1 0-5-4-3 3-4-1-5 5 0z" fill="${color}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/><circle cx="16" cy="16" r="4.5" fill="#ffe77a" stroke="${INK}" stroke-width="2"/></svg>`;
+    case 'eye':
+      return `<svg ${s}><path d="M3 16s5-9 13-9 13 9 13 9-5 9-13 9-13-9-13-9z" fill="#fff" stroke="${INK}" stroke-width="2.6"/><circle cx="16" cy="16" r="5.5" fill="${color}" stroke="${INK}" stroke-width="2"/><path d="M14 14l4 4M18 14l-4 4" stroke="${INK}" stroke-width="2" stroke-linecap="round"/></svg>`;
+    case 'triple':
+      return `<svg ${s}><circle cx="16" cy="8" r="4.2" fill="${color}" stroke="${INK}" stroke-width="2.2"/><circle cx="8.5" cy="21" r="4.2" fill="${color}" stroke="${INK}" stroke-width="2.2"/><circle cx="23.5" cy="21" r="4.2" fill="${color}" stroke="${INK}" stroke-width="2.2"/><path d="M16 12v4M12 18l4-2 4 2" stroke="${INK}" stroke-width="2.2"/></svg>`;
+    case 'dna':
+      return `<svg ${s}><path d="M9 5c0 8 14 14 14 22M23 5c0 8-14 14-14 22" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round"/><path d="M9 5c0 8 14 14 14 22M23 5c0 8-14 14-14 22" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round"/><path d="M11 10h10M11 22h10" stroke="#ffe77a" stroke-width="2.2"/></svg>`;
+    case 'shield':
+      return `<svg ${s}><path d="M16 4l10 4v8c0 6.5-4.3 10.6-10 12.5C10.3 26.6 6 22.5 6 16V8z" fill="${color}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/><path d="M16 8v16" stroke="#ffffff" stroke-width="2" opacity="0.55"/></svg>`;
+    case 'heart':
+      return `<svg ${s}><path d="M16 27S5.5 20.5 3.5 14C1.8 8.5 5.5 4.5 10 4.5c2.6 0 4.6 1.4 6 3.3 1.4-1.9 3.4-3.3 6-3.3 4.5 0 8.2 4 6.5 9.5C26.5 20.5 16 27 16 27z" fill="${color}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/></svg>`;
+    case 'skull':
+      return `<svg ${s}><path d="M7 15a9 9 0 1 1 18 0c0 3.5-1.5 5.5-3 6.5V26H10v-4.5C8.5 20.5 7 18.5 7 15z" fill="${color}" stroke="${INK}" stroke-width="2.5"/><circle cx="12.5" cy="15" r="2.6" fill="${INK}"/><circle cx="19.5" cy="15" r="2.6" fill="${INK}"/><path d="M13 22v4M16 22v4M19 22v4" stroke="${INK}" stroke-width="2"/></svg>`;
+    case 'dice':
+      return `<svg ${s}><rect x="5" y="5" width="22" height="22" rx="5" fill="${color}" stroke="${INK}" stroke-width="2.6"/><circle cx="11" cy="11" r="2.2" fill="#fff" stroke="${INK}" stroke-width="1.2"/><circle cx="21" cy="11" r="2.2" fill="#fff" stroke="${INK}" stroke-width="1.2"/><circle cx="16" cy="16" r="2.2" fill="#fff" stroke="${INK}" stroke-width="1.2"/><circle cx="11" cy="21" r="2.2" fill="#fff" stroke="${INK}" stroke-width="1.2"/><circle cx="21" cy="21" r="2.2" fill="#fff" stroke="${INK}" stroke-width="1.2"/></svg>`;
+    case 'magnet':
+      return `<svg ${s}><path d="M8 7v10a8 8 0 0 0 16 0V7h-5v10a3 3 0 0 1-6 0V7z" fill="${color}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/><rect x="8" y="6" width="5" height="4" fill="#e8f1f2" stroke="${INK}" stroke-width="2"/><rect x="19" y="6" width="5" height="4" fill="#e8f1f2" stroke="${INK}" stroke-width="2"/></svg>`;
+    case 'clock':
+      return `<svg ${s}><circle cx="16" cy="17" r="10.5" fill="${color}" stroke="${INK}" stroke-width="2.6"/><circle cx="16" cy="17" r="7.5" fill="#fff9e2" stroke="${INK}" stroke-width="1.6"/><path d="M16 12v5l3.5 2.5M13 4h6" stroke="${INK}" stroke-width="2.3" stroke-linecap="round"/></svg>`;
+    case 'nuke':
+      return `<svg ${s}><circle cx="16" cy="16" r="12" fill="#f4cc3e" stroke="${INK}" stroke-width="2.6"/><path d="M16 16l-6-9a10 10 0 0 1 12 0zM16 16l10 2a10 10 0 0 1-6 8zM16 16l-4 10a10 10 0 0 1-6-8z" fill="${INK}"/><circle cx="16" cy="16" r="3" fill="#f4cc3e" stroke="${INK}" stroke-width="1.6"/></svg>`;
+    case 'box':
+      return `<svg ${s}><rect x="5" y="7" width="22" height="19" rx="4" fill="${color}" stroke="${INK}" stroke-width="2.6"/><circle cx="16" cy="16" r="4.5" fill="#ef3f51" stroke="${INK}" stroke-width="2.2"/><path d="M5 13h22" stroke="${INK}" stroke-width="2"/></svg>`;
+    case 'book':
+      return `<svg ${s}><rect x="6" y="4" width="20" height="24" rx="3" fill="${color}" stroke="${INK}" stroke-width="2.5"/><path d="M11 4v24M14 11h8M14 16h6" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+    case 'gear':
+      return `<svg ${s}><circle cx="16" cy="16" r="7" fill="${color}" stroke="${INK}" stroke-width="2.5"/><path d="M16 3v5M16 24v5M3 16h5M24 16h5M7 7l3.5 3.5M21.5 21.5L25 25M25 7l-3.5 3.5M10.5 21.5L7 25" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="16" r="3.2" fill="#182124" stroke="${INK}" stroke-width="2"/></svg>`;
+    case 'trophy':
+      return `<svg ${s}><path d="M9 5h14v7a7 7 0 0 1-14 0z" fill="#f4cc3e" stroke="${INK}" stroke-width="2.5"/><path d="M9 8H5c0 4 2 6 4 6M23 8h4c0 4-2 6-4 6M16 19v5M11 26h10" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+    case 'calendar':
+      return `<svg ${s}><rect x="4" y="6" width="24" height="21" rx="4" fill="#f6f3e3" stroke="${INK}" stroke-width="2.5"/><path d="M4 13h24" stroke="${INK}" stroke-width="2.5"/><rect x="4" y="6" width="24" height="7" rx="3" fill="#ef3f51" stroke="${INK}" stroke-width="2.5"/><path d="M10 3v5M22 3v5" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/><path d="M13 21l2.5 2.5L21 17" fill="none" stroke="#1e9c27" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    case 'lock':
+      return `<svg ${s}><path d="M10 14v-3a6 6 0 0 1 12 0v3" fill="none" stroke="${INK}" stroke-width="3"/><rect x="7" y="13" width="18" height="14" rx="4" fill="#ff7e29" stroke="${INK}" stroke-width="2.5"/><circle cx="16" cy="20" r="2.5" fill="${INK}"/></svg>`;
+    case 'sound_on':
+      return `<svg ${s}><path d="M5 12h5l7-6v20l-7-6H5z" fill="#f6f3e3" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><path d="M21 11c2 2 2 8 0 10M24.5 8c3.5 4 3.5 12 0 16" fill="none" stroke="#46e83a" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+    case 'sound_off':
+      return `<svg ${s}><path d="M5 12h5l7-6v20l-7-6H5z" fill="#7c8e94" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><path d="M21 12l7 8M28 12l-7 8" stroke="#ef3f51" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+    case 'share':
+      return `<svg ${s}><circle cx="23" cy="8" r="4" fill="#46e83a" stroke="${INK}" stroke-width="2.2"/><circle cx="9" cy="16" r="4" fill="#f4cc3e" stroke="${INK}" stroke-width="2.2"/><circle cx="23" cy="24" r="4" fill="#3ad7f2" stroke="${INK}" stroke-width="2.2"/><path d="M12.5 14l7-4M12.5 18l7 4" stroke="${INK}" stroke-width="2.4"/></svg>`;
+    case 'trinket':
+      return `<svg ${s}><polygon points="16,3 27,13 16,29 5,13" fill="${color}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/><polygon points="16,8 21,13 16,22 11,13" fill="#ffffff" opacity="0.45"/></svg>`;
+    case 'wing':
+      return `<svg ${s}><path d="M4 22C7 10 17 5 28 7c-3 5-5 7-9 8 4 1 6 3 7 5-6 3-14 4-22 2z" fill="${color}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/></svg>`;
+    case 'drone':
+      return `<svg ${s}><circle cx="16" cy="16" r="9.5" fill="${color}" stroke="${INK}" stroke-width="2.5"/><circle cx="16" cy="15" r="4.5" fill="#fff" stroke="${INK}" stroke-width="1.8"/><circle cx="16" cy="15" r="1.8" fill="${INK}"/><path d="M16 6.5V3M13 3h6" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+    case 'tentacle':
+      return `<svg ${s}><path d="M7 27c2-9 10-8 11-16 0.5-4 4-6 7-4-2 5-1 10-6 13-4 2-6 5-6 7z" fill="${color}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><circle cx="16" cy="16" r="1.8" fill="#fff"/><circle cx="13" cy="21" r="1.6" fill="#fff"/></svg>`;
+    case 'stamp':
+      return `<svg ${s}><rect x="6" y="18" width="20" height="8" rx="2.5" fill="${color}" stroke="${INK}" stroke-width="2.5"/><path d="M13 18v-5c0-3-2-4-2-6a5 5 0 0 1 10 0c0 2-2 3-2 6v5" fill="#d9e4e8" stroke="${INK}" stroke-width="2.4"/></svg>`;
+    case 'glasses':
+      return `<svg ${s}><rect x="3" y="11" width="11" height="10" rx="3" fill="${color}" stroke="${INK}" stroke-width="2.5"/><rect x="18" y="11" width="11" height="10" rx="3" fill="${color}" stroke="${INK}" stroke-width="2.5"/><path d="M14 15h4" stroke="${INK}" stroke-width="2.6"/></svg>`;
+    case 'pickle':
+      return `<svg ${s}><rect x="10" y="3" width="12" height="26" rx="6" fill="#5ec93c" stroke="${INK}" stroke-width="2.5"/><circle cx="14" cy="10" r="1.5" fill="#2e7a19"/><circle cx="18" cy="19" r="1.7" fill="#2e7a19"/><circle cx="14" cy="22" r="1.3" fill="#2e7a19"/></svg>`;
+    case 'crown':
+      return `<svg ${s}><path d="M4 24L6 10l6 6 4-9 4 9 6-6 2 14z" fill="#f4cc3e" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
+    case 'question':
+      return `<svg ${s}><circle cx="16" cy="16" r="12" fill="#2b3a40" stroke="${INK}" stroke-width="2.5"/><path d="M12.5 12a3.8 3.8 0 0 1 7.2 1.2c0 2.5-3.7 3-3.7 5.5" fill="none" stroke="#98adb3" stroke-width="2.8" stroke-linecap="round"/><circle cx="16" cy="23" r="1.8" fill="#98adb3"/></svg>`;
+    default:
+      return `<svg ${s}><circle cx="16" cy="16" r="11" fill="${color}" stroke="${INK}" stroke-width="2.5"/><circle cx="12.5" cy="12.5" r="3" fill="#fff" opacity="0.65"/></svg>`;
+  }
+}
+
+/**
+ * Character Portrait SVG (supports locked silhouette mode + distinct Rick & Morty parody art!)
+ */
+export function characterPortraitSvg(id: CharacterId, locked = false, size = 40): string {
+  const c = CHARACTERS[id];
+  const s = `width="${size}" height="${size}" viewBox="0 0 44 44" class="char-avatar"`;
+  if (locked) {
+    return `<svg ${s}>
+      <rect width="44" height="44" rx="9" fill="#101719"/>
+      <g fill="#263338" stroke="${INK}" stroke-width="2">
+        ${
+          id === 'gurkvex'
+            ? '<rect x="14" y="6" width="16" height="32" rx="8"/>'
+            : id === 'drone09'
+              ? '<rect x="10" y="9" width="24" height="25" rx="6"/>'
+              : '<circle cx="22" cy="21" r="12"/>'
+        }
+      </g>
+      <text x="22" y="27" text-anchor="middle" fill="#6f878f" font-family="Bungee,sans-serif" font-size="16">?</text>
+    </svg>`;
+  }
+
+  if (id === 'gurkvex') {
+    return `<svg ${s}>
+      <rect width="44" height="44" rx="9" fill="#172919"/>
+      <rect x="13" y="5" width="18" height="34" rx="9" fill="#5ec93c" stroke="${INK}" stroke-width="2.6"/>
+      <circle cx="16" cy="10" r="1.6" fill="#32801e"/><circle cx="27" cy="30" r="1.8" fill="#32801e"/>
+      <circle cx="18.5" cy="18" r="3.6" fill="#fff" stroke="${INK}" stroke-width="1.6"/>
+      <circle cx="25.5" cy="18" r="3.6" fill="#fff" stroke="${INK}" stroke-width="1.6"/>
+      <path d="M17.5 17l2 2M19.5 17l-2 2M24.5 17l2 2M26.5 17l-2 2" stroke="${INK}" stroke-width="1.3"/>
+      <path d="M15 13l7 2 7-2" fill="none" stroke="#246317" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M17 26q5-2.5 10 0" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>
+    </svg>`;
+  }
+
+  if (id === 'drone09') {
+    return `<svg ${s}>
+      <rect width="44" height="44" rx="9" fill="#152429"/>
+      <path d="M22 4v5" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="22" cy="4" r="2.5" fill="#3ad7f2" stroke="${INK}" stroke-width="1.5"/>
+      <rect x="9" y="10" width="26" height="25" rx="6" fill="#9fb8c0" stroke="${INK}" stroke-width="2.6"/>
+      <rect x="13" y="16" width="18" height="7.5" rx="3" fill="#3ad7f2" stroke="${INK}" stroke-width="2"/>
+      <path d="M16 29h12" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>
+    </svg>`;
+  }
+
+  if (id === 'milo') {
+    return `<svg ${s}>
+      <rect width="44" height="44" rx="9" fill="#242014"/>
+      <path d="M10 39c2-7 22-7 24 0" fill="#f5d245" stroke="${INK}" stroke-width="2.4"/>
+      <circle cx="22" cy="19" r="12" fill="${c.hairColor}" stroke="${INK}" stroke-width="2.4"/>
+      <circle cx="22" cy="23" r="10.5" fill="${c.skinColor}" stroke="${INK}" stroke-width="2.4"/>
+      <path d="M11 21c1-9 21-9 22 0c-5-4-17-4-22 0z" fill="${c.hairColor}" stroke="${INK}" stroke-width="2"/>
+      <circle cx="18" cy="23" r="3.4" fill="#fff" stroke="${INK}" stroke-width="1.6"/>
+      <circle cx="26" cy="23" r="3.4" fill="#fff" stroke="${INK}" stroke-width="1.6"/>
+      <circle cx="18" cy="23" r="1.2" fill="${INK}"/><circle cx="26" cy="23" r="1.2" fill="${INK}"/>
+      <ellipse cx="22" cy="29.5" rx="2.6" ry="2.2" fill="#2e1b18"/>
+      <path d="M33 15c2 3 2 5 0 6s-2-3 0-6z" fill="#57e3ff" stroke="${INK}" stroke-width="1.2"/>
+    </svg>`;
+  }
+
+  // Prof. Vex (spiky Rick-style hair, unibrow, star pupils, green drool!)
+  return `<svg ${s}>
+    <rect width="44" height="44" rx="9" fill="#172421"/>
+    <path d="M10 40c2-7 22-7 24 0" fill="#f3f7f4" stroke="${INK}" stroke-width="2.4"/>
+    <polygon points="22,3 26,11 35,7 31,15 39,18 32,23 35,28 9,28 12,23 5,18 13,15 9,7 18,11" fill="${c.hairColor}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>
+    <ellipse cx="22" cy="24" rx="10" ry="11" fill="${c.skinColor}" stroke="${INK}" stroke-width="2.4"/>
+    <circle cx="18" cy="23" r="3.6" fill="#fff" stroke="${INK}" stroke-width="1.6"/>
+    <circle cx="26" cy="23" r="3.6" fill="#fff" stroke="${INK}" stroke-width="1.6"/>
+    <path d="M17 22l2 2M19 22l-2 2M25 22l2 2M27 22l-2 2" stroke="${INK}" stroke-width="1.4"/>
+    <path d="M14 18.5q8 2.5 16 0" fill="none" stroke="${c.hairColor}" stroke-width="3" stroke-linecap="round"/>
+    <path d="M18 30q4-1 8 0" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>
+    <path d="M24 30c0 4 3 5 3 2s-2-2-3-2z" fill="#8dff3d" stroke="${INK}" stroke-width="1.3"/>
+  </svg>`;
+}
+
+/**
+ * Real matching cartoon monster SVG for the Compendium & Death Dossier (no OS animal emojis!).
+ */
+export function enemyPortraitSvg(kind: EnemyKind, size = 34): string {
+  const def = ENEMY_DEFS[kind];
+  const s = `width="${size}" height="${size}" viewBox="0 0 36 36" class="ink-ico"`;
+  const fill = def.primaryColor;
+  const acc = def.accentColor;
+
+  if (kind === 'boss_glibber' || kind === 'boss_glibber_half') {
+    return `<svg ${s}><path d="M10 10l3-5 5 4 5-4 3 5z" fill="#f4cc3e" stroke="${INK}" stroke-width="2"/><ellipse cx="18" cy="22" rx="13" ry="10.5" fill="${fill}" stroke="${INK}" stroke-width="2.4"/><circle cx="13" cy="20" r="3" fill="#fff" stroke="${INK}" stroke-width="1.5"/><circle cx="23" cy="20" r="3" fill="#fff" stroke="${INK}" stroke-width="1.5"/><circle cx="13" cy="20" r="1.2" fill="${INK}"/><circle cx="23" cy="20" r="1.2" fill="${INK}"/><path d="M12 26q6 3 12 0" fill="none" stroke="${INK}" stroke-width="2"/></svg>`;
+  }
+  if (kind === 'boss_kraken') {
+    return `<svg ${s}><circle cx="18" cy="14" r="10" fill="${fill}" stroke="${INK}" stroke-width="2.4"/><path d="M9 22c-3 4-2 8 1 9M15 23c0 5-1 8 1 9M21 23c0 5 1 8-1 9M27 22c3 4 2 8-1 9" fill="none" stroke="${fill}" stroke-width="3.5" stroke-linecap="round"/><circle cx="14.5" cy="14" r="3" fill="#fff" stroke="${INK}" stroke-width="1.5"/><circle cx="21.5" cy="14" r="3" fill="#fff" stroke="${INK}" stroke-width="1.5"/><circle cx="14.5" cy="14" r="1.2" fill="${INK}"/><circle cx="21.5" cy="14" r="1.2" fill="${INK}"/></svg>`;
+  }
+  if (kind === 'boss_cronenberg' || kind === 'flesh_turret') {
+    return `<svg ${s}><circle cx="18" cy="18" r="13" fill="${fill}" stroke="${INK}" stroke-width="2.4"/><circle cx="18" cy="18" r="7.5" fill="#fffbe8" stroke="${INK}" stroke-width="2"/><circle cx="18" cy="18" r="3.6" fill="#ef3f51"/><circle cx="18" cy="18" r="1.5" fill="${INK}"/></svg>`;
+  }
+  if (kind === 'boss_bureaucrat' || kind === 'boss_hydra') {
+    return `<svg ${s}><rect x="5" y="9" width="26" height="20" rx="5" fill="#2d4547" stroke="${INK}" stroke-width="2.4"/><circle cx="18" cy="19" r="7.5" fill="${fill}" stroke="${INK}" stroke-width="2"/><rect x="11" y="15" width="14" height="4.5" fill="${acc}" stroke="${INK}" stroke-width="1.6"/><path d="M11 9l4-5 3 3 3-3 4 5z" fill="#f4cc3e" stroke="${INK}" stroke-width="1.8"/></svg>`;
+  }
+  if (kind === 'shield_guard' || kind === 'shredder_bot') {
+    return `<svg ${s}><rect x="7" y="7" width="22" height="22" rx="5" fill="${fill}" stroke="${INK}" stroke-width="2.4"/><circle cx="14" cy="16" r="2.8" fill="#fff" stroke="${INK}" stroke-width="1.4"/><circle cx="22" cy="16" r="2.8" fill="#fff" stroke="${INK}" stroke-width="1.4"/><circle cx="14" cy="16" r="1" fill="${INK}"/><circle cx="22" cy="16" r="1" fill="${INK}"/><path d="M29 10a12 12 0 0 1 0 16" fill="none" stroke="${acc}" stroke-width="3.2" stroke-linecap="round"/></svg>`;
+  }
+  if (kind === 'boom_blob') {
+    return `<svg ${s}><path d="M18 9l4-5" stroke="#ffe052" stroke-width="2.5" stroke-linecap="round"/><circle cx="23" cy="4" r="2.2" fill="#ef3f51"/><circle cx="18" cy="20" r="11" fill="${fill}" stroke="${INK}" stroke-width="2.4"/><circle cx="14" cy="18" r="3" fill="#fff" stroke="${INK}" stroke-width="1.5"/><circle cx="22" cy="18" r="3" fill="#fff" stroke="${INK}" stroke-width="1.5"/><circle cx="14" cy="18" r="1.1" fill="${INK}"/><circle cx="22" cy="18" r="1.1" fill="${INK}"/></svg>`;
+  }
+  if (kind === 'head_crab') {
+    return `<svg ${s}><path d="M6 25l5-5M8 29l6-6M30 25l-5-5M28 29l-6-6" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="18" cy="17" rx="10" ry="8.5" fill="${fill}" stroke="${INK}" stroke-width="2.4"/><circle cx="14.5" cy="16" r="2.8" fill="#fff" stroke="${INK}" stroke-width="1.4"/><circle cx="21.5" cy="16" r="2.8" fill="#fff" stroke="${INK}" stroke-width="1.4"/><circle cx="14.5" cy="16" r="1" fill="${INK}"/><circle cx="21.5" cy="16" r="1" fill="${INK}"/></svg>`;
+  }
+  if (kind === 'bureaucrat_bug' || kind === 'file_drone' || kind === 'synapse_leech') {
+    return `<svg ${s}><ellipse cx="7" cy="15" rx="5" ry="3" fill="#d8f4ff" stroke="${INK}" stroke-width="1.8"/><ellipse cx="29" cy="15" rx="5" ry="3" fill="#d8f4ff" stroke="${INK}" stroke-width="1.8"/><circle cx="18" cy="18" r="9.5" fill="${fill}" stroke="${INK}" stroke-width="2.4"/><circle cx="14.5" cy="17" r="2.8" fill="#fff" stroke="${INK}" stroke-width="1.4"/><circle cx="21.5" cy="17" r="2.8" fill="#fff" stroke="${INK}" stroke-width="1.4"/><circle cx="14.5" cy="17" r="1" fill="${INK}"/><circle cx="21.5" cy="17" r="1" fill="${INK}"/></svg>`;
+  }
+
+  // Default slime/mutant monster portrait
+  return `<svg ${s}><circle cx="18" cy="19" r="11" fill="${fill}" stroke="${INK}" stroke-width="2.4"/><circle cx="14" cy="17" r="3" fill="#fff" stroke="${INK}" stroke-width="1.5"/><circle cx="22" cy="17" r="3" fill="#fff" stroke="${INK}" stroke-width="1.5"/><circle cx="14" cy="17" r="1.2" fill="${INK}"/><circle cx="22" cy="17" r="1.2" fill="${INK}"/></svg>`;
+}

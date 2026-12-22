@@ -28,7 +28,12 @@ export const SHOP_GREETINGS: string[] = [
 
 export const PACT_GREETINGS: string[] = [
   '„Der Kosmische Broker grüßt. Ein bisschen Lebenskraft für Götter-Tech?“',
-  '„Herz-Container sind überbewertet. Nimm den Strahl, Sterblicher!“',
+  '„Herz-Container sind überbewertet. Lehnst du ab, kommt vielleicht die Allianz...“',
+];
+
+export const ALLIANZ_GREETINGS: string[] = [
+  '„Der Allianz-Tresor öffnet sich! Wähle weise — gratis & ohne Seelen-Klausel.“',
+  '„Endlich mal eine Zeitlinie, die nicht nach dem Broker riecht!“',
 ];
 
 export const SECRET_FOUND_QUOTES: string[] = [
@@ -37,7 +42,11 @@ export const SECRET_FOUND_QUOTES: string[] = [
 ];
 
 export const GLITCH_START_QUOTES: string[] = [
-  '„WARNUNG: Realitäts-Riss! Überlebe 2 Wellen für fetten Loot!“',
+  '„WARNUNG: Realitäts-Riss! Überlebe 2 Wellen für ein Bonus-Item!“',
+];
+
+export const ARCADE_GREETINGS: string[] = [
+  '„Spielhalle im Multiversum! Blut gegen Münzen oder Glück am Automaten!“',
 ];
 
 export function pickRandom<T>(arr: readonly T[], rng?: () => number): T {
