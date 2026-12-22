@@ -36,6 +36,9 @@ export class HudController {
   private hudBar = document.getElementById('hud-bar')!;
   private subHud = document.getElementById('sub-hud')!;
   private liveStatsBar = document.getElementById('live-stats-bar')!;
+  private hypePill = document.getElementById('hype-pill')!;
+  private hypeLabel = document.getElementById('hype-label')!;
+  private hypeFill = document.getElementById('hype-fill')!;
   private rivalBar = document.getElementById('rival-bar')!;
 
   private portraitEl = document.getElementById('hud-portrait')!;
@@ -74,6 +77,7 @@ export class HudController {
   private bossLag = document.getElementById('boss-hp-lag')!;
   private bossFill = document.getElementById('boss-hp-fill')!;
   private bossIntro = document.getElementById('boss-intro')!;
+  private bossIntroTag = document.getElementById('boss-intro-tag')!;
   private bossIntroArt = document.getElementById('boss-intro-art')!;
   private bossIntroName = document.getElementById('boss-intro-name')!;
 
@@ -186,8 +190,11 @@ export class HudController {
   }
 
   showBossIntro(name: string, kind: EnemyKind): void {
+    const isAndre = kind === 'boss_andre';
+    this.bossIntro.classList.toggle('andre-boss', isAndre);
+    this.bossIntroTag.textContent = isAndre ? 'DER ABSOLUTE ENDBOSS' : 'DIMENSIONS-ANOMALIE';
     this.bossIntroName.textContent = name;
-    this.bossIntroArt.innerHTML = enemyPortraitSvg(kind, 88);
+    this.bossIntroArt.innerHTML = enemyPortraitSvg(kind, isAndre ? 104 : 88);
     this.bossIntro.classList.remove('hidden');
   }
 
@@ -207,7 +214,7 @@ export class HudController {
     const totalHp = p.redHearts + p.shieldHearts;
     const lowHp = totalHp <= 2;
     this.portraitEl.classList.toggle('low-hp', lowHp);
-    this.portraitEl.classList.toggle('flask-buff', p.flaskBuffTimer > 0);
+    this.portraitEl.classList.toggle('flask-buff', p.flaskBuffTimer > 0 || p.overdriveTimer > 0);
     this.heartsEl.classList.toggle('low-hp', lowHp);
 
     // Dirty-checked Hearts (zero SVG DOM thrash & zero duplicate clipPath IDs!)
@@ -238,17 +245,16 @@ export class HudController {
     this.keysEl.textContent = String(p.keys);
     this.scorePill.textContent = `${game.score} PKT`;
 
-    // Compact Live Found-HUD Stat Bar & Rival Target
+    // Compact Live Found-HUD Stat Bar + Always-On ADHS-Overdrive Hype Pill + Rival Target
     const showStats = game.meta.settings.showLiveStats;
-    const hasRival = Boolean(game.rival);
-    this.subHud.classList.toggle('hidden', !showStats && !hasRival);
+    this.subHud.classList.remove('hidden');
     this.liveStatsBar.classList.toggle('hidden', !showStats);
     if (showStats) {
       const dmg = game.effectiveDamage().toFixed(1);
       const fr = game.effectiveFireRate().toFixed(1);
       const spd = Math.round(game.effectiveMoveSpeed());
       const lck = game.effectiveLuck();
-      const boosted = p.flaskBuffTimer > 0 || p.roomDamageBoost > 0 || p.blinkBuffTimer > 0;
+      const boosted = p.flaskBuffTimer > 0 || p.roomDamageBoost > 0 || p.blinkBuffTimer > 0 || p.overdriveTimer > 0;
       const sig = `${dmg}|${fr}|${spd}|${lck}|${boosted ? 1 : 0}|${p.transformations.length}|${game.comboCount}`;
       if (sig !== this.lastStatsSig) {
         this.lastStatsSig = sig;
@@ -262,7 +268,7 @@ export class HudController {
             : '';
         this.liveStatsBar.innerHTML = `
           <span class="ls-stat ${boosted ? 'boost' : ''}">DMG <b>${dmg}</b></span>
-          <span class="ls-stat">FEUER <b>${fr}/s</b></span>
+          <span class="ls-stat ${p.overdriveTimer > 0 ? 'boost' : ''}">FEUER <b>${fr}/s</b></span>
           <span class="ls-stat">SPD <b>${spd}</b></span>
           <span class="ls-stat">GLÜCK <b>${lck}</b></span>
           ${mutHtml}
@@ -270,6 +276,13 @@ export class HudController {
         `;
       }
     }
+
+    // ADHS-Overdrive Hype Bar
+    const isOver = p.overdriveTimer > 0;
+    const hypePct = Math.max(0, Math.min(100, p.hypeMeter));
+    this.hypePill.classList.toggle('overdrive', isOver);
+    this.hypeLabel.textContent = isOver ? '⚡ OVERDRIVE!' : 'ADHS';
+    this.hypeFill.style.width = `${hypePct}%`;
 
     if (game.rival) {
       const beaten = game.score >= game.rival.rivalScore;
@@ -298,13 +311,16 @@ export class HudController {
       );
       const pct = Math.max(0, Math.min(100, (totalHp / totalMax) * 100));
       const lead = bosses[0];
+      const isAndre = lead.kind === 'boss_andre';
       this.bossBar.classList.remove('hidden');
+      this.bossBar.classList.toggle('andre-boss', isAndre);
       this.bossName.textContent = game.room.bossName ?? ENEMY_DEFS[lead.kind].name;
       this.bossPhase.textContent = bosses.length > 1 ? 'GETEILT!' : `PHASE ${lead.phase}`;
       this.bossFill.style.width = `${pct}%`;
       this.bossLag.style.width = `${pct}%`;
     } else {
       this.bossBar.classList.add('hidden');
+      this.bossBar.classList.remove('andre-boss');
     }
 
     this.drawMinimap(game, this.miniCanvas, false);

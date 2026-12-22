@@ -823,7 +823,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'ach_first_clear', name: 'Keller-Ausbruch', desc: 'Schließe Dimension 1 ab', iconKey: 'portal' },
   { id: 'ach_kills_50', name: 'Labor-Kammerjäger', desc: 'Besiege insgesamt 50 Gegner (schaltet Schwarm-Kapsel frei)', iconKey: 'skull', unlockItemId: 'swarm_queen_egg' },
   { id: 'ach_secrets_3', name: 'Wand-Sprenger', desc: 'Entdecke 3 Geheimräume mit Bomben', iconKey: 'bomb' },
-  { id: 'ach_win', name: 'Multiversums-Retter', desc: 'Besiege den Endboss in Dimension 3', iconKey: 'trophy' },
+  { id: 'ach_win', name: 'ANDRE-Bezwinger', desc: 'Besiege den absoluten Endboss ANDRE in Dimension 3', iconKey: 'trophy' },
   { id: 'ach_flawless_boss', name: 'Unberührbar', desc: 'Besiege einen Boss ohne Schaden zu nehmen', iconKey: 'shield' },
   { id: 'ach_transform', name: 'Endstadium', desc: 'Löse eine 3-Item-Transformation aus', iconKey: 'dna' },
   { id: 'ach_synergy_6', name: 'Synergie-Chaos', desc: 'Trage 6+ passive Items in einem Run', iconKey: 'beam' },

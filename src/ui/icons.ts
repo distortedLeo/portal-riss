@@ -186,6 +186,18 @@ export function enemyPortraitSvg(kind: EnemyKind, size = 34): string {
   if (kind === 'boss_cronenberg' || kind === 'flesh_turret') {
     return `<svg ${s}><circle cx="18" cy="18" r="13" fill="${fill}" stroke="${INK}" stroke-width="2.4"/><circle cx="18" cy="18" r="7.5" fill="#fffbe8" stroke="${INK}" stroke-width="2"/><circle cx="18" cy="18" r="3.6" fill="#ef3f51"/><circle cx="18" cy="18" r="1.5" fill="${INK}"/></svg>`;
   }
+  if (kind === 'boss_andre') {
+    return `<svg ${s}>
+      <circle cx="18" cy="18" r="16" fill="#2b0c1e" stroke="#ff2e63" stroke-width="2"/>
+      <path d="M9 11l3-6 6 4 6-4 3 6z" fill="#ffe03d" stroke="${INK}" stroke-width="2"/>
+      <polygon points="18,6 22,12 29,9 26,16 31,19 25,22 11,22 5,19 10,16 7,9 14,12" fill="#1b1424" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+      <ellipse cx="18" cy="21" rx="9.5" ry="10" fill="#f5d1b3" stroke="${INK}" stroke-width="2.2"/>
+      <polygon points="8,16 17.5,18 16,22 9,21" fill="#ff2e63" stroke="${INK}" stroke-width="1.8"/>
+      <polygon points="28,16 18.5,18 20,22 27,21" fill="#3ad7f2" stroke="${INK}" stroke-width="1.8"/>
+      <path d="M13 26.5q5 3 10 0" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M14 27h8" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+    </svg>`;
+  }
   if (kind === 'boss_bureaucrat' || kind === 'boss_hydra') {
     return `<svg ${s}><rect x="5" y="9" width="26" height="20" rx="5" fill="#2d4547" stroke="${INK}" stroke-width="2.4"/><circle cx="18" cy="19" r="7.5" fill="${fill}" stroke="${INK}" stroke-width="2"/><rect x="11" y="15" width="14" height="4.5" fill="${acc}" stroke="${INK}" stroke-width="1.6"/><path d="M11 9l4-5 3 3 3-3 4 5z" fill="#f4cc3e" stroke="${INK}" stroke-width="1.8"/></svg>`;
   }

@@ -227,7 +227,8 @@ export type EnemyKind =
   | 'boss_cronenberg'
   | 'boss_worm_king'
   | 'boss_bureaucrat'
-  | 'boss_hydra';
+  | 'boss_hydra'
+  | 'boss_andre';
 
 export interface EnemyDef {
   kind: EnemyKind;
@@ -340,7 +341,7 @@ export interface EnemyEntity {
   stateTimer: number;
   attackCooldown: number;
   telegraphTimer: number;
-  telegraphType?: 'shot' | 'jump' | 'laser' | 'burrow' | 'portal' | 'charge' | 'lob' | 'grid';
+  telegraphType?: 'shot' | 'jump' | 'laser' | 'burrow' | 'portal' | 'charge' | 'lob' | 'grid' | 'andre_cross';
   telegraphX?: number;
   telegraphY?: number;
   portalSpots?: Array<{ x: number; y: number }>;
@@ -521,6 +522,7 @@ export interface RoomData {
   visited: boolean;
   mapped?: boolean; // revealed by scanner without marking visited!
   cleared: boolean;
+  reinforcementPending?: boolean; // surprise mid-fight Portal Rift ambush!
   glitchWave: number;
   bossTotalMaxHp?: number;
   bossName?: string;
@@ -615,6 +617,8 @@ export interface PlayerState {
   blinkCounteredThisDash: boolean;
   blinkBuffTimer: number;
   flaskBuffTimer: number;
+  hypeMeter: number; // 0..100 ADHS-Overdrive gauge!
+  overdriveTimer: number; // active hyper-chaos duration
   roomDamageBoost: number;
   hitSpeedBoost: number;
   shopVoucherActive: boolean;

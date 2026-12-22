@@ -16,6 +16,8 @@ export class AudioEngine {
   private mode: MusicMode = 'off';
   private dimension: DimensionId = 1;
   private bossPhase2 = false;
+  private overdrive = false;
+  private isAndreBoss = false;
   private settings: GameSettings;
   private lastPlayedAt = new Map<string, number>();
 
@@ -54,11 +56,11 @@ export class AudioEngine {
   private buildBusGraph(): void {
     if (!this.ctx) return;
     const comp = this.ctx.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.knee.value = 12;
+    comp.threshold.value = -12;
+    comp.knee.value = 10;
     comp.ratio.value = 6;
-    comp.attack.value = 0.004;
-    comp.release.value = 0.14;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.12;
 
     this.masterGain = this.ctx.createGain();
     this.sfxGain = this.ctx.createGain();
@@ -81,7 +83,7 @@ export class AudioEngine {
   private syncGains(): void {
     if (!this.ctx || !this.sfxGain || !this.musicGain || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    this.masterGain.gain.setTargetAtTime(0.95, now, 0.02);
+    this.masterGain.gain.setTargetAtTime(0.98, now, 0.02);
     this.sfxGain.gain.setTargetAtTime(this.settings.sfxEnabled ? this.settings.sfxVolume : 0, now, 0.02);
     this.musicGain.gain.setTargetAtTime(this.settings.musicEnabled ? this.settings.musicVolume : 0, now, 0.04);
   }
@@ -97,10 +99,18 @@ export class AudioEngine {
     }
   }
 
-  setMusicContext(mode: MusicMode, dimension: DimensionId = 1, bossPhase2 = false): void {
+  setMusicContext(
+    mode: MusicMode,
+    dimension: DimensionId = 1,
+    bossPhase2 = false,
+    overdrive = false,
+    isAndreBoss = false
+  ): void {
     this.mode = mode;
     this.dimension = dimension;
     this.bossPhase2 = bossPhase2;
+    this.overdrive = overdrive;
+    this.isAndreBoss = isAndreBoss;
     if (mode === 'off' || !this.settings.musicEnabled) {
       this.stopScheduler();
     } else if (this.ctx && this.seqTimer === null) {
@@ -134,17 +144,19 @@ export class AudioEngine {
         this.nextNoteTime += this.stepDurationSec();
         this.musicStep = (this.musicStep + 1) % 32;
       }
-    }, 28);
+    }, 24);
   }
 
   private stepDurationSec(): number {
-    if (this.mode === 'boss') return this.bossPhase2 ? 0.105 : 0.114;
-    if (this.mode === 'shop') return 0.155;
-    if (this.mode === 'pact' || this.mode === 'allianz') return 0.19;
-    if (this.mode === 'title') return 0.165;
-    if (this.dimension === 2) return 0.152; // slow eerie Cronenberg pulse
-    if (this.dimension === 3) return 0.122; // crisp Bureaucracy march
-    return 0.136; // funky Lab groove
+    if (this.mode === 'boss' && this.isAndreBoss) return this.bossPhase2 ? 0.088 : 0.098;
+    if (this.mode === 'boss') return this.bossPhase2 ? 0.096 : 0.106;
+    if (this.overdrive && this.mode === 'combat') return 0.094;
+    if (this.mode === 'shop') return 0.15;
+    if (this.mode === 'pact' || this.mode === 'allianz') return 0.18;
+    if (this.mode === 'title') return 0.145;
+    if (this.dimension === 2) return 0.128;
+    if (this.dimension === 3) return 0.108;
+    return 0.118; // Punchy fast ADHS Lab Acid-Punk!
   }
 
   private scheduleMusicStep(step: number, t: number): void {
@@ -153,7 +165,6 @@ export class AudioEngine {
 
     // 32-step distinct themes per context & dimension!
     if (this.mode === 'shop') {
-      // Quirky Alien Space-Bossa!
       const bass = [146.83, 0, 0, 220, 164.81, 0, 196, 0, 130.81, 0, 0, 196, 146.83, 0, 164.81, 0];
       const lead = [587.33, 0, 659.25, 0, 523.25, 440, 0, 587.33, 0, 493.88, 523.25, 0, 440, 0, 392, 0];
       const b = bass[step % 16];
@@ -165,15 +176,13 @@ export class AudioEngine {
     }
 
     if (this.mode === 'pact') {
-      // Dark cosmic drone + ominous bell ping
-      if (step % 8 === 0) this.mTone(t, 65.41, 61.74, 1.2, 'sawtooth', 0.06, 260);
-      if (step % 16 === 4) this.mTone(t, 311.13, 305, 0.55, 'sine', 0.038, 1200);
-      if (step % 16 === 12) this.mTone(t, 277.18, 272, 0.55, 'triangle', 0.032, 950);
+      if (step % 8 === 0) this.mTone(t, 65.41, 61.74, 1.2, 'sawtooth', 0.065, 280);
+      if (step % 16 === 4) this.mTone(t, 311.13, 305, 0.55, 'sine', 0.04, 1200);
+      if (step % 16 === 12) this.mTone(t, 277.18, 272, 0.55, 'triangle', 0.034, 950);
       return;
     }
 
     if (this.mode === 'allianz') {
-      // Ethereal bright Allianz chord arp
       const arp = [261.63, 329.63, 392, 523.25, 659.25, 523.25, 392, 329.63];
       const n = arp[step % 8];
       if (step % 2 === 0) this.mTone(t, n, n, 0.34, 'sine', 0.055, 2400);
@@ -184,54 +193,57 @@ export class AudioEngine {
     if (this.mode === 'title') {
       const notes = [220, 261.63, 329.63, 440, 392, 329.63, 293.66, 261.63, 220, 277.18, 329.63, 493.88, 440, 329.63, 293.66, 246.94];
       const n = notes[step % 16];
-      if (step % 2 === 0) this.mTone(t, n, n, 0.22, 'triangle', 0.045, 1100);
-      if (step % 8 === 0) this.mTone(t, n * 0.5, n * 0.5, 0.4, 'sine', 0.06, 420);
+      if (step % 2 === 0) this.mTone(t, n, n, 0.2, 'triangle', 0.05, 1300);
+      if (step % 4 === 0) this.mTone(t, n * 0.5, n * 0.5, 0.22, 'sawtooth', 0.04, 480);
       return;
     }
 
-    // Dimension / Boss themes with dynamic combat vs. cleared room layering!
+    // Dimension / Boss / ANDRE Final Boss themes with hyper ADHS-Overdrive layer!
     let bassPattern: number[];
     let leadPattern: number[];
-    if (this.mode === 'boss') {
+    if (this.mode === 'boss' && this.isAndreBoss) {
+      // ANDRE FINAL BOSS: Relentless 16th-note Electro-Metal Shred!
+      bassPattern = [110, 110, 220, 110, 164.81, 155.56, 146.83, 130.81, 110, 110, 220, 196, 174.61, 164.81, 146.83, 123.47];
+      leadPattern = [659.25, 880, 783.99, 659.25, 987.77, 880, 783.99, 659.25, 1046.5, 987.77, 880, 783.99, 659.25, 783.99, 880, 1174.66];
+    } else if (this.mode === 'boss') {
       bassPattern = [110, 110, 146.83, 110, 155.56, 146.83, 130.81, 98, 110, 110, 164.81, 155.56, 146.83, 130.81, 123.47, 98];
       leadPattern = [523.25, 0, 622.25, 587.33, 659.25, 0, 783.99, 622.25, 587.33, 523.25, 493.88, 0, 587.33, 659.25, 880, 0];
     } else if (this.dimension === 2) {
-      // Cronenberg eerie low chromatic
-      bassPattern = [92.5, 0, 92.5, 98, 87.31, 0, 110, 98, 92.5, 0, 123.47, 110, 98, 0, 82.41, 87.31];
-      leadPattern = [369.99, 0, 392, 0, 349.23, 0, 440, 415.3, 0, 369.99, 0, 329.63, 349.23, 0, 293.66, 0];
+      bassPattern = [92.5, 92.5, 110, 98, 87.31, 0, 110, 98, 92.5, 92.5, 123.47, 110, 98, 0, 82.41, 87.31];
+      leadPattern = [369.99, 0, 392, 440, 349.23, 0, 440, 415.3, 0, 369.99, 440, 329.63, 349.23, 0, 293.66, 369.99];
     } else if (this.dimension === 3) {
-      // Bureaucracy crisp mechanical synth march
-      bassPattern = [164.81, 0, 164.81, 196, 146.83, 0, 164.81, 130.81, 164.81, 0, 220, 196, 146.83, 130.81, 123.47, 0];
-      leadPattern = [659.25, 0, 783.99, 659.25, 587.33, 0, 659.25, 493.88, 659.25, 0, 880, 783.99, 659.25, 587.33, 493.88, 0];
+      bassPattern = [164.81, 164.81, 196, 164.81, 146.83, 0, 164.81, 130.81, 164.81, 164.81, 220, 196, 146.83, 130.81, 123.47, 146.83];
+      leadPattern = [659.25, 0, 783.99, 659.25, 587.33, 659.25, 783.99, 493.88, 659.25, 0, 880, 783.99, 659.25, 587.33, 783.99, 880];
     } else {
-      // Dimension 1 Lab acid funk
-      bassPattern = [110, 0, 110, 130.81, 98, 0, 146.83, 130.81, 110, 0, 164.81, 146.83, 130.81, 0, 98, 123.47];
-      leadPattern = [440, 0, 523.25, 0, 587.33, 523.25, 0, 392, 440, 0, 659.25, 0, 587.33, 0, 523.25, 493.88];
+      bassPattern = [110, 110, 130.81, 110, 98, 0, 146.83, 130.81, 110, 110, 164.81, 146.83, 130.81, 110, 98, 123.47];
+      leadPattern = [440, 0, 523.25, 587.33, 659.25, 523.25, 0, 392, 440, 523.25, 659.25, 0, 587.33, 659.25, 783.99, 659.25];
     }
 
     const idx = step % 16;
     const isBSection = step >= 16;
     const bass = bassPattern[idx];
     const lead = leadPattern[idx];
+    const hyper = this.overdrive || (this.mode === 'boss' && (this.bossPhase2 || this.isAndreBoss));
 
-    // Cleared room smoothly lowers bass filter & drops aggressive percussion!
-    const bassCutoff = isCombat ? (this.mode === 'boss' ? 920 : 680) : 290;
+    const bassCutoff = isCombat ? (hyper ? 1350 : 880) : 310;
     if (bass > 0) {
-      this.mTone(t, bass, bass * 0.99, 0.11, 'sawtooth', isCombat ? 0.075 : 0.055, bassCutoff);
+      this.mTone(t, bass, bass * 0.985, 0.1, 'sawtooth', isCombat ? 0.088 : 0.055, bassCutoff);
     }
-    if (isCombat && lead > 0 && (this.mode === 'boss' || isBSection)) {
-      const oct = this.bossPhase2 && isBSection ? 1.5 : 1;
-      this.mTone(t, lead * oct, lead * oct, 0.085, this.dimension === 3 ? 'square' : 'triangle', 0.04, 1800);
+    if (isCombat && lead > 0 && (hyper || this.mode === 'boss' || isBSection)) {
+      const oct = hyper && isBSection ? 1.5 : 1;
+      const wave: OscillatorType = this.isAndreBoss || this.overdrive ? 'sawtooth' : this.dimension === 3 ? 'square' : 'triangle';
+      this.mTone(t, lead * oct, lead * oct * 1.006, 0.08, wave, hyper ? 0.055 : 0.042, hyper ? 2600 : 1850);
     }
     if (isCombat) {
-      if (idx % 4 === 0 || (this.mode === 'boss' && idx === 14)) {
-        this.mTone(t, 105, 34, 0.08, 'sine', 0.09);
+      // Punchy 4-on-the-floor + syncopated double kick during Boss/Overdrive!
+      if (idx % 4 === 0 || (hyper && (idx === 6 || idx === 14))) {
+        this.mTone(t, hyper ? 148 : 122, 34, 0.085, 'sine', hyper ? 0.13 : 0.105);
       }
       if (idx % 4 === 2) {
-        this.mNoise(t, 0.032, 0.025, 3200);
+        this.mNoise(t, 0.042, hyper ? 0.045 : 0.032, 2600);
       }
-      if (this.mode === 'boss' && idx % 2 === 1) {
-        this.mNoise(t, 0.018, 0.015, 5000);
+      if ((hyper || this.mode === 'boss') && idx % 2 === 1) {
+        this.mNoise(t, 0.02, 0.02, 5200);
       }
     }
   }
@@ -342,16 +354,17 @@ export class AudioEngine {
   }
 
   playShot(pitchScale = 1, heavy = false): void {
-    if (!this.throttle('shot', 35)) return;
-    const jitter = 0.93 + Math.random() * 0.14;
+    if (!this.throttle('shot', 30)) return;
+    const jitter = 0.92 + Math.random() * 0.16;
     const p = pitchScale * jitter;
     if (heavy) {
-      this.sTone(220 * p, 72 * p, 0.11, 'triangle', 0.14);
-      this.sNoise(0.025, 0.06, 900);
+      this.sTone(260 * p, 64 * p, 0.12, 'sawtooth', 0.17, 1500);
+      this.sTone(130 * p, 45 * p, 0.09, 'sine', 0.14);
+      this.sNoise(0.032, 0.085, 1100);
     } else {
-      this.sTone(460 * p, 165 * p, 0.075, 'triangle', 0.1);
-      this.sTone(740 * p, 310 * p, 0.04, 'sine', 0.055);
-      this.sNoise(0.016, 0.03, 2200, 'bandpass');
+      this.sTone(540 * p, 145 * p, 0.075, 'sawtooth', 0.115, 2200);
+      this.sTone(185 * p, 65 * p, 0.055, 'sine', 0.09);
+      this.sNoise(0.02, 0.045, 2400, 'bandpass');
     }
   }
 
@@ -494,9 +507,24 @@ export class AudioEngine {
   }
 
   playExplosion(): void {
-    this.sNoise(0.35, 0.22, 620);
-    this.sTone(135, 26, 0.34, 'sawtooth', 0.2, 420);
-    this.vibrate([45, 20, 65]);
+    this.sNoise(0.42, 0.28, 720);
+    this.sTone(165, 24, 0.38, 'sawtooth', 0.26, 480);
+    this.sTone(95, 22, 0.32, 'sine', 0.22);
+    this.vibrate([50, 18, 75]);
+  }
+
+  playOverdrive(): void {
+    const notes = [329.63, 440, 554.37, 659.25, 880, 1108.73];
+    notes.forEach((n, i) => this.sTone(n, n * 1.04, 0.16, 'sawtooth', 0.13, 2800, i * 0.045));
+    this.sTone(150, 42, 0.26, 'sine', 0.2);
+    this.vibrate([30, 15, 45, 15, 60]);
+  }
+
+  playAndreRoar(): void {
+    this.sTone(220, 44, 0.65, 'sawtooth', 0.22, 850);
+    this.sTone(164.81, 38, 0.58, 'square', 0.14, 650, 0.08);
+    this.sNoise(0.42, 0.16, 1200, 'bandpass', 0.06);
+    this.vibrate([60, 25, 80, 25, 90]);
   }
 
   playDoorSlam(): void {

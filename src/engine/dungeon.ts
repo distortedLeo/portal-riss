@@ -490,13 +490,13 @@ function populateCombatRoom(
   }
   clearDoorCorridors(room.tiles, room.propHp);
 
-  // Fair Encounter Budget (Agent 7) with 110px safe doorway radius!
+  // Intense ADHS-Action Encounter Budget with 110px safe doorway radius!
   const theme = DIMENSION_THEMES[dimension];
   const baseBudget =
-    (dimension === 1 ? 6 : dimension === 2 ? 8.5 : 11) +
-    Math.min(3, distFromStart * 0.7) +
-    loopCount * 2.5 +
-    (difficulty === 'chaos' ? 2 : 0);
+    (dimension === 1 ? 9.2 : dimension === 2 ? 12.8 : 16.5) +
+    Math.min(4.5, distFromStart * 1.1) +
+    loopCount * 3.5 +
+    (difficulty === 'chaos' ? 3.2 : 0);
 
   const doorPoints = [
     { x: DOOR_COL * TILE_SIZE + 20, y: TILE_SIZE + 20 },
@@ -520,34 +520,39 @@ function populateCombatRoom(
 
   const typeCounts: Partial<Record<EnemyKind, number>> = {};
   const champChance = Math.min(
-    0.45,
-    (dimension === 1 ? 0.1 : dimension === 2 ? 0.16 : 0.22) + loopCount * 0.08 + (difficulty === 'chaos' ? 0.08 : 0)
+    0.58,
+    (dimension === 1 ? 0.18 : dimension === 2 ? 0.28 : 0.36) + loopCount * 0.08 + (difficulty === 'chaos' ? 0.1 : 0)
   );
 
   let budgetLeft = baseBudget;
   let spotIdx = 0;
   let attempts = 0;
-  const maxEnemies = Math.min(7, 4 + dimension + Math.min(2, loopCount));
+  const maxEnemies = Math.min(9, 5 + dimension + Math.min(2, loopCount));
 
-  while (budgetLeft >= 1.5 && room.enemies.length < maxEnemies && spotIdx < floorSpots.length && attempts < 24) {
+  while (budgetLeft >= 1.5 && room.enemies.length < maxEnemies && spotIdx < floorSpots.length && attempts < 28) {
     attempts++;
     const kind = rng.pick(theme.enemyPool);
     const def = ENEMY_DEFS[kind];
     const cap = kind === 'shield_guard' || kind === 'synapse_leech' || kind === 'tentacle_worm' || kind === 'slime_hive' ? 2 : 3;
     if ((typeCounts[kind] ?? 0) >= cap) continue;
-    if (def.dangerCost > budgetLeft + 0.5 && room.enemies.length >= 2) continue;
+    if (def.dangerCost > budgetLeft + 0.5 && room.enemies.length >= 3) continue;
 
     const spot = floorSpots[spotIdx++];
     const champion = rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
     room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion));
     typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
-    budgetLeft -= def.dangerCost + (champion ? 1.2 : 0);
+    budgetLeft -= def.dangerCost + (champion ? 1.0 : 0);
   }
 
-  // Guarantee at least 2 enemies in every combat room
-  while (room.enemies.length < 2 && spotIdx < floorSpots.length) {
+  // Guarantee at least 3 enemies in every combat room for immediate punchy action!
+  while (room.enemies.length < 3 && spotIdx < floorSpots.length) {
     const spot = floorSpots[spotIdx++];
     room.enemies.push(spawnEnemyEntity(rng.pick(theme.enemyPool), spot.x, spot.y, loopCount, rng, difficulty));
+  }
+
+  // ~40% of combat rooms trigger a surprise mid-fight Portal Rift reinforcement wave!
+  if (distFromStart >= 1 && rng.chance(dimension === 1 ? 0.32 : dimension === 2 ? 0.42 : 0.5)) {
+    room.reinforcementPending = true;
   }
 }
 
@@ -947,15 +952,20 @@ export function generateFloor(
       } else if (dimension === 2) {
         room.tiles[3][3] = 'slime';
         room.tiles[9][7] = 'slime';
+        room.tiles[3][7] = 'barrel';
+        room.propHp['7,3'] = 9;
       } else {
-        room.tiles[4][2] = 'rock';
-        room.tiles[8][8] = 'rock';
+        // ANDRE's Arena: open bullet-hell stage with 4 tactical explosive barrels in corners!
+        for (const [bc, br] of [[2, 3], [8, 3], [2, 9], [8, 9]]) {
+          room.tiles[br][bc] = 'barrel';
+          room.propHp[`${bc},${br}`] = 9;
+        }
       }
       // Spawn boss dead-center with generous 0.85s grace period!
       const boss = spawnEnemyEntity(bossKind, 5.5 * TILE_SIZE, 6.2 * TILE_SIZE, loopCount, rng, difficulty, undefined, 0.85);
       room.enemies.push(boss);
       room.bossTotalMaxHp = boss.maxHp;
-      room.bossName = ENEMY_DEFS[bossKind].name;
+      room.bossName = bossKind === 'boss_andre' ? 'ANDRE — DER ABSOLUTE ENDBOSS' : ENEMY_DEFS[bossKind].name;
     }
 
     rooms[key] = room;

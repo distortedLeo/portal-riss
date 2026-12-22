@@ -1240,6 +1240,35 @@ export class CartoonRenderer {
       ctx.stroke();
     }
 
+    // ADHS-OVERDRIVE Blazing Neon Aura!
+    if (p.overdriveTimer > 0) {
+      const oFrac = Math.max(0, Math.min(1, p.overdriveTimer / 6.5));
+      const pulseR = 23 + Math.sin(game.time * 22) * 3;
+      ctx.save();
+      ctx.strokeStyle = '#ff47d1';
+      ctx.lineWidth = 3.5;
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.arc(0, 1, Math.max(4, pulseR), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * oFrac);
+      ctx.stroke();
+      ctx.strokeStyle = '#d2ff4d';
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.72;
+      ctx.beginPath();
+      ctx.arc(0, 1, Math.max(4, pulseR - 4), 0, Math.PI * 2);
+      ctx.stroke();
+      for (let k = 0; k < 5; k++) {
+        const a = game.time * 7.5 + (k * Math.PI * 2) / 5;
+        const sx = Math.cos(a) * (pulseR + 3);
+        const sy = Math.sin(a) * (pulseR + 3);
+        ctx.fillStyle = k % 2 === 0 ? '#ffe03d' : '#ff47d1';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // Acid Aura Mutation
     if (p.mutations.includes('acid_aura') || p.transformations.includes('cronenberg')) {
       ctx.strokeStyle = 'rgba(136, 240, 38, 0.65)';
@@ -1725,6 +1754,44 @@ export class CartoonRenderer {
         ctx.moveTo(e.telegraphX, TILE_SIZE); ctx.lineTo(e.telegraphX, ROOM_HEIGHT - TILE_SIZE);
         ctx.stroke();
         ctx.setLineDash([]);
+      } else if (e.telegraphType === 'andre_cross' && e.telegraphX !== undefined && e.telegraphY !== undefined) {
+        const gx = e.telegraphX;
+        const gy = e.telegraphY;
+        const minX = TILE_SIZE;
+        const maxX = ROOM_WIDTH - TILE_SIZE;
+        const minY = TILE_SIZE;
+        const maxY = ROOM_HEIGHT - TILE_SIZE;
+        const clipDiag = (sx: number, sy: number): { x: number; y: number } => {
+          let tMin = 10000;
+          if (sx > 0) tMin = Math.min(tMin, (maxX - gx) / sx);
+          else if (sx < 0) tMin = Math.min(tMin, (minX - gx) / sx);
+          if (sy > 0) tMin = Math.min(tMin, (maxY - gy) / sy);
+          else if (sy < 0) tMin = Math.min(tMin, (minY - gy) / sy);
+          return { x: gx + sx * tMin, y: gy + sy * tMin };
+        };
+        const blink = Math.floor(game.time * 22) % 2 === 0;
+        ctx.setLineDash([9, 6]);
+        ctx.lineWidth = 3.8;
+        ctx.strokeStyle = blink ? 'rgba(255, 46, 99, 0.92)' : 'rgba(255, 224, 61, 0.92)';
+        ctx.beginPath();
+        ctx.moveTo(minX, gy); ctx.lineTo(maxX, gy);
+        ctx.moveTo(gx, minY); ctx.lineTo(gx, maxY);
+        ctx.stroke();
+        // Both diagonals (×)
+        const d1a = clipDiag(-1, -1);
+        const d1b = clipDiag(1, 1);
+        const d2a = clipDiag(-1, 1);
+        const d2b = clipDiag(1, -1);
+        ctx.strokeStyle = blink ? 'rgba(255, 224, 61, 0.92)' : 'rgba(255, 46, 99, 0.92)';
+        ctx.beginPath();
+        ctx.moveTo(d1a.x, d1a.y); ctx.lineTo(d1b.x, d1b.y);
+        ctx.moveTo(d2a.x, d2a.y); ctx.lineTo(d2b.x, d2b.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(255, 46, 99, 0.32)';
+        ctx.beginPath();
+        ctx.arc(gx, gy, Math.max(6, 14 + Math.sin(game.time * 24) * 3), 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -1918,6 +1985,240 @@ export class CartoonRenderer {
         ctx.arc(0, 0, e.radius + 7, e.shieldAngle - 0.85, e.shieldAngle + 0.85);
         ctx.stroke();
       }
+    } else if (e.kind === 'boss_andre') {
+      // === ANDRE — DER ABSOLUTE ENDBOSS (Custom Hand-Drawn Cartoon Rig!) ===
+      const hover = Math.sin(game.time * 5.2) * 3.5;
+      const p2 = e.phase >= 2;
+      const p3 = e.phase >= 3;
+
+      // 1. Pulsing Crimson-Gold Super-Aura behind ANDRE
+      ctx.save();
+      const auraR = Math.max(20, e.radius + (p3 ? 16 : p2 ? 12 : 8) + Math.sin(game.time * (p3 ? 18 : 10)) * 3.5);
+      ctx.fillStyle = p3 ? 'rgba(255, 224, 61, 0.24)' : 'rgba(255, 46, 99, 0.22)';
+      ctx.beginPath();
+      ctx.arc(0, hover, auraR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = p3 ? '#ffe03d' : '#ff2e63';
+      ctx.lineWidth = p3 ? 3.2 : 2.2;
+      ctx.beginPath();
+      ctx.arc(0, hover, Math.max(18, auraR - 3), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Phase 2/3 Crackling Chaos Lightning Bolts!
+      if (p2) {
+        ctx.strokeStyle = p3 ? '#ffe03d' : '#ff47d1';
+        ctx.lineWidth = 2.4;
+        const bolts = p3 ? 6 : 3;
+        for (let b = 0; b < bolts; b++) {
+          const ba = game.time * (p3 ? 6.5 : 4.2) + (b * Math.PI * 2) / bolts;
+          const bx1 = Math.cos(ba) * (e.radius - 2);
+          const by1 = hover + Math.sin(ba) * (e.radius - 2);
+          const bmX = Math.cos(ba + 0.16) * (e.radius + 12);
+          const bmY = hover + Math.sin(ba + 0.16) * (e.radius + 12);
+          const bx2 = Math.cos(ba - 0.1) * (e.radius + 20);
+          const by2 = hover + Math.sin(ba - 0.1) * (e.radius + 20);
+          ctx.beginPath();
+          ctx.moveTo(bx1, by1);
+          ctx.lineTo(bmX, bmY);
+          ctx.lineTo(bx2, by2);
+          ctx.stroke();
+        }
+      }
+
+      // 2. Two Orbiting Floating Portal-Cannons!
+      const orbitSpd = p3 ? 4.0 : p2 ? 3.1 : 2.2;
+      for (let c = 0; c < 2; c++) {
+        const oa = game.time * orbitSpd + c * Math.PI;
+        const cx = Math.cos(oa) * (e.radius + 17);
+        const cy = hover + Math.sin(oa) * (e.radius + 13);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(e.facing);
+        ctx.fillStyle = flash ? '#ffffff' : '#23162b';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.roundRect(-8, -5.5, 16, 11, 4);
+        ctx.fill();
+        ctx.stroke();
+        // Glowing cannon core
+        ctx.fillStyle = c === 0 ? '#ff2e63' : '#ffe03d';
+        ctx.beginPath();
+        ctx.arc(6.5, 0, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.translate(0, hover);
+
+      // 3. Popped Dark Villain Collar + Royal Cape Shoulders
+      ctx.fillStyle = flash ? '#ffffff' : '#1b1026';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-25, 10);
+      ctx.lineTo(-30, -6);
+      ctx.lineTo(-14, 2);
+      ctx.lineTo(14, 2);
+      ctx.lineTo(30, -6);
+      ctx.lineTo(25, 10);
+      ctx.quadraticCurveTo(0, 29, -25, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Crimson-Gold V-Chest Emblem
+      if (!flash) {
+        ctx.fillStyle = '#ff2e63';
+        ctx.beginPath();
+        ctx.moveTo(-10, 12);
+        ctx.lineTo(0, 22);
+        ctx.lineTo(10, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffe03d';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // 4. Spiky Anime-Cartoon Hair
+      ctx.fillStyle = flash ? '#ffffff' : '#1f1533';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-22, -6);
+      ctx.lineTo(-30, -24);
+      ctx.lineTo(-14, -17);
+      ctx.lineTo(-16, -34);
+      ctx.lineTo(-3, -21);
+      ctx.lineTo(4, -36);
+      ctx.lineTo(12, -20);
+      ctx.lineTo(26, -30);
+      ctx.lineTo(20, -14);
+      ctx.lineTo(30, -16);
+      ctx.lineTo(22, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 5. Boss Head (Cartoon Oval)
+      ctx.fillStyle = flash ? '#ffffff' : '#ffd8b0';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5, -3, 21, 18.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 6. Signature Shades (Phase 1) -> Shattered Blazing Laser Eyes (Phase 2 & 3!)
+      if (!flash) {
+        if (!p2) {
+          // Iconic Asymmetrical Cool Shades: Left Crimson, Right Cyan!
+          ctx.lineWidth = 2.6;
+          ctx.strokeStyle = INK;
+          ctx.fillStyle = '#ff2e63';
+          ctx.beginPath();
+          ctx.moveTo(-17, -10); ctx.lineTo(-2, -9); ctx.lineTo(-4, 0); ctx.lineTo(-15, -1); ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#3ad7f2';
+          ctx.beginPath();
+          ctx.moveTo(2, -9); ctx.lineTo(17, -10); ctx.lineTo(15, -1); ctx.lineTo(4, 0); ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Nose bridge & comic white shine slash
+          ctx.beginPath();
+          ctx.moveTo(-2, -7); ctx.lineTo(2, -7);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(-13, -8); ctx.lineTo(-8, -3);
+          ctx.moveTo(6, -8); ctx.lineTo(11, -3);
+          ctx.stroke();
+        } else {
+          // Phase 2/3: Shades SHATTERED — Blazing Twin Laser Eyes!
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 2.4;
+          for (const ex of [-8, 8]) {
+            ctx.fillStyle = '#ffe03d';
+            ctx.beginPath();
+            ctx.ellipse(ex, -5, 5.5, 4.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#ff2e63';
+            ctx.beginPath();
+            ctx.arc(ex + Math.cos(e.facing) * 1.8, -5 + Math.sin(e.facing) * 1.5, 2.3, 0, Math.PI * 2);
+            ctx.fill();
+            // Horizontal anime eye flare!
+            ctx.strokeStyle = p3 ? '#ffe03d' : '#ff2e63';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(ex - 11, -5);
+            ctx.lineTo(ex + 11, -5);
+            ctx.stroke();
+          }
+          // Angry eyebrows
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-15, -12); ctx.lineTo(-3, -9);
+          ctx.moveTo(15, -12); ctx.lineTo(3, -9);
+          ctx.stroke();
+        }
+
+        // 7. Cocky Boss Smirk (Phase 1) -> Unhinged Laugh/Roar Mouth (Phase 2/3)
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.5;
+        if (!p2) {
+          ctx.beginPath();
+          ctx.moveTo(-9, 6);
+          ctx.quadraticCurveTo(0, 11, 11, 4);
+          ctx.stroke();
+          // Tooth glint
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.moveTo(3, 7); ctx.lineTo(7, 6); ctx.lineTo(5, 10); ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#470a1d';
+          ctx.beginPath();
+          ctx.ellipse(0, 7, 10, 6.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-7, 2.5, 14, 3);
+        }
+      }
+
+      // 8. Floating Crooked Royal Gold Crown!
+      const crownBob = Math.sin(game.time * 8) * 2.5;
+      ctx.save();
+      ctx.translate(2, -37 + crownBob);
+      ctx.rotate(0.12 + Math.sin(game.time * 4) * 0.06);
+      ctx.fillStyle = flash ? '#ffffff' : '#ffe03d';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-13, 6);
+      ctx.lineTo(-15, -7);
+      ctx.lineTo(-6, -1);
+      ctx.lineTo(0, -11);
+      ctx.lineTo(6, -1);
+      ctx.lineTo(15, -7);
+      ctx.lineTo(13, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      if (!flash) {
+        ctx.fillStyle = '#ff2e63';
+        ctx.beginPath();
+        ctx.arc(0, 1, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      ctx.restore();
     } else if (e.kind === 'lab_slime' || e.kind === 'mini_slime') {
       ctx.beginPath();
       ctx.ellipse(w, 2, e.radius * 1.05, e.radius * 0.88, 0, 0, Math.PI * 2);
@@ -2430,13 +2731,21 @@ export class CartoonRenderer {
       const a = Math.max(0, Math.min(1, (ft.ttl / Math.max(0.01, ft.maxTtl)) * 1.6));
       ctx.save();
       ctx.globalAlpha = a;
+      ctx.translate(ft.x, ft.y);
+      if (ft.scale >= 1.15) {
+        const hash = ft.text.charCodeAt(0) + ft.text.length * 7;
+        const tilt = ((hash % 5) - 2) * 0.06;
+        ctx.rotate(tilt);
+        const popScale = 1 + Math.max(0, ft.ttl / Math.max(0.01, ft.maxTtl) - 0.7) * 0.75;
+        ctx.scale(popScale, popScale);
+      }
       ctx.font = `700 ${Math.round(11 * ft.scale)}px "Bungee", "Chakra Petch", sans-serif`;
       ctx.textAlign = 'center';
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 3.5;
-      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.lineWidth = ft.scale >= 1.15 ? 4.2 : 3.5;
+      ctx.strokeText(ft.text, 0, 0);
       ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.fillText(ft.text, 0, 0);
       ctx.restore();
     }
   }
@@ -2478,6 +2787,40 @@ export class CartoonRenderer {
     vig.addColorStop(1, 'rgba(0,0,0,0.28)');
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
+
+    // ADHS-OVERDRIVE OR ANDRE Phase 2/3 Radial Comic Speedlines!
+    const isOver = game.player.overdriveTimer > 0;
+    const isAndreRage = game.room.enemies.some((e) => e.kind === 'boss_andre' && e.phase >= 2);
+    if (isOver || isAndreRage) {
+      ctx.save();
+      const cx = ROOM_WIDTH * 0.5;
+      const cy = ROOM_HEIGHT * 0.5;
+      const count = 24;
+      const tick = Math.floor(game.time * 18);
+      for (let i = 0; i < count; i++) {
+        const ang = (i * Math.PI * 2) / count + (tick % 3) * 0.045;
+        const innerR = 235 + ((i * 37 + tick * 19) % 38);
+        const outerR = 370;
+        ctx.strokeStyle = isOver
+          ? i % 2 === 0
+            ? 'rgba(255, 71, 209, 0.48)'
+            : 'rgba(210, 255, 77, 0.42)'
+          : i % 2 === 0
+            ? 'rgba(255, 46, 99, 0.48)'
+            : 'rgba(255, 224, 61, 0.42)';
+        ctx.lineWidth = i % 3 === 0 ? 3.2 : 1.8;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * innerR, cy + Math.sin(ang) * innerR);
+        ctx.lineTo(cx + Math.cos(ang) * outerR, cy + Math.sin(ang) * outerR);
+        ctx.stroke();
+      }
+      // Subtle neon border pulse
+      const strobe = 0.14 + Math.abs(Math.sin(game.time * 14)) * 0.16;
+      ctx.strokeStyle = isOver ? `rgba(255, 71, 209, ${strobe})` : `rgba(255, 46, 99, ${strobe})`;
+      ctx.lineWidth = 14;
+      ctx.strokeRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
+      ctx.restore();
+    }
 
     // Low-HP Heartbeat Red Vignette Pulse (Agent 8)!
     if (game.player.redHearts + game.player.shieldHearts <= 2 && game.dyingPlayerTimer <= 0) {

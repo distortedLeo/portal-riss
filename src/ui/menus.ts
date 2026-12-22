@@ -577,15 +577,16 @@ export class MenuController {
     } else if (this.compTab === 'enemies') {
       listHtml = Object.values(ENEMY_DEFS)
         .map((e) => {
-          const found = seenEnemies.has(e.kind);
+          const isAndre = e.kind === 'boss_andre';
+          const found = seenEnemies.has(e.kind) || isAndre;
           return `
-            <div class="comp-item">
+            <div class="comp-item" ${isAndre ? 'style="border-color:#ff2e63;background:#261221;"' : ''}>
               <div class="comp-ico">${found ? enemyPortraitSvg(e.kind, 28) : svgIcon('question', 22)}</div>
               <div class="comp-meta">
-                <div class="comp-title">${found ? e.name : 'Unbekannte Anomalie'}</div>
+                <div class="comp-title" ${isAndre ? 'style="color:#ffe03d;"' : ''}>${found ? e.name : 'Unbekannte Anomalie'}</div>
                 <div class="comp-desc">${found ? e.desc : 'Begegne dieser Kreatur im Multiversum.'}</div>
               </div>
-              <span class="comp-tag ${e.isBoss ? 'boss' : ''}">${e.isBoss ? 'BOSS' : `DIM ${e.dimensions[0]}`}</span>
+              <span class="comp-tag ${e.isBoss ? 'boss' : ''}">${isAndre ? 'ENDBOSS' : e.isBoss ? 'BOSS' : `DIM ${e.dimensions[0]}`}</span>
             </div>
           `;
         })
@@ -1018,7 +1019,7 @@ export class MenuController {
       <div class="screen-card">
         <div class="screen-header">
           <h2 class="screen-title" style="color:${summary.won ? '#9aff4d' : '#ff6b7a'}">
-            ${summary.won ? 'MULTIVERSUM GERETTET!' : 'ZEITLINIE KOLLABIERT'}
+            ${summary.won ? 'ANDRE BESIEGT!' : 'ZEITLINIE KOLLABIERT'}
           </h2>
           <span class="comp-tag">${escapeHtml(summary.seedText)}</span>
         </div>
