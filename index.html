@@ -12,13 +12,13 @@
     <meta name="apple-mobile-web-app-title" content="PORTAL-RISS" />
     <meta
       name="description"
-      content="PORTAL-RISS — Abgedrehtes Cartoon-Sci-Fi-Roguelike im Handy-Hochformat mit Auto-Aim, wilden Isaac-Synergien, 6 Bossen und Freunde-Challenges!"
+      content="PORTAL-RISS — Abgedrehtes Cartoon-Sci-Fi-Roguelike im Handy-Hochformat mit Auto-Aim, ADHS-Overdrive, wilden Isaac-Synergien & Endboss ANDRE!"
     />
     <!-- OpenGraph / WhatsApp Link Preview -->
     <meta property="og:title" content="PORTAL-RISS — Multiversum im Keller" />
     <meta
       property="og:description"
-      content="Mobiles Cartoon-Roguelike mit Auto-Aim, 35+ Item-Synergien, Champions & 6 Bossen. Direkt im Handy-Browser spielbar!"
+      content="Mobiles Cartoon-Roguelike mit Auto-Aim, ADHS-Overdrive, 35+ Item-Synergien & dem absoluten Endboss ANDRE. Direkt im Handy-Browser spielbar!"
     />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="https://distortedleo.github.io/portal-riss/icon.svg" />
@@ -33,8 +33,8 @@
       href="https://fonts.googleapis.com/css2?family=Bungee&family=Chakra+Petch:wght@600;700&family=Fredoka:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="./assets/index-5IZ4NQ8R.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DEbp7Yl2.css">
+    <script type="module" crossorigin src="./assets/index-Cejx2l4d.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DWZuuaZY.css">
   </head>
   <body>
     <main id="app" class="handheld-shell">
@@ -84,9 +84,15 @@
         </div>
       </header>
 
-      <!-- Compact Live Found-HUD Stat Bar + Rival Target + Non-Blocking Toast Dock -->
+      <!-- Compact Live Found-HUD Stat Bar + ADHS-Overdrive Hype Meter + Rival Target -->
       <div id="sub-hud" class="sub-hud hidden">
         <div id="live-stats-bar" class="live-stats-bar"></div>
+        <div id="hype-pill" class="hype-pill" title="ADHS-Overdrive Leiste">
+          <span id="hype-label" class="hype-label">ADHS</span>
+          <div class="hype-track">
+            <div id="hype-fill" class="hype-fill"></div>
+          </div>
+        </div>
         <div id="rival-bar" class="rival-bar hidden"></div>
       </div>
 
@@ -131,7 +137,7 @@
 
           <!-- Comic VS Boss Intro Card with real Boss Artwork -->
           <div id="boss-intro" class="boss-intro hidden">
-            <div class="boss-intro-tag">DIMENSIONS-ANOMALIE</div>
+            <div id="boss-intro-tag" class="boss-intro-tag">DIMENSIONS-ANOMALIE</div>
             <div id="boss-intro-art" class="boss-intro-art"></div>
             <div id="boss-intro-name" class="boss-intro-name">GLIBBER-REX 3000</div>
             <div class="boss-intro-sub">Tippen zum Überspringen</div>
