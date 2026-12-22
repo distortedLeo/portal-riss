@@ -33,8 +33,8 @@
       href="https://fonts.googleapis.com/css2?family=Bungee&family=Chakra+Petch:wght@600;700&family=Fredoka:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="./assets/index-Cejx2l4d.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DWZuuaZY.css">
+    <script type="module" crossorigin src="./assets/index-DBiaoPFK.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-zt1tpYgE.css">
   </head>
   <body>
     <main id="app" class="handheld-shell">
@@ -88,7 +88,7 @@
       <div id="sub-hud" class="sub-hud hidden">
         <div id="live-stats-bar" class="live-stats-bar"></div>
         <div id="hype-pill" class="hype-pill" title="ADHS-Overdrive Leiste">
-          <span id="hype-label" class="hype-label">ADHS</span>
+          <span id="hype-label" class="hype-label">ADHS 0%</span>
           <div class="hype-track">
             <div id="hype-fill" class="hype-fill"></div>
           </div>
@@ -96,20 +96,20 @@
         <div id="rival-bar" class="rival-bar hidden"></div>
       </div>
 
-      <!-- Non-blocking Toast Banner docked cleanly ABOVE arena combat (never blocks enemies or Blorg!) -->
-      <div id="toast-banner" class="toast-banner hidden" aria-live="polite">
-        <div class="toast-head-row">
-          <div id="toast-title" class="toast-title"></div>
-          <span id="toast-quality" class="toast-quality hidden"></span>
-        </div>
-        <div id="toast-sub" class="toast-sub"></div>
-        <div id="toast-quote" class="toast-quote"></div>
-      </div>
-
       <!-- Arena Viewport (11x13 Native Mobile Portrait) -->
       <section id="arena-stage" class="arena-stage" aria-label="Spielarena">
         <div id="arena-frame" class="arena-frame">
           <canvas id="game-canvas"></canvas>
+
+          <!-- Non-blocking Toast Banner docked cleanly at TOP inside arena frame (never occludes #sub-hud or bottom #boss-bar/#inspect-card!) -->
+          <div id="toast-banner" class="toast-banner hidden" aria-live="polite">
+            <div class="toast-head-row">
+              <div id="toast-title" class="toast-title"></div>
+              <span id="toast-quality" class="toast-quality hidden"></span>
+            </div>
+            <div id="toast-sub" class="toast-sub"></div>
+            <div id="toast-quote" class="toast-quote"></div>
+          </div>
 
           <!-- Context Pre-Buy / Pedestal / Machine Inspector Card (zero blind buys!) -->
           <div id="inspect-card" class="inspect-card hidden">
@@ -152,15 +152,15 @@
               </div>
               <canvas id="fullmap-canvas" width="280" height="230"></canvas>
               <div class="fullmap-legend">
-                <span><i class="leg-dot leg-cur"></i>Du</span>
-                <span><i class="leg-dot leg-tre"></i>Schatz</span>
-                <span><i class="leg-dot leg-sho"></i>Shop</span>
-                <span><i class="leg-dot leg-arc"></i>Arcade</span>
-                <span><i class="leg-dot leg-bos"></i>Boss</span>
-                <span><i class="leg-dot leg-sec"></i>Geheim</span>
-                <span><i class="leg-dot leg-gli"></i>Glitch</span>
-                <span><i class="leg-dot leg-pak"></i>Pakt</span>
-                <span><i class="leg-dot leg-all"></i>Allianz</span>
+                <span><i class="leg-dot leg-cur">●</i>Du</span>
+                <span><i class="leg-dot leg-tre">★</i>Schatz</span>
+                <span><i class="leg-dot leg-sho">$</i>Shop</span>
+                <span><i class="leg-dot leg-arc">♠</i>Arcade</span>
+                <span><i class="leg-dot leg-bos">☠</i>Boss</span>
+                <span><i class="leg-dot leg-sec">?</i>Geheim</span>
+                <span><i class="leg-dot leg-gli">⚡</i>Glitch</span>
+                <span><i class="leg-dot leg-pak">♦</i>Pakt</span>
+                <span><i class="leg-dot leg-all">✚</i>Allianz</span>
               </div>
             </div>
           </div>
@@ -207,11 +207,14 @@
             </div>
 
             <button id="btn-blink" class="act-btn act-blink-hero" type="button" aria-label="Portal-Blink Dash">
-              <svg class="cooldown-ring" viewBox="0 0 64 64" aria-hidden="true">
-                <circle cx="32" cy="32" r="27" class="cd-bg" />
-                <circle id="blink-cd-arc" cx="32" cy="32" r="27" class="cd-fg" />
-              </svg>
-              <span id="blink-btn-icon" class="act-icon"></span>
+              <span class="blink-ring-wrap">
+                <svg class="cooldown-ring" viewBox="0 0 64 64" aria-hidden="true">
+                  <circle cx="32" cy="32" r="27" class="cd-bg" />
+                  <circle id="blink-cd-arc" cx="32" cy="32" r="27" class="cd-fg" />
+                </svg>
+                <span id="blink-btn-icon" class="act-icon"></span>
+                <span id="blink-cd-text" class="blink-cd-text hidden" aria-hidden="true"></span>
+              </span>
               <span class="act-label">BLINK</span>
             </button>
           </div>
