@@ -37,8 +37,8 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     contactDamage: 1,
     dangerCost: 1,
     dimensions: [1],
-    primaryColor: '#7cf24d',
-    accentColor: '#dfff78',
+    primaryColor: '#ffe03d',
+    accentColor: '#ff8a29',
   },
   acid_spitter: {
     kind: 'acid_spitter',
@@ -76,8 +76,8 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     contactDamage: 1,
     dangerCost: 3,
     dimensions: [1],
-    primaryColor: '#3f9953',
-    accentColor: '#b7ff4a',
+    primaryColor: '#9b59ff',
+    accentColor: '#ff9f29',
   },
   head_crab: {
     kind: 'head_crab',
@@ -348,6 +348,8 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     kind: 'boss_andre',
     name: 'ANDRE',
     desc: 'DER ABSOLUTE ENDBOSS DES MULTIVERSUMS! 3 Chaos-Phasen: Doppel-Spiralen, 4 Wand-Portale, 8-Wege-Stern-Laser, Blitz-Dash & Klon-Armee!',
+    teaserDesc:
+      'Der selbsternannte Herrscher über Dimension ANDRE-01. Alle vorherigen Forscher kamen als radioaktive Pfützen zurück. Besiege ihn in seiner Zitadelle, um sein volles Boss-Dossier freizuschalten!',
     hp: 720,
     speed: 94,
     radius: 31,

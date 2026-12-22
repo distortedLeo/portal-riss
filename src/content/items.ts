@@ -3,6 +3,7 @@ import type {
   ActiveItemDef,
   ChipDef,
   PassiveItemDef,
+  StatDeltas,
   SyringeColorId,
   SyringeEffectId,
   TransformationId,
@@ -14,7 +15,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'mega_portal_beam',
     name: 'Mega-Portal-Strahl',
-    subtitle: 'Aufgeladener, durchschlagender Plasma-Laser (3,6× DMG)',
+    subtitle: 'Aufgeladener, durchschlagender Plasma-Laser (3,6× Strahl · ×1,35 DMG)',
     quote: '„Fühlt sich illegal an? Ist es auch — in elf Dimensionen!“',
     iconKey: 'beam',
     color: '#46e83a',
@@ -29,7 +30,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'plasma_ring_cannon',
     name: 'Plasmaring-Kanone',
-    subtitle: 'Expandierende Energieringe — kombinierbar mit Laser & Säge!',
+    subtitle: 'Expandierende Energieringe (kombinierbar mit Laser & Säge) · ×1,15 DMG, +45 Reichweite',
     quote: '„Ringe aus purer Raumzeit. Nicht in die Mikrowelle legen.“',
     iconKey: 'ring',
     color: '#3ad7f2',
@@ -43,7 +44,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'chainsaw_yoyo',
     name: 'Sägeblatt-Orbiter',
-    subtitle: 'Automatisch jagendes Plasma-Sägeblatt mit voller Synergie',
+    subtitle: 'Automatisch jagendes Plasma-Sägeblatt mit voller Synergie · +1,4 DMG',
     quote: '„Wer braucht schon Kugeln, wenn man rotierenden Stahl hat?“',
     iconKey: 'saw',
     color: '#ff7e29',
@@ -60,7 +61,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'quantum_homing',
     name: 'Quanten-Homing',
-    subtitle: 'Schüsse & Bomben krümmen sich zielsuchend zu Gegnern',
+    subtitle: 'Schüsse & Bomben krümmen sich zielsuchend zu Gegnern · +35 Reichweite',
     quote: '„Zielen ist was für Leute ohne dritte Hirnhälfte.“',
     iconKey: 'eye',
     color: '#a3ff47',
@@ -75,7 +76,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'triple_lens',
     name: 'Dreifach-Linse',
-    subtitle: '3-fach Fächerschuss (oder 3 Strahlen / 3 Sägen!)',
+    subtitle: '3-fach Fächerschuss (oder 3 Strahlen / 3 Sägen!) · +0,45 DMG, -0,35/s Feuer',
     quote: '„Dreimal so viele Augen, dreimal so viele Probleme.“',
     iconKey: 'triple',
     color: '#f4cc3e',
@@ -90,7 +91,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'rubber_kinetics',
     name: 'Gummi-Kinetik',
-    subtitle: 'Schüsse & Laser prallen an Wänden und Felsen ab',
+    subtitle: 'Schüsse & Laser prallen an Wänden und Felsen ab · +55 Reichweite, +25 Schusstempo',
     quote: '„Geometrie-Unterricht zahlt sich endlich aus.“',
     iconKey: 'ring',
     color: '#6cecff',
@@ -102,7 +103,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'split_mutagen',
     name: 'Spalt-Mutagen',
-    subtitle: 'Treffer spalten sich in 2 synergetische Querschläger',
+    subtitle: 'Treffer spalten sich in 2 synergetische Querschläger · +0,5 DMG',
     quote: '„Zellteilung, nur mit deutlich mehr Kollateralschaden.“',
     iconKey: 'dna',
     color: '#7cff57',
@@ -130,7 +131,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'toxic_gland',
     name: 'Gift-Schleimdrüse',
-    subtitle: 'Vergiftet Gegner, erzeugt Säurepfützen & Gift-Bomben',
+    subtitle: 'Vergiftet Gegner, erzeugt Säurepfützen & Gift-Bomben · +0,65 DMG',
     quote: '„Riecht nach altem Labor-Kühlschrank.“',
     iconKey: 'flask',
     color: '#88f026',
@@ -168,7 +169,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'explosive_bile',
     name: 'Explosiv-Galle',
-    subtitle: 'Treffer detonieren im Umkreis & sprengen Felsen',
+    subtitle: 'Treffer detonieren im Umkreis & sprengen Felsen · +1,35 DMG, -0,45/s Feuer, +35 Rückstoß',
     quote: '„Sodbrennen der Stufe Thermonuklear.“',
     iconKey: 'bomb',
     color: '#ff7e29',
@@ -183,7 +184,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'lead_serum',
     name: 'Schweres Blei-Serum',
-    subtitle: 'Riesige Schüsse · +2,2 DMG & extremer Knockback',
+    subtitle: 'Riesige Schüsse · +2,2 DMG, -0,5/s Feuer, -25 Schusstempo & +85 Rückstoß',
     quote: '„Trägheit ist auch nur Gewalt in Zeitlupe.“',
     iconKey: 'bomb',
     color: '#9db1b8',
@@ -194,7 +195,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'caffeine_iv',
     name: 'Koffein-Infusion',
-    subtitle: 'Extreme Feuerrate (+1,45/s) & schnelleres Tempo',
+    subtitle: 'Extreme Feuerrate (+1,45/s) & +14 Tempo',
     quote: '„Schlaf ist ein Konzept von Dimensionen mit niedrigerem IQ.“',
     iconKey: 'flask',
     color: '#e8a848',
@@ -217,7 +218,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'xray_specs',
     name: 'Röntgen-Brille',
-    subtitle: 'Markiert Geheimräume auf der Karte & X-Felsen im Raum',
+    subtitle: 'Markiert Geheimräume auf der Karte & X-Felsen im Raum · +1 Glück',
     quote: '„Plötzlich sind alle Wände nur noch höfliche Vorschläge.“',
     iconKey: 'glasses',
     color: '#4df5c9',
@@ -231,7 +232,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'smeckle_magnet',
     name: 'Smeckles-Magnet',
-    subtitle: 'Zieht Münzen, Herzen & Zellen magnetisch an + 5 Smeckles',
+    subtitle: 'Zieht Münzen, Herzen & Zellen magnetisch an · +5 Smeckles',
     quote: '„Kapitalismus mit 400 Tesla Anziehungskraft.“',
     iconKey: 'magnet',
     color: '#f4cc3e',
@@ -244,7 +245,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'vampire_parasite',
     name: 'Vampir-Parasit',
-    subtitle: 'Heilt ½ Herz (bzw. ½ Schild bei Klon-09) nach je 10 Kills',
+    subtitle: 'Heilt ½ Herz (bzw. ½ Schild bei Klon-09) nach je 10 Kills · +0,7 DMG',
     quote: '„Er zahlt keine Miete, aber er hält dich am Leben.“',
     iconKey: 'tentacle',
     color: '#e64258',
@@ -259,7 +260,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'time_loop_crit',
     name: 'Kritische Zeitschleife',
-    subtitle: 'Jeder 5. Angriff macht 3× Schaden & friert Gegner kurz ein',
+    subtitle: 'Jeder 5. Angriff macht 3× Schaden & friert Gegner kurz ein · +0,4/s Feuerrate',
     quote: '„Déjà-vu — nur direkt ins Gesicht.“',
     iconKey: 'clock',
     color: '#57e3ff',
@@ -285,7 +286,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'hover_boots',
     name: 'Dimensions-Hoverstiefel',
-    subtitle: 'Fliegen über Abgründe, Stacheln & Schleim + Speed',
+    subtitle: 'Fliegen über Abgründe, Stacheln & Schleim · +20 Tempo',
     quote: '„Schwerkraft? Hab ich gestern abbestellt.“',
     iconKey: 'wing',
     color: '#6beeff',
@@ -300,7 +301,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'bureaucrat_stamp',
     name: 'Bürokraten-Stempel',
-    subtitle: '25 % Chance, Gegner mit „ABGELEHNT!“-Stempel zu betäuben',
+    subtitle: '25 % Chance, Gegner mit „ABGELEHNT!“-Stempel zu betäuben · +0,75 DMG',
     quote: '„Formular 42-B nicht gestempelt — Betäubung genehmigt!“',
     iconKey: 'stamp',
     color: '#ff9b42',
@@ -327,7 +328,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'shrink_serum',
     name: 'Miniatur-Strahl',
-    subtitle: 'Kleinere Hitbox, +20 Speed & +0,7 Feuerrate',
+    subtitle: 'Kleinere Hitbox · +20 Tempo & +0,7/s Feuerrate',
     quote: '„Schwerer zu treffen, genauso unausstehlich.“',
     iconKey: 'syringe',
     color: '#b8ff57',
@@ -354,7 +355,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'overpressure_nozzle',
     name: 'Überdruck-Düse',
-    subtitle: '+1,0 Feuerrate & +45 Schusstempo',
+    subtitle: '+1,0/s Feuerrate & +45 Schusstempo',
     quote: '„TÜV-Plakette war gestern — heute zählt Mündungsdruck.“',
     iconKey: 'beam',
     color: '#7cff47',
@@ -366,7 +367,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'lucky_tentacle',
     name: 'Glücks-Tentakel',
-    subtitle: '+3 Glück, +0,65 Feuerrate, +2 Bomben & +2 Zellen',
+    subtitle: '+3 Glück, +0,65/s Feuerrate, +2 Bomben & +2 Zellen',
     quote: '„Es winkt dir zu, wenn eine goldene Kiste spawnt.“',
     iconKey: 'tentacle',
     color: '#f28db2',
@@ -381,7 +382,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'lab_spectrometer',
     name: 'Labor-Spektrometer (PhD)',
-    subtitle: 'Identifiziert ALLE Spritzen & wandelt negative Effekte um!',
+    subtitle: 'Identifiziert ALLE Spritzen & wandelt negative Effekte um · +2 Glück, +1❤ Heilung',
     quote: '„Endlich wieder wissen, was man sich spritzt.“',
     iconKey: 'glasses',
     color: '#57e3ff',
@@ -394,7 +395,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'smuggler_card',
     name: 'Schmuggel-Mitgliedskarte',
-    subtitle: '30 % Dauerrabatt bei Blorg + 7 Smeckles sofort',
+    subtitle: '30 % Dauerrabatt bei Blorg · +7 Smeckles sofort',
     quote: '„Stammkunden-Bonus in zwölf illegalen Sektoren.“',
     iconKey: 'coin',
     color: '#f4cc3e',
@@ -406,7 +407,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'dual_capacitor',
     name: 'Doppel-Akku',
-    subtitle: '50 % Chance auf +1 Extra-Ladung fürs Aktiv-Item pro Raum',
+    subtitle: '50 % Chance auf +1 Extra-Ladung fürs Aktiv-Item pro Raum · +1 Zelle',
     quote: '„Zwei Zellen, null Sicherheitszertifikat.“',
     iconKey: 'key',
     color: '#46e83a',
@@ -435,7 +436,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'quantum_mantle',
     name: 'Quanten-Mantel',
-    subtitle: 'Absorbiert den ERSTEN Treffer in jedem Raum kostenlos!',
+    subtitle: 'Absorbiert den ERSTEN Treffer in jedem Raum kostenlos · +1 Schildherz',
     quote: '„Föderations-Prototyp — leider für die Falschen gebaut.“',
     iconKey: 'shield',
     color: '#fff199',
@@ -449,7 +450,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'celestial_prism',
     name: 'Allianz-Prisma',
-    subtitle: '+2,0 DMG, Homing, Piercing & +2 volle Schildherzen',
+    subtitle: 'Homing & Piercing · +2,0 DMG, +0,6/s Feuerrate & +2 volle Schildherzen',
     quote: '„Reine Lichtbrechung aus der guten Zeitlinie.“',
     iconKey: 'crown',
     color: '#ffe875',
@@ -491,7 +492,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'panic_sweat',
     name: 'Angstschweiß',
-    subtitle: 'Schock-Pfützen beim Blink + Tempo- & Feuerraten-Schub',
+    subtitle: 'Schock-Pfützen beim Blink + Tempo- & Feuerraten-Schub · +10 Tempo',
     quote: '„Adrenalin ist meine einzige stabile Kernkompetenz.“',
     iconKey: 'flask',
     color: '#57e3ff',
@@ -503,7 +504,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
   {
     id: 'vinegar_acid',
     name: 'Essig-Säure',
-    subtitle: 'Schüsse verteilen ätzende Gurken-Säurepfützen & Gift',
+    subtitle: 'Schüsse verteilen ätzende Gurken-Säurepfützen & Gift · +0,4 DMG',
     quote: '„100 % Bio-Essig, pH-Wert minus drei.“',
     iconKey: 'pickle',
     color: '#73f238',
@@ -791,33 +792,65 @@ export const CHIPS: ChipDef[] = [
 
 export const TRANSFORMATIONS: Record<
   TransformationId,
-  { name: string; subtitle: string; quote: string; color: string }
+  { name: string; shortLabel: string; subtitle: string; quote: string; color: string }
 > = {
   cronenberg: {
     name: 'MUTATION: CRONENBERG!',
+    shortLabel: 'CRONENBERG',
     subtitle: '3× Bio-Items: +25 % Schaden, Säure-Spur & Schleim-Immunität!',
     quote: '„Wir haben diese Dimension offiziell ver-cronenbergt!“',
     color: '#88f026',
   },
   swarm: {
     name: 'MUTATION: SCHWARM-MEISTER!',
+    shortLabel: 'SCHWARM',
     subtitle: '3× Schwarm-Items: 25 % Chance auf Klon-Spinne bei jedem Treffer!',
     quote: '„Guppy wäre neidisch auf meine Klon-Armee!“',
     color: '#3ad7f2',
   },
   cyborg: {
     name: 'MUTATION: CYBORG-VEX!',
+    shortLabel: 'CYBORG',
     subtitle: '3× Tech-Items: +2 Extra-Schüsse & permanente X-Ray-Sicht!',
     quote: '„Mehr Chrom als Leber — maximale Effizienz!“',
     color: '#f4cc3e',
   },
   cosmic: {
     name: 'MUTATION: KOSMISCHER AVATAR!',
+    shortLabel: 'KOSMOS',
     subtitle: '3× Kosmos-Items: Dauerhaftes Fliegen & +2 Plasma-Schildherzen!',
     quote: '„Physikgesetze gelten jetzt nur noch für Anfänger!“',
     color: '#ff6680',
   },
 };
+
+export function formatPassiveStatDeltas(stats?: StatDeltas): string[] {
+  if (!stats) return [];
+  const fmt = (n: number): string => String(Number(n.toFixed(2))).replace('.', ',');
+  const signed = (n: number): string => `${n > 0 ? '+' : ''}${fmt(n)}`;
+  const out: string[] = [];
+
+  if (stats.damage) out.push(`${signed(stats.damage)} DMG`);
+  if (stats.damageMult) out.push(`×${fmt(stats.damageMult)} DMG`);
+  if (stats.fireRate) out.push(`${signed(stats.fireRate)}/s Feuer`);
+  if (stats.moveSpeed) out.push(`${signed(stats.moveSpeed)} Tempo`);
+  if (stats.range) out.push(`${signed(stats.range)} Reichweite`);
+  if (stats.shotSpeed) out.push(`${signed(stats.shotSpeed)} Schusstempo`);
+  if (stats.luck) out.push(`${signed(stats.luck)} Glück`);
+  if (stats.maxRedHearts) out.push(`+${fmt(stats.maxRedHearts / 2)} Herz-Container`);
+  if (stats.healRed) out.push(stats.healRed >= 10 ? 'Vollheilung' : `+${fmt(stats.healRed / 2)}❤ Heilung`);
+  if (stats.shieldHearts) {
+    const sh = stats.shieldHearts / 2;
+    out.push(`+${fmt(sh)} Schildherz${sh > 1 ? 'en' : ''}`);
+  }
+  if (stats.projectileSize) out.push(`${signed(stats.projectileSize)} Schussgröße`);
+  if (stats.knockback) out.push(`${signed(stats.knockback)} Rückstoß`);
+  if (stats.coins) out.push(`+${stats.coins} Smeckles`);
+  if (stats.bombs) out.push(`+${stats.bombs} Bombe${stats.bombs === 1 ? '' : 'n'}`);
+  if (stats.keys) out.push(`+${stats.keys} Zelle${stats.keys === 1 ? '' : 'n'}`);
+
+  return out;
+}
 
 export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'ach_first_clear', name: 'Keller-Ausbruch', desc: 'Schließe Dimension 1 ab', iconKey: 'portal' },

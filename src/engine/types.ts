@@ -234,6 +234,7 @@ export interface EnemyDef {
   kind: EnemyKind;
   name: string;
   desc: string;
+  teaserDesc?: string;
   hp: number;
   speed: number;
   radius: number;
@@ -489,6 +490,7 @@ export interface SpeechBubbleWorld {
   ttl: number;
   maxTtl: number;
   followPlayer?: boolean;
+  speaker?: 'vex' | 'blorg' | 'enemy' | 'andre';
 }
 
 export interface HelperMinion {

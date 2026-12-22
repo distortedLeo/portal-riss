@@ -4,11 +4,17 @@ import {
   ANDRE_PHASE1_QUOTES,
   ANDRE_PHASE2_QUOTES,
   ANDRE_PHASE3_QUOTES,
+  ANDRE_RADIO_DIM2,
+  ANDRE_RADIO_DIM3,
   ARCADE_GREETINGS,
+  BLORG_BROKE_QUOTES,
+  BLORG_BUY_QUOTES,
   COMIC_ONOMA,
+  ENEMY_BARK_QUOTES,
   GLITCH_START_QUOTES,
   OVERDRIVE_QUOTES,
   PACT_GREETINGS,
+  ROOM_CLEAR_QUOTES,
   SECRET_FOUND_QUOTES,
   SHOP_GREETINGS,
   pickRandom,
@@ -426,7 +432,7 @@ export class GameEngine {
       quote: cdef.quote,
       duration: 2.8,
     });
-    this.addSpeechBubble(this.player.x, this.player.y - 26, 'Rein ins Portal!', true);
+    this.addSpeechBubble(this.player.x, this.player.y - 26, 'Rein ins Portal!', true, 'vex');
   }
 
   resumeFromSnapshot(snap: SavedRunSnapshot): void {
@@ -608,11 +614,11 @@ export class GameEngine {
     const wx = normX * ROOM_WIDTH;
     const wy = normY * ROOM_HEIGHT;
     let best: EnemyEntity | null = null;
-    let bestD = 54;
+    let bestD = Infinity;
     for (const e of this.room.enemies) {
-      if (e.burrowed) continue;
+      if (e.burrowed || e.dyingFuse) continue;
       const d = Math.hypot(e.x - wx, e.y - wy);
-      if (d < bestD) {
+      if (d <= e.radius + 32 && d < bestD) {
         bestD = d;
         best = e;
       }
@@ -620,8 +626,24 @@ export class GameEngine {
     if (best) {
       this.manualFocusId = best.id;
       this.lockedTargetId = best.id;
-      this.addFloatingText(best.x, best.y - best.radius - 10, 'FOKUS!', '#b7ff4a', 0.9);
-      this.audio.playUiClick();
+      this.addFloatingText(best.x, best.y - best.radius - 10, 'FOKUS!', '#3ad7f2', 0.95);
+      this.audio.playFocusLock();
+      this.spawnBurst(best.x, best.y, '#3ad7f2', 8, 120, 'spark');
+      this.spawnBurst(best.x, best.y, '#ff47d1', 6, 105, 'spark');
+      this.particles.push({
+        x: best.x,
+        y: best.y,
+        vx: 0,
+        vy: 0,
+        size: best.radius + 4,
+        color: '#3ad7f2',
+        shape: 'ring',
+        ttl: 0.22,
+        maxTtl: 0.22,
+      });
+      if (Math.random() < 0.22) {
+        this.addSpeechBubble(best.x, best.y - 24, pickRandom(ENEMY_BARK_QUOTES), false, 'enemy');
+      }
     }
   }
 
@@ -752,7 +774,7 @@ export class GameEngine {
       case 'vex_flask':
         p.flaskBuffTimer = 5.2;
         this.addFloatingText(p.x, p.y - 18, 'PROST! *BURP*', '#9aff4d', 1.15);
-        this.addSpeechBubble(p.x, p.y - 28, '*BURP*! Vollgas!', true);
+        this.addSpeechBubble(p.x, p.y - 28, '*BURP*! Vollgas!', true, 'vex');
         this.spawnBurst(p.x, p.y, '#46e83a', 16, 130, 'droplet');
         this.audio.playBurp();
         break;
@@ -789,7 +811,7 @@ export class GameEngine {
             color: '#4de4ff',
           });
         }
-        this.addSpeechBubble(p.x, p.y - 28, 'SCHAU MICH AN!', true);
+        this.addSpeechBubble(p.x, p.y - 28, 'SCHAU MICH AN!', true, 'vex');
         this.audio.playPickup('item');
         break;
       case 'mini_blackhole':
@@ -805,6 +827,7 @@ export class GameEngine {
       case 'shock_defib':
         p.shieldHearts = Math.min(12, p.shieldHearts + 2);
         for (const e of [...this.room.enemies]) {
+          if (e.spawnGrace > 0) continue;
           this.damageEnemy(e, 20 + this.effectiveDamage() * 2.2, 0, 0, false);
           e.stunTimer = Math.max(e.stunTimer, 1.15);
         }
@@ -1341,8 +1364,8 @@ export class GameEngine {
       });
       this.spawnBurst(p.x, p.y, '#ff47d1', 20, 170, 'spark');
       this.spawnBurst(p.x, p.y, '#b7ff4a', 14, 150, 'shard');
-      this.addFloatingText(p.x, p.y - 30, 'ADHS-OVERDRIVE!!', '#ff47d1', 1.42);
-      this.addSpeechBubble(p.x, p.y - 36, pickRandom(OVERDRIVE_QUOTES), true);
+      this.addFloatingText(p.x, p.y - 44, 'ADHS-OVERDRIVE!!', '#ff47d1', 1.42);
+      this.addSpeechBubble(p.x, p.y - 36, pickRandom(OVERDRIVE_QUOTES), true, 'vex');
       this.audio.playOverdrive();
       this.syncRoomMusic();
       this.callbacks.onStateDirty();
@@ -1400,7 +1423,8 @@ export class GameEngine {
         this.syncRoomMusic();
       }
     } else if (p.hypeMeter > 0 && this.comboTimer <= 0) {
-      p.hypeMeter = Math.max(0, p.hypeMeter - (this.room.cleared ? 3.5 : 6.5) * dt);
+      const decayRate = this.room.enemies.length === 0 ? 3.2 : 1.8;
+      p.hypeMeter = Math.max(0, p.hypeMeter - decayRate * dt);
     }
     if (p.hitSpeedBoost > 0) p.hitSpeedBoost = Math.max(0, p.hitSpeedBoost - dt);
     if (p.fireCooldown > 0) p.fireCooldown = Math.max(0, p.fireCooldown - dt);
@@ -1533,7 +1557,7 @@ export class GameEngine {
       wantFire = inRange && !barrelHazard;
     } else {
       this.lockedTargetId = null;
-      this.manualFocusId = null;
+      if (this.room.enemies.length === 0) this.manualFocusId = null;
     }
 
     // Combinable Weapon Overrides (Agent 6 & 7)!
@@ -1576,7 +1600,7 @@ export class GameEngine {
     this.audio.playCounterBlink();
     this.triggerShake(0.16, 4.5);
     this.addFloatingText(p.x, p.y - 22, 'RISS-KONTER!!', '#b7ff4a', 1.25);
-    this.addSpeechBubble(p.x, p.y - 32, 'Zu langsam, *burp*!', true);
+    this.addSpeechBubble(p.x, p.y - 32, 'Zu langsam, *burp*!', true, 'vex');
     this.spawnBurst(p.x, p.y, '#b7ff4a', 18, 165, 'spark');
     this.grantAchievement('ach_counter_blink');
     this.addHype(35);
@@ -1616,15 +1640,15 @@ export class GameEngine {
 
   private pickSmartAutoAimTarget(): EnemyEntity | null {
     const p = this.player;
-    const enemies = this.room.enemies.filter((e) => !e.burrowed && !e.dyingFuse);
-    if (enemies.length === 0) return null;
-
-    // Respect explicit player tap-focus if alive & visible
-    if (this.manualFocusId !== null) {
-      const manual = enemies.find((e) => e.id === this.manualFocusId);
-      if (manual) return manual;
+    if (
+      this.manualFocusId !== null &&
+      !this.room.enemies.some((e) => e.id === this.manualFocusId && !e.dyingFuse)
+    ) {
       this.manualFocusId = null;
     }
+
+    const enemies = this.room.enemies.filter((e) => !e.burrowed && !e.dyingFuse && e.spawnGrace <= 0);
+    if (enemies.length === 0) return null;
 
     const ignoresRocks = p.synergy.spectral || p.weaponOverrides.includes('beam') || p.weaponOverrides.includes('ring');
     let best: EnemyEntity | null = null;
@@ -1634,7 +1658,8 @@ export class GameEngine {
       const d = Math.hypot(e.x - p.x, e.y - p.y);
       const losClear = ignoresRocks || this.hasLineOfSight(p.x, p.y, e.x, e.y);
       let score = -d;
-      if (losClear) score += 1000;
+      if (!losClear) score -= 260;
+      if (this.manualFocusId !== null && e.id === this.manualFocusId) score += 420;
       if (e.id === this.lockedTargetId) score += 48; // Sticky hysteresis prevents target flickering!
       if (e.kind === 'synapse_leech' || e.kind === 'slime_hive') score += 90; // Priority threats
       if (ENEMY_DEFS[e.kind].isBoss) score += 60;
@@ -1656,7 +1681,7 @@ export class GameEngine {
 
   private hasLineOfSight(x1: number, y1: number, x2: number, y2: number): boolean {
     const dist = Math.hypot(x2 - x1, y2 - y1);
-    const steps = Math.max(2, Math.ceil(dist / 16));
+    const steps = Math.max(2, Math.ceil(dist / 18));
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
       const tile = this.tileAtWorld(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t);
@@ -1681,7 +1706,7 @@ export class GameEngine {
     let best: EnemyEntity | null = null;
     let bestDist = Infinity;
     for (const e of this.room.enemies) {
-      if (e.burrowed || e.dyingFuse) continue;
+      if (e.burrowed || e.dyingFuse || e.spawnGrace > 0) continue;
       const d = Math.hypot(e.x - x, e.y - y);
       if (d < bestDist) {
         bestDist = d;
@@ -1905,14 +1930,14 @@ export class GameEngine {
           fromPlayer: true,
         });
         for (const e of [...this.room.enemies]) {
-          if (!e.burrowed && this.pointToSegmentDist(e.x, e.y, endX, endY, rx2, ry2) < e.radius + 11) {
+          if (!e.burrowed && e.spawnGrace <= 0 && this.pointToSegmentDist(e.x, e.y, endX, endY, rx2, ry2) < e.radius + 11) {
             this.applyPlayerHitToEnemy(e, beamDmg * 0.65, Math.cos(refAng) * p.knockback, Math.sin(refAng) * p.knockback, isTimeCrit, isTimeCrit, false);
           }
         }
       }
 
       for (const e of [...this.room.enemies]) {
-        if (e.burrowed) continue;
+        if (e.burrowed || e.spawnGrace > 0) continue;
         const distToLine = this.pointToSegmentDist(e.x, e.y, p.x, p.y, endX, endY);
         const distToMid = midX !== undefined && midY !== undefined ? Math.hypot(e.x - midX, e.y - midY) : 999;
         if (distToLine < e.radius + beamW * 0.85 || distToMid < e.radius + 28) {
@@ -1953,7 +1978,7 @@ export class GameEngine {
         this.hitDestructibleAtWorld(p.sawX, p.sawY, this.effectiveDamage() * 0.6);
       }
       for (const e of [...this.room.enemies]) {
-        if (e.burrowed) continue;
+        if (e.burrowed || e.spawnGrace > 0) continue;
         if (Math.hypot(e.x - p.sawX, e.y - p.sawY) < e.radius + sawR) {
           p.shotCounter++;
           const crit = p.synergy.timeLoopCrit && p.shotCounter % 5 === 0;
@@ -2086,7 +2111,7 @@ export class GameEngine {
           }
         }
         for (const e of [...this.room.enemies]) {
-          if (!e.burrowed && Math.hypot(e.x - ox, e.y - oy) < e.radius + 10) {
+          if (!e.burrowed && e.spawnGrace <= 0 && Math.hypot(e.x - ox, e.y - oy) < e.radius + 10) {
             this.damageEnemy(e, 16 * dt, 0, 0, false);
           }
         }
@@ -2155,7 +2180,7 @@ export class GameEngine {
       m.y = Math.max(TILE_SIZE + 8, Math.min(ROOM_HEIGHT - TILE_SIZE - 8, m.y + m.vy * dt));
 
       for (const e of [...this.room.enemies]) {
-        if (!e.burrowed && Math.hypot(e.x - m.x, e.y - m.y) < e.radius + 11) {
+        if (!e.burrowed && e.spawnGrace <= 0 && Math.hypot(e.x - m.x, e.y - m.y) < e.radius + 11) {
           if (m.kind === 'meeseek') {
             this.detonateExplosion(m.x, m.y, 60, 30 + this.effectiveDamage() * 3, true, false);
           } else {
@@ -2178,7 +2203,7 @@ export class GameEngine {
         continue;
       }
       for (const e of [...this.room.enemies]) {
-        if (e.burrowed) continue;
+        if (e.burrowed || e.spawnGrace > 0) continue;
         const dx = bh.x - e.x;
         const dy = bh.y - e.y;
         const d = Math.hypot(dx, dy);
@@ -2205,10 +2230,10 @@ export class GameEngine {
     // Pairwise Soft-Separation so enemies never stack on 1 pixel (Agent 7)!
     for (let i = 0; i < this.room.enemies.length; i++) {
       const a = this.room.enemies[i];
-      if (a.burrowed) continue;
+      if (a.burrowed || a.spawnGrace > 0) continue;
       for (let j = i + 1; j < this.room.enemies.length; j++) {
         const b = this.room.enemies[j];
-        if (b.burrowed) continue;
+        if (b.burrowed || b.spawnGrace > 0) continue;
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const d = Math.hypot(dx, dy) || 0.1;
@@ -2420,7 +2445,7 @@ export class GameEngine {
           if (this.room.enemies.length < 8) {
             const safe = this.findSafeFloorPos(e.x + 20, e.y + 10, 9, false);
             this.room.enemies.push(spawnEnemyEntity('mini_slime', safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty));
-            this.spawnBurst(safe.x, safe.y, '#7cf24d', 8, 80, 'droplet');
+            this.spawnBurst(safe.x, safe.y, '#ffe03d', 8, 80, 'droplet');
             this.audio.playSquelch(1.3);
           }
         }
@@ -2491,7 +2516,7 @@ export class GameEngine {
         let ally: EnemyEntity | null = null;
         let lowestRatio = 0.99;
         for (const other of this.room.enemies) {
-          if (other.id === e.id || other.burrowed) continue;
+          if (other.id === e.id || other.burrowed || other.spawnGrace > 0) continue;
           const r = other.hp / other.maxHp;
           if (r < lowestRatio) {
             lowestRatio = r;
@@ -2766,7 +2791,7 @@ export class GameEngine {
         if (e.hp < e.maxHp * 0.66 && e.phase === 1) {
           e.phase = 2;
           this.addFloatingText(e.x, e.y - 42, 'ANDRE PHASE 2: TURBO-MODUS!', '#ff2e63', 1.42);
-          this.addSpeechBubble(e.x, e.y - 38, pickRandom(ANDRE_PHASE2_QUOTES), false);
+          this.addSpeechBubble(e.x, e.y - 38, pickRandom(ANDRE_PHASE2_QUOTES), false, 'andre');
           this.triggerShake(0.4, 9);
           this.whiteFlashTimer = 0.22;
           this.spawnBurst(e.x, e.y, '#ff2e63', 28, 190, 'shard');
@@ -2776,7 +2801,7 @@ export class GameEngine {
         } else if (e.hp < e.maxHp * 0.33 && e.phase === 2) {
           e.phase = 3;
           this.addFloatingText(e.x, e.y - 44, 'ANDRE PHASE 3: ENDZUSTAND 9000!', '#ffe03d', 1.5);
-          this.addSpeechBubble(e.x, e.y - 40, pickRandom(ANDRE_PHASE3_QUOTES), false);
+          this.addSpeechBubble(e.x, e.y - 40, pickRandom(ANDRE_PHASE3_QUOTES), false, 'andre');
           this.triggerShake(0.5, 11);
           this.whiteFlashTimer = 0.28;
           this.spawnBurst(e.x, e.y, '#ffe03d', 34, 210, 'spark');
@@ -3310,7 +3335,7 @@ export class GameEngine {
         let blockedByShield = false;
 
         for (const e of [...this.room.enemies]) {
-          if (e.burrowed || e.dyingFuse || e.z > 18) continue;
+          if (e.burrowed || e.dyingFuse || e.spawnGrace > 0 || e.z > 18) continue;
           if (pr.isRing && pr.hitCooldowns && pr.hitCooldowns[e.id] > 0) continue;
           if (!pr.isRing && pr.hitIds && pr.hitIds.includes(e.id)) continue;
 
@@ -3402,7 +3427,7 @@ export class GameEngine {
     let best: EnemyEntity | null = null;
     let bestD = 130;
     for (const other of this.room.enemies) {
-      if (other.id === source.id || other.burrowed || other.dyingFuse) continue;
+      if (other.id === source.id || other.burrowed || other.dyingFuse || other.spawnGrace > 0) continue;
       const d = Math.hypot(other.x - source.x, other.y - source.y);
       if (d < bestD) {
         bestD = d;
@@ -3427,7 +3452,7 @@ export class GameEngine {
 
   private damageEnemy(e: EnemyEntity, rawDmg: number, kbX: number, kbY: number, isCrit: boolean): void {
     const idx = this.room.enemies.findIndex((x) => x.id === e.id);
-    if (idx < 0) return;
+    if (idx < 0 || e.spawnGrace > 0) return;
 
     // Cyan Champion absorbs first 3 hits with Plasma Shield!
     if (e.shieldHits && e.shieldHits > 0) {
@@ -3452,7 +3477,15 @@ export class GameEngine {
       e.recentDamage = rec + dmg;
     }
 
+    const prevHp = e.hp;
     e.hp -= dmg;
+    if (def.isBoss && e.maxHp > 0 && dmg > 0) {
+      const prevChunk = Math.floor(((e.maxHp - Math.max(0, prevHp)) / e.maxHp) * 10);
+      const nextChunk = Math.floor(((e.maxHp - Math.max(0, e.hp)) / e.maxHp) * 10);
+      if (nextChunk > prevChunk) {
+        this.addHype((nextChunk - prevChunk) * 6);
+      }
+    }
     e.hitFlash = 0.11;
     e.hitSquash = 1;
 
@@ -3492,6 +3525,7 @@ export class GameEngine {
     // Boss 1 Split check BEFORE death check so overkill NEVER bypasses Phase 2 (Agent 10 fix)!
     if (e.kind === 'boss_glibber' && e.hp <= e.maxHp * 0.5) {
       this.room.enemies.splice(idx, 1);
+      if (this.manualFocusId === e.id) this.manualFocusId = null;
       this.spawnBurst(e.x, e.y, '#46e83a', 24, 165, 'droplet');
       this.addDecal(e.x, e.y, 32, '#46e83a', 'splat', 0.45);
       this.addFloatingText(e.x, e.y - 24, 'ZELLTEILUNG!', '#d2ff4d', 1.3);
@@ -3517,6 +3551,7 @@ export class GameEngine {
     if (e.kind === 'boom_blob' && e.dyingFuse === undefined) {
       e.hp = 1;
       e.dyingFuse = 0.65;
+      if (this.manualFocusId === e.id) this.manualFocusId = null;
       this.addFloatingText(e.x, e.y - 16, 'ZISCH!!', '#ffe052', 1.0);
       this.audio.playFuseTick(true);
       return;
@@ -3524,12 +3559,13 @@ export class GameEngine {
 
     // Enemy died!
     this.room.enemies.splice(idx, 1);
+    if (this.manualFocusId === e.id) this.manualFocusId = null;
     this.kills++;
     this.meta.totalKills++;
     if (this.meta.totalKills >= 50) this.grantAchievement('ach_kills_50');
 
     // Feed ADHS-Overdrive Hype Meter!
-    this.addHype(e.champion ? 28 : def.isBoss ? 50 : 18);
+    this.addHype(e.champion ? 36 : def.isBoss ? 60 : 24);
 
     // Kill Combo Momentum & ADHS Multi-Kill Callouts!
     this.comboCount++;
@@ -3580,7 +3616,7 @@ export class GameEngine {
       this.checkRivalBeaten();
       this.dyingBoss = { entity: e, timer: isAndre ? 2.0 : 1.35, nextPop: isAndre ? 0.08 : 0.05 };
       if (isAndre) {
-        this.addSpeechBubble(e.x, e.y - 36, 'NEIIIIN!! MEINE ZEITLINIE!!', false);
+        this.addSpeechBubble(e.x, e.y - 36, 'NEIIIIN!! MEINE ZEITLINIE!!', false, 'andre');
         this.audio.playAndreRoar();
       }
       this.audio.setMusicContext('off');
@@ -3673,7 +3709,7 @@ export class GameEngine {
       p.overdriveTimer = Math.max(0, p.overdriveTimer - 1.0);
       p.hypeMeter = (p.overdriveTimer / 6.5) * 100;
     } else {
-      p.hypeMeter = Math.max(0, p.hypeMeter - 25);
+      p.hypeMeter = Math.max(0, p.hypeMeter - 15);
     }
     this.tookDamageInBossRoom = true;
     this.killerName = sourceName;
@@ -3720,7 +3756,7 @@ export class GameEngine {
 
     if (p.synergy.thorns) {
       for (const e of [...this.room.enemies]) {
-        if (!e.burrowed && Math.hypot(e.x - p.x, e.y - p.y) < 110) {
+        if (!e.burrowed && e.spawnGrace <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < 110) {
           this.damageEnemy(e, 16 + this.effectiveDamage() * 2, (e.x - p.x) * 3, (e.y - p.y) * 3, false);
         }
       }
@@ -3794,7 +3830,7 @@ export class GameEngine {
       this.puddles.push({ x, y, radius: 42, ttl: 5.5, maxTtl: 5.5, fromPlayer: true, color: '#88f026', dps: 10 });
     }
     if (bombMeta?.chainLightning) {
-      const near = this.room.enemies.filter((e) => !e.burrowed && Math.hypot(e.x - x, e.y - y) < 170).slice(0, 3);
+      const near = this.room.enemies.filter((e) => !e.burrowed && e.spawnGrace <= 0 && Math.hypot(e.x - x, e.y - y) < 170).slice(0, 3);
       for (const ne of near) {
         this.beams.push({ x1: x, y1: y, x2: ne.x, y2: ne.y, color: '#3ad7f2', width: 6, ttl: 0.18, maxTtl: 0.18, fromPlayer: true });
         this.damageEnemy(ne, 18, 0, 0, false);
@@ -3820,7 +3856,7 @@ export class GameEngine {
 
     // Damage enemies in blast
     for (const e of [...this.room.enemies]) {
-      if (e.burrowed) continue;
+      if (e.burrowed || e.spawnGrace > 0) continue;
       const d = Math.hypot(e.x - x, e.y - y);
       if (d < radius + e.radius) {
         const ang = Math.atan2(e.y - y, e.x - x);
@@ -3856,6 +3892,7 @@ export class GameEngine {
           } else if (tile === 'barrel') {
             this.room.tiles[r][c] = 'floor';
             delete this.room.propHp[`${c},${r}`];
+            this.addHype(14);
             chainBarrels.push({ bx: tx, by: ty });
           }
         }
@@ -3942,6 +3979,7 @@ export class GameEngine {
       if (tile === 'barrel') {
         this.room.tiles[r][c] = 'floor';
         delete this.room.propHp[key];
+        this.addHype(14);
         const bx = c * TILE_SIZE + 20;
         const by = r * TILE_SIZE + 20;
         this.detonateExplosion(bx, by, 60, 28, true, true, undefined, 1);
@@ -3991,7 +4029,7 @@ export class GameEngine {
       }
       if (pd.fromPlayer) {
         for (const e of [...this.room.enemies]) {
-          if (!e.burrowed && !ENEMY_DEFS[e.kind].flying && Math.hypot(e.x - pd.x, e.y - pd.y) < pd.radius + e.radius) {
+          if (!e.burrowed && e.spawnGrace <= 0 && !ENEMY_DEFS[e.kind].flying && Math.hypot(e.x - pd.x, e.y - pd.y) < pd.radius + e.radius) {
             this.damageEnemy(e, pd.dps * dt, 0, 0, false);
           }
         }
@@ -4071,7 +4109,7 @@ export class GameEngine {
 
       const d = Math.hypot(p.x - pk.x, p.y - pk.y);
 
-      // Paid Shop pickups show Pre-Buy Inspector Card + require tap or brief hold!
+      // Paid Shop pickups show Pre-Buy Inspector Card and MUST ONLY be bought via KAUFEN tap!
       if (pk.price && pk.price > 0) {
         if (d < nearestPromptDist) {
           nearestPromptDist = d;
@@ -4083,7 +4121,7 @@ export class GameEngine {
             subtitle: info.desc,
             priceText: cost === 0 ? 'GRATIS!' : `${cost} ◉`,
             canAfford: p.coins >= cost && this.canCollectPickup(pk),
-            actionLabel: cost === 0 ? 'GRATIS NEHMEN' : `KAUFEN (${cost}◉)`,
+            actionLabel: cost === 0 ? 'NEHMEN' : 'KAUFEN',
             accentColor: '#3ad7f2',
             targetId: pk.id,
             targetKind: 'pickup',
@@ -4092,7 +4130,7 @@ export class GameEngine {
         continue;
       }
 
-      if (!pk.pickupDelay && d < p.radius + 14) {
+      if (!pk.price && !pk.pickupDelay && d < p.radius + 14) {
         if (this.tryCollectPickup(pk, false)) {
           this.room.pickups.splice(i, 1);
           this.callbacks.onStateDirty();
@@ -4133,6 +4171,7 @@ export class GameEngine {
                     ? 'AKTIV'
                     : `PASSIV · Q${def.quality}`,
             subtitle: def.subtitle,
+            statHint: ped.itemKind === 'passive' ? this.buildPassiveInspectHint(ped.itemId) : undefined,
             priceText: ped.priceCoins
               ? costCoins === 0
                 ? 'GRATIS!'
@@ -4144,9 +4183,11 @@ export class GameEngine {
                 : 'GRATIS',
             canAfford,
             actionLabel: ped.priceCoins
-              ? `KAUFEN (${costCoins}◉)`
+              ? costCoins === 0
+                ? 'NEHMEN'
+                : 'KAUFEN'
               : ped.priceHearts
-                ? `PAKT (${useShields ? `${shieldCost / 2}🛡` : `${ped.priceHearts}❤`})`
+                ? 'PAKT'
                 : isSwapActive
                   ? 'TAUSCHEN'
                   : 'NEHMEN',
@@ -4157,15 +4198,24 @@ export class GameEngine {
         }
       }
 
-      // Free passive pedestals pick up immediately on touch; paid / active-swap / choice use Inspector confirm OR 0.55s stand-still!
+      // Free passive pedestals pick up immediately on touch; paid items ALWAYS require explicit button confirm!
       if (!isPaid && !isSwapActive && !ped.choiceGroup && p.pedestalCooldown <= 0 && d < p.radius + 16) {
         this.tryCollectPedestal(ped, false);
         break;
       }
     }
 
-    // Smooth stand-close auto-confirm (0.6s hold) for Inspector prompts so thumb players can EITHER tap button OR pause briefly!
-    if (nearestPrompt && nearestPrompt.canAfford) {
+    // Smooth stand-close auto-confirm (0.6s hold) ONLY for free non-paid pedestals (NEVER auto-buy shop/pact/machines!)
+    const allowHoldAutoConfirm =
+      nearestPrompt?.targetKind === 'pedestal' &&
+      this.room.pedestals.some(
+        (ped) =>
+          ped.id === nearestPrompt!.targetId &&
+          !ped.taken &&
+          !(ped.priceCoins && ped.priceCoins > 0) &&
+          !(ped.priceHearts && ped.priceHearts > 0)
+      );
+    if (nearestPrompt && nearestPrompt.canAfford && allowHoldAutoConfirm) {
       const targetPos = this.getInspectTargetPos(nearestPrompt);
       if (targetPos && Math.hypot(p.x - targetPos.x, p.y - targetPos.y) < 30 && Math.hypot(p.vx, p.vy) < 42) {
         if (this.holdConfirmId !== nearestPrompt.targetId) {
@@ -4190,12 +4240,61 @@ export class GameEngine {
 
     this.activeInspect = nearestPrompt;
     const sig = nearestPrompt
-      ? `${nearestPrompt.targetId}:${nearestPrompt.canAfford}:${Math.round((nearestPrompt.holdProgress ?? 0) * 10)}`
+      ? `${nearestPrompt.targetKind}:${nearestPrompt.targetId}:${nearestPrompt.canAfford}:${nearestPrompt.priceText ?? ''}:${nearestPrompt.statHint ?? ''}:${Math.round((nearestPrompt.holdProgress ?? 0) * 10)}`
       : '';
     if (sig !== this.lastInspectSig) {
       this.lastInspectSig = sig;
       this.callbacks.onInspectChange(nearestPrompt);
+      if (nearestPrompt && !nearestPrompt.canAfford && this.room.type === 'shop') {
+        this.addSpeechBubble(2.8 * TILE_SIZE, 2.75 * TILE_SIZE - 26, pickRandom(BLORG_BROKE_QUOTES), false, 'blorg');
+      }
     }
+  }
+
+  private formatTransformationProgress(tags: TransformationId[] | undefined, offset: number): string {
+    if (!tags || tags.length === 0) return '';
+    const counts: Record<TransformationId, number> = { cronenberg: 0, swarm: 0, cyborg: 0, cosmic: 0 };
+    for (const id of this.player.passiveIds) {
+      const pdef = PASSIVE_BY_ID[id];
+      if (!pdef?.tags) continue;
+      for (const t of pdef.tags) counts[t]++;
+    }
+    const labels: Record<TransformationId, string> = {
+      cronenberg: 'CRONENBERG',
+      swarm: 'SCHWARM',
+      cyborg: 'CYBORG',
+      cosmic: 'KOSMOS',
+    };
+    const parts: string[] = [];
+    for (const tag of tags) {
+      if (!(tag in TRANSFORMATIONS)) continue;
+      const cur = Math.min(3, counts[tag] + offset);
+      parts.push(`${labels[tag]} ${cur}/3`);
+    }
+    return parts.join(' · ');
+  }
+
+  private buildPassiveInspectHint(itemId: string): string | undefined {
+    const def = PASSIVE_BY_ID[itemId];
+    if (!def) return undefined;
+    const subUp = def.subtitle.toUpperCase();
+    const parts: string[] = [];
+    const st = def.stats;
+    if (st) {
+      if (st.damage && !subUp.includes('DMG')) parts.push(`${st.damage > 0 ? '+' : ''}${st.damage.toFixed(1)} DMG`);
+      if (st.damageMult && !subUp.includes('DMG') && !subUp.includes('×')) parts.push(`×${Number(st.damageMult.toFixed(2))} DMG`);
+      if (st.fireRate && !subUp.includes('FEUER')) parts.push(`${st.fireRate > 0 ? '+' : ''}${st.fireRate.toFixed(1)} FEUER`);
+      if (st.moveSpeed && !subUp.includes('SPD') && !subUp.includes('TEMPO')) parts.push(`${st.moveSpeed > 0 ? '+' : ''}${st.moveSpeed} SPD`);
+      if (st.maxRedHearts && !subUp.includes('HERZ') && !subUp.includes('❤')) {
+        parts.push(this.player.onlyShieldHearts ? `+${st.maxRedHearts / 2} SCHILD` : `+${st.maxRedHearts / 2} ❤`);
+      }
+      if (st.shieldHearts && !subUp.includes('SCHILD')) parts.push(`+${st.shieldHearts / 2} SCHILD`);
+      if (st.range && !subUp.includes('REICHWEITE')) parts.push(`+${st.range} RNG`);
+      if (st.luck && !subUp.includes('GLÜCK')) parts.push(`+${st.luck} GLÜCK`);
+    }
+    const setProgress = this.formatTransformationProgress(def.tags, 1);
+    if (setProgress) parts.push(`SET: ${setProgress}`);
+    return parts.length > 0 ? parts.join(' · ') : undefined;
   }
 
   private getInspectTargetPos(prompt: InspectPrompt): { x: number; y: number } | null {
@@ -4242,6 +4341,9 @@ export class GameEngine {
     if (m.kind === 'reroll') {
       if (p.coins < m.cost) {
         this.audio.playError();
+        if (this.room.type === 'shop') {
+          this.addSpeechBubble(2.8 * TILE_SIZE, 2.75 * TILE_SIZE - 26, pickRandom(BLORG_BROKE_QUOTES), false, 'blorg');
+        }
         return;
       }
       if (rerollRoomPedestals(this.room, this.rng, this.usedItemIds, this.meta.unlockedAchievements, this.effectiveLuck())) {
@@ -4334,21 +4436,35 @@ export class GameEngine {
 
   private tryCollectPickup(pk: PickupEntity, fromConfirm: boolean): boolean {
     const p = this.player;
-    if (!this.canCollectPickup(pk)) return false;
-
-    // Voucher & Coin check ONLY AFTER confirming player can actually pick it up (Agent 10 Fix)!
     if (pk.price && pk.price > 0) {
       if (!fromConfirm) return false;
+      const cost = this.effectiveShopPrice(pk.price);
+      if (cost > 0 && p.coins < cost) {
+        this.audio.playError();
+        this.addFloatingText(pk.x, pk.y - 20, 'ZU WENIG ◉!', '#ff7e29', 0.95);
+        if (this.room.type === 'shop') {
+          this.addSpeechBubble(2.8 * TILE_SIZE, 2.75 * TILE_SIZE - 26, pickRandom(BLORG_BROKE_QUOTES), false, 'blorg');
+        }
+        return false;
+      }
+    }
+    if (!this.canCollectPickup(pk)) {
+      if (fromConfirm) this.audio.playError();
+      return false;
+    }
+
+    // Voucher & Coin deduction ONLY AFTER confirming player can actually pick it up (Agent 10 Fix)!
+    if (pk.price && pk.price > 0) {
       const cost = this.effectiveShopPrice(pk.price);
       if (cost === 0 && p.shopVoucherActive) {
         p.shopVoucherActive = false;
         this.addFloatingText(pk.x, pk.y - 18, 'GRATIS!', '#f4cc3e', 1.1);
-      } else if (p.coins >= cost) {
+      } else {
         p.coins -= cost;
         this.audio.playKaChing();
-      } else {
-        this.audio.playError();
-        return false;
+      }
+      if (this.room.type === 'shop') {
+        this.addSpeechBubble(2.8 * TILE_SIZE, 2.75 * TILE_SIZE - 26, pickRandom(BLORG_BUY_QUOTES), false, 'blorg');
       }
     }
 
@@ -4456,9 +4572,12 @@ export class GameEngine {
           this.room.glitchWave = 1;
           this.room.cleared = false;
           this.lockRoomDoors();
-          this.room.enemies.push(
-            ...createWaveEnemies(this.floor.dimension, this.floor.loopCount, 1, p.x, p.y, this.difficulty, this.rng)
-          );
+          const wave1 = createWaveEnemies(this.floor.dimension, this.floor.loopCount, 1, p.x, p.y, this.difficulty, this.rng);
+          for (const we of wave1) {
+            we.spawnGrace = 1.0;
+            this.wallPortals.push({ x: we.x, y: we.y, ttl: 1.0, maxTtl: 1.0, color: '#ff7e29' });
+          }
+          this.room.enemies.push(...wave1);
           this.syncRoomMusic();
           this.callbacks.onToast({
             title: 'GLITCH-ARENA AKTIV!',
@@ -4511,13 +4630,20 @@ export class GameEngine {
       const cost = this.effectiveShopPrice(ped.priceCoins);
       if (cost === 0 && p.shopVoucherActive) {
         p.shopVoucherActive = false;
+        this.addFloatingText(ped.x, ped.y - 18, 'GRATIS!', '#f4cc3e', 1.1);
       } else if (p.coins >= cost) {
         p.coins -= cost;
         this.audio.playKaChing();
       } else {
         this.audio.playError();
         this.addFloatingText(ped.x, ped.y - 20, 'ZU WENIG ◉!', '#ff7e29', 0.95);
+        if (this.room.type === 'shop') {
+          this.addSpeechBubble(2.8 * TILE_SIZE, 2.75 * TILE_SIZE - 26, pickRandom(BLORG_BROKE_QUOTES), false, 'blorg');
+        }
         return;
+      }
+      if (this.room.type === 'shop') {
+        this.addSpeechBubble(2.8 * TILE_SIZE, 2.75 * TILE_SIZE - 26, pickRandom(BLORG_BUY_QUOTES), false, 'blorg');
       }
     }
 
@@ -4664,7 +4790,7 @@ export class GameEngine {
       }
     }
 
-    const deltas: string[] = [];
+    const deltas: Array<{ text: string; color: string }> = [];
     if (def.stats) {
       const st = def.stats;
       if (st.maxRedHearts) {
@@ -4673,46 +4799,69 @@ export class GameEngine {
           p.maxRedHearts = Math.min(16, p.maxRedHearts + st.maxRedHearts);
           p.redHearts = Math.min(p.maxRedHearts, p.redHearts + st.maxRedHearts);
         }
-        deltas.push(`+${st.maxRedHearts / 2} ❤`);
+        deltas.push({
+          text: p.onlyShieldHearts ? `+${st.maxRedHearts / 2} SCHILD` : `+${st.maxRedHearts / 2} ❤`,
+          color: p.onlyShieldHearts ? '#3ad7f2' : '#ef3f51',
+        });
       }
       if (st.healRed && !p.onlyShieldHearts) p.redHearts = Math.min(p.maxRedHearts, p.redHearts + st.healRed);
       if (st.shieldHearts) {
         p.shieldHearts = Math.min(12, p.shieldHearts + st.shieldHearts);
-        deltas.push(`+${st.shieldHearts / 2} SCHILD`);
+        deltas.push({ text: `+${st.shieldHearts / 2} SCHILD`, color: '#3ad7f2' });
       }
       if (st.damage) {
         p.damage += st.damage;
-        deltas.push(`+${st.damage.toFixed(1)} DMG`);
+        deltas.push({ text: `${st.damage > 0 ? '+' : ''}${st.damage.toFixed(1)} DMG`, color: st.damage > 0 ? '#ffe03d' : '#ff7e29' });
       }
       if (st.damageMult) {
         p.damage *= st.damageMult;
-        deltas.push(`×${st.damageMult} DMG`);
+        deltas.push({ text: `×${Number(st.damageMult.toFixed(2))} DMG`, color: '#ffe03d' });
       }
       if (st.fireRate) {
         p.fireRate = Math.max(1.1, p.fireRate + st.fireRate);
-        deltas.push(`${st.fireRate > 0 ? '+' : ''}${st.fireRate.toFixed(1)} FEUER`);
+        deltas.push({ text: `${st.fireRate > 0 ? '+' : ''}${st.fireRate.toFixed(1)} FEUER`, color: st.fireRate > 0 ? '#9aff4d' : '#ff7e29' });
       }
-      if (st.shotSpeed) p.shotSpeed = Math.max(185, p.shotSpeed + st.shotSpeed);
-      if (st.range) p.range += st.range;
+      if (st.shotSpeed) {
+        p.shotSpeed = Math.max(185, p.shotSpeed + st.shotSpeed);
+        deltas.push({ text: `${st.shotSpeed > 0 ? '+' : ''}${st.shotSpeed} SHOT`, color: st.shotSpeed > 0 ? '#b7ff4a' : '#ff7e29' });
+      }
+      if (st.range) {
+        p.range += st.range;
+        deltas.push({ text: `+${st.range} RNG`, color: '#b7ff4a' });
+      }
       if (st.moveSpeed) {
         p.moveSpeed = Math.min(235, p.moveSpeed + st.moveSpeed);
-        deltas.push(`+${st.moveSpeed} SPD`);
+        deltas.push({ text: `${st.moveSpeed > 0 ? '+' : ''}${st.moveSpeed} SPD`, color: '#6beeff' });
       }
-      if (st.luck) p.luck += st.luck;
+      if (st.luck) {
+        p.luck += st.luck;
+        deltas.push({ text: `+${st.luck} GLÜCK`, color: '#9aff4d' });
+      }
       if (st.projectileSize) p.projectileSize = Math.min(14, p.projectileSize + st.projectileSize);
       if (st.knockback) p.knockback += st.knockback;
-      if (st.coins) p.coins += st.coins;
-      if (st.bombs) p.bombs += st.bombs;
-      if (st.keys) p.keys += st.keys;
+      if (st.coins) {
+        p.coins += st.coins;
+        deltas.push({ text: `+${st.coins} ◉`, color: '#f4cc3e' });
+      }
+      if (st.bombs) {
+        p.bombs += st.bombs;
+        deltas.push({ text: `+${st.bombs} BOMBE${st.bombs > 1 ? 'N' : ''}`, color: '#ff7e29' });
+      }
+      if (st.keys) {
+        p.keys += st.keys;
+        deltas.push({ text: `+${st.keys} ZELLE${st.keys > 1 ? 'N' : ''}`, color: '#3ad7f2' });
+      }
     }
 
     if (!silent) {
-      if (deltas.length > 0) {
-        this.addFloatingText(p.x, p.y - 28, deltas.slice(0, 2).join(' · '), '#b7ff4a', 1.0);
-      }
+      deltas.slice(0, 3).forEach((d, idx) => {
+        this.addFloatingText(p.x, p.y - 30 - idx * 18, d.text, d.color, 1.0);
+      });
+      const setHint = this.formatTransformationProgress(def.tags, 0);
+      const toastSubtitle = setHint ? `${def.subtitle} · ${setHint}` : def.subtitle;
       this.callbacks.onToast({
         title: def.name,
-        subtitle: def.subtitle,
+        subtitle: toastSubtitle,
         quote: def.quote,
         quality: def.quality,
         duration: 3.1,
@@ -4745,7 +4894,7 @@ export class GameEngine {
         this.grantAchievement('ach_transform');
         this.whiteFlashTimer = 0.2;
         this.spawnBurst(p.x, p.y, info.color, 26, 170, 'spark');
-        this.addSpeechBubble(p.x, p.y - 30, info.name, true);
+        this.addSpeechBubble(p.x, p.y - 30, info.name, true, 'vex');
         this.audio.playSecretFound();
         this.callbacks.onToast({
           title: info.name,
@@ -4793,8 +4942,8 @@ export class GameEngine {
           }
         }
         const safe = found ? { x: sx, y: sy } : this.findSafeFloorPos(sx, sy, def.radius, Boolean(def.flying));
-        r.enemies.push(spawnEnemyEntity(kind, safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.55));
-        this.wallPortals.push({ x: safe.x, y: safe.y, ttl: 0.78, maxTtl: 0.78, color: '#8eff4a' });
+        r.enemies.push(spawnEnemyEntity(kind, safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 1.05));
+        this.wallPortals.push({ x: safe.x, y: safe.y, ttl: 1.05, maxTtl: 1.05, color: '#8eff4a' });
         this.spawnBurst(safe.x, safe.y, '#8eff4a', 12, 115, 'spark');
       }
       this.addFloatingText(ROOM_WIDTH * 0.5, 115, 'RISS-VERSTÄRKUNG!', '#8eff4a', 1.35);
@@ -4820,6 +4969,10 @@ export class GameEngine {
       }
       this.audio.playDoorOpen();
       this.syncRoomMusic();
+
+      if (r.type === 'combat' && Math.random() < 0.35) {
+        this.addSpeechBubble(this.player.x, this.player.y - 30, pickRandom(ROOM_CLEAR_QUOTES), true, 'vex');
+      }
 
       // Recharge Active Item (+1, plus chance for +2 with Dual Battery / Rusty Cell!)
       if (this.player.activeItemId) {
@@ -5016,9 +5169,54 @@ export class GameEngine {
 
     if (!nextRoom.cleared && nextRoom.enemies.length > 0) {
       this.lockRoomDoors();
-      // Reset spawn grace on re-entry so enemies materialize fairly!
+      // Reset spawn grace on entry & ensure no non-boss enemy ambushes the player's doorway!
       for (const e of nextRoom.enemies) {
-        e.spawnGrace = ENEMY_DEFS[e.kind].isBoss ? 0.85 : 0.48;
+        const def = ENEMY_DEFS[e.kind];
+        e.spawnGrace = def.isBoss ? 0.85 : 0.62;
+        if (!def.isBoss && Math.hypot(e.x - this.player.x, e.y - this.player.y) < 115) {
+          const canFly = Boolean(def.flying);
+          const distNow = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+          const awayAng =
+            distNow > 1
+              ? Math.atan2(e.y - this.player.y, e.x - this.player.x)
+              : Math.atan2(ROOM_HEIGHT * 0.5 - this.player.y, ROOM_WIDTH * 0.5 - this.player.x);
+          const candidates: Array<{ x: number; y: number }> = [
+            { x: this.player.x + Math.cos(awayAng) * 145, y: this.player.y + Math.sin(awayAng) * 145 },
+            { x: ROOM_WIDTH - this.player.x, y: ROOM_HEIGHT - this.player.y },
+            { x: ROOM_WIDTH * 0.5, y: ROOM_HEIGHT * 0.5 },
+            { x: TILE_SIZE + 60, y: ROOM_HEIGHT - TILE_SIZE - 60 },
+            { x: ROOM_WIDTH - TILE_SIZE - 60, y: TILE_SIZE + 60 },
+            { x: TILE_SIZE + 60, y: TILE_SIZE + 60 },
+            { x: ROOM_WIDTH - TILE_SIZE - 60, y: ROOM_HEIGHT - TILE_SIZE - 60 },
+          ];
+          let relocated = false;
+          for (const cand of candidates) {
+            const safe = this.findSafeFloorPos(cand.x, cand.y, e.radius, canFly);
+            if (Math.hypot(safe.x - this.player.x, safe.y - this.player.y) >= 125) {
+              e.x = safe.x;
+              e.y = safe.y;
+              relocated = true;
+              break;
+            }
+          }
+          if (!relocated) {
+            let bestPos = this.findSafeFloorPos(ROOM_WIDTH * 0.5, ROOM_HEIGHT * 0.5, e.radius, canFly);
+            let bestDist = Math.hypot(bestPos.x - this.player.x, bestPos.y - this.player.y);
+            for (let row = 2; row < ROOM_ROWS - 2; row++) {
+              for (let col = 2; col < ROOM_COLS - 2; col++) {
+                const tx = col * TILE_SIZE + TILE_SIZE * 0.5;
+                const ty = row * TILE_SIZE + TILE_SIZE * 0.5;
+                const d = Math.hypot(tx - this.player.x, ty - this.player.y);
+                if (d > bestDist && !this.collidesTile(tx, ty, e.radius, canFly)) {
+                  bestDist = d;
+                  bestPos = { x: tx, y: ty };
+                }
+              }
+            }
+            e.x = bestPos.x;
+            e.y = bestPos.y;
+          }
+        }
       }
       if (nextRoom.type === 'boss') {
         this.tookDamageInBossRoom = false;
@@ -5029,21 +5227,29 @@ export class GameEngine {
         if (isAndre) {
           this.audio.playAndreRoar();
           this.triggerShake(0.45, 9);
-          this.addSpeechBubble(ROOM_WIDTH * 0.5, 145, pickRandom(ANDRE_PHASE1_QUOTES), false);
+          this.addSpeechBubble(ROOM_WIDTH * 0.5, 145, pickRandom(ANDRE_PHASE1_QUOTES), false, 'andre');
         } else {
           this.audio.playBossIntro();
         }
         this.callbacks.onBossIntro(bName, bKind);
+      } else if (nextRoom.type === 'combat' && Math.random() < 0.55) {
+        const barker = nextRoom.enemies[Math.floor(Math.random() * nextRoom.enemies.length)];
+        if (barker) {
+          this.addSpeechBubble(barker.x, barker.y - 24, pickRandom(ENEMY_BARK_QUOTES), false, 'enemy');
+        }
       }
     } else {
-      if (nextRoom.type === 'shop' && !this.shopGreetingShown.has(nextRoom.key)) {
-        this.shopGreetingShown.add(nextRoom.key);
-        this.callbacks.onToast({
-          title: 'BLORGS SCHMUGGEL-SHOP',
-          subtitle: 'Nähere dich Waren für Infos & Kauf-Button',
-          quote: pickRandom(SHOP_GREETINGS),
-          duration: 2.6,
-        });
+      if (nextRoom.type === 'shop') {
+        this.addSpeechBubble(2.8 * TILE_SIZE, 2.75 * TILE_SIZE - 26, pickRandom(SHOP_GREETINGS), false, 'blorg');
+        if (!this.shopGreetingShown.has(nextRoom.key)) {
+          this.shopGreetingShown.add(nextRoom.key);
+          this.callbacks.onToast({
+            title: 'BLORGS SCHMUGGEL-SHOP',
+            subtitle: 'Nähere dich Waren für Infos & Kauf-Button',
+            quote: pickRandom(SHOP_GREETINGS),
+            duration: 2.6,
+          });
+        }
       } else if (nextRoom.type === 'arcade' && !this.shopGreetingShown.has(nextRoom.key)) {
         this.shopGreetingShown.add(nextRoom.key);
         this.callbacks.onToast({
@@ -5110,15 +5316,22 @@ export class GameEngine {
       this.syncRoomMusic();
       this.saveAutoSnapshot();
       this.callbacks.onStateDirty();
-      this.callbacks.onToast({
-        title: `DIMENSION ${this.floor.code}`,
-        subtitle: this.floor.name,
-        quote:
-          nextDim === 2
-            ? '„Igitt, alles pulsiert hier! Typisch Cronenberg-Sektor.“'
-            : '„Willkommen im Galaktischen Amt. Bitte Nummer ziehen und ballern!“',
-        duration: 2.8,
-      });
+      this.audio.playRadioStatic();
+      if (nextDim === 2) {
+        this.callbacks.onToast({
+          title: 'ANDRE FUNKT REIN',
+          subtitle: `DIMENSION ${this.floor.code} · ${this.floor.name}`,
+          quote: pickRandom(ANDRE_RADIO_DIM2),
+          duration: 3.6,
+        });
+      } else {
+        this.callbacks.onToast({
+          title: 'ANDRE ERWARTET DICH',
+          subtitle: `DIMENSION ${this.floor.code} · ${this.floor.name}`,
+          quote: pickRandom(ANDRE_RADIO_DIM3),
+          duration: 3.8,
+        });
+      }
     } else {
       this.finishRunEnd(true);
     }
@@ -5299,8 +5512,14 @@ export class GameEngine {
     if (r.decals.length > 55) r.decals.shift();
   }
 
-  private addSpeechBubble(x: number, y: number, text: string, followPlayer = false): void {
-    this.speechBubbles.push({ x, y, text, ttl: 1.55, maxTtl: 1.55, followPlayer });
+  private addSpeechBubble(
+    x: number,
+    y: number,
+    text: string,
+    followPlayer = false,
+    speaker: SpeechBubbleWorld['speaker'] = 'vex'
+  ): void {
+    this.speechBubbles.push({ x, y, text, ttl: 1.75, maxTtl: 1.75, followPlayer, speaker });
     if (this.speechBubbles.length > 2) this.speechBubbles.shift();
   }
 
@@ -5359,7 +5578,30 @@ export class GameEngine {
   }
 
   private addFloatingText(x: number, y: number, text: string, color: string, scale = 1): void {
-    this.floatingTexts.push({ x, y, vy: -34, text, color, scale, ttl: 0.78, maxTtl: 0.78 });
+    const p = this.player;
+    let fy = y;
+    if (p && Math.hypot(x - p.x, fy - p.y) < 28) {
+      fy = p.y - 30;
+    }
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const overlaps = this.floatingTexts.some(
+        (ft) => Math.abs(ft.x - x) < 62 && Math.abs(ft.y - fy) < 20
+      );
+      if (!overlaps) break;
+      fy = Math.max(TILE_SIZE + 14, fy - 18);
+    }
+    fy = Math.max(TILE_SIZE + 14, fy);
+
+    if (this.floatingTexts.length >= 7) {
+      const smallIdx = this.floatingTexts.findIndex((ft) => ft.scale < 1.0);
+      if (smallIdx >= 0) {
+        this.floatingTexts.splice(smallIdx, 1);
+      } else {
+        this.floatingTexts.shift();
+      }
+    }
+
+    this.floatingTexts.push({ x, y: fy, vy: -34, text, color, scale, ttl: 0.78, maxTtl: 0.78 });
   }
 
   private addCameraKick(kx: number, ky: number): void {

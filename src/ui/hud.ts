@@ -25,6 +25,17 @@ function heartSvg(type: 'red_full' | 'red_half' | 'red_empty' | 'shield_full' | 
   return `<svg class="heart-svg" viewBox="0 0 24 24"><path d="${HEART_FULL_PATH}" fill="#172c33"/><path d="${HEART_LEFT_PATH}" fill="#3ad7f2"/><path d="${HEART_FULL_PATH}" fill="none" stroke="#0c1012" stroke-width="2.2"/></svg>`;
 }
 
+const SPECIAL_ROOM_GLYPHS: Partial<Record<RoomData['type'], string>> = {
+  treasure: '★',
+  shop: '$',
+  glitch: '⚡',
+  arcade: '♠',
+  boss: '☠',
+  secret: '?',
+  pact: '♦',
+  allianz: '✚',
+};
+
 export interface HudCallbacks {
   onPause: () => void;
   onSkipBossIntro: () => void;
@@ -33,6 +44,7 @@ export interface HudCallbacks {
 }
 
 export class HudController {
+  private appEl = document.getElementById('app');
   private hudBar = document.getElementById('hud-bar')!;
   private subHud = document.getElementById('sub-hud')!;
   private liveStatsBar = document.getElementById('live-stats-bar')!;
@@ -81,6 +93,7 @@ export class HudController {
   private bossIntroArt = document.getElementById('boss-intro-art')!;
   private bossIntroName = document.getElementById('boss-intro-name')!;
 
+  private visible = false;
   private toastTimeout: number | null = null;
   private lastHeartSig = '';
   private lastStatsSig = '';
@@ -117,13 +130,16 @@ export class HudController {
     if (this.fullmapOpen === open) return;
     this.fullmapOpen = open;
     this.fullOverlay.classList.toggle('hidden', !open);
+    this.appEl?.classList.toggle('fullmap-open', open);
     if (notify) this.cb.onFullmapToggle(open);
   }
 
   setVisible(visible: boolean): void {
+    this.visible = visible;
     this.hudBar.classList.toggle('hidden', !visible);
     if (!visible) {
       this.setFullmapOpen(false, false);
+      this.appEl?.classList.remove('fullmap-open');
       this.subHud.classList.add('hidden');
       this.bossBar.classList.add('hidden');
       this.bossIntro.classList.add('hidden');
@@ -183,7 +199,13 @@ export class HudController {
     const subParts = [prompt.subtitle];
     if (prompt.statHint) subParts.push(prompt.statHint);
     this.inspectSub.textContent = subParts.join(' · ');
-    this.inspectBtn.textContent = prompt.priceText ? `${prompt.actionLabel} (${prompt.priceText})` : prompt.actionLabel;
+    const hasEmbeddedPrice =
+      prompt.actionLabel.includes('◉') ||
+      prompt.actionLabel.includes('❤') ||
+      prompt.actionLabel.includes('🛡') ||
+      prompt.actionLabel.toUpperCase().includes('GRATIS');
+    this.inspectBtn.textContent =
+      prompt.priceText && !hasEmbeddedPrice ? `${prompt.actionLabel} · ${prompt.priceText}` : prompt.actionLabel;
     this.inspectBtn.classList.toggle('disabled', !prompt.canAfford);
     this.inspectBtn.disabled = !prompt.canAfford;
     this.inspectCard.classList.remove('hidden');
@@ -199,6 +221,10 @@ export class HudController {
   }
 
   sync(game: GameEngine): void {
+    if (!this.visible) {
+      this.subHud.classList.add('hidden');
+      return;
+    }
     if (!game.player || !game.floor) return;
     const p = game.player;
     const cdef = CHARACTERS[p.charId];
@@ -247,7 +273,9 @@ export class HudController {
 
     // Compact Live Found-HUD Stat Bar + Always-On ADHS-Overdrive Hype Pill + Rival Target
     const showStats = game.meta.settings.showLiveStats;
-    this.subHud.classList.remove('hidden');
+    if (this.visible) {
+      this.subHud.classList.remove('hidden');
+    }
     this.liveStatsBar.classList.toggle('hidden', !showStats);
     if (showStats) {
       const dmg = game.effectiveDamage().toFixed(1);
@@ -281,7 +309,7 @@ export class HudController {
     const isOver = p.overdriveTimer > 0;
     const hypePct = Math.max(0, Math.min(100, p.hypeMeter));
     this.hypePill.classList.toggle('overdrive', isOver);
-    this.hypeLabel.textContent = isOver ? '⚡ OVERDRIVE!' : 'ADHS';
+    this.hypeLabel.textContent = isOver ? '⚡ OVERDRIVE!' : `ADHS ${Math.round(hypePct)}%`;
     this.hypeFill.style.width = `${hypePct}%`;
 
     if (game.rival) {
@@ -432,7 +460,7 @@ export class HudController {
       else if (r.type === 'boss') fill = '#ef3f51';
       else if (r.type === 'glitch') fill = '#ff7e29';
       else if (r.type === 'secret') fill = '#9eb5bd';
-      else if (r.type === 'pact') fill = '#d62849';
+      else if (r.type === 'pact') fill = '#b8225c';
       else if (r.type === 'allianz') fill = '#fff199';
       if (isCur) fill = '#46e83a';
 
@@ -445,29 +473,25 @@ export class HudController {
       ctx.strokeRect(x, y, cellW, cellH);
       ctx.restore();
 
-      if (full && r.type !== 'combat' && r.type !== 'start') {
-        ctx.fillStyle = r.type === 'boss' || r.type === 'pact' ? '#ffffff' : '#0c1012';
-        ctx.font = `700 ${Math.max(9, Math.floor(cellH * 0.52))}px Chakra Petch, sans-serif`;
+      const sym = SPECIAL_ROOM_GLYPHS[r.type];
+      if (sym) {
+        const glyphColor = !isCur && (r.type === 'boss' || r.type === 'pact') ? '#ffffff' : '#0c1012';
+        ctx.save();
+        if (!r.visited && !isCur) ctx.globalAlpha = 0.92;
+        ctx.fillStyle = glyphColor;
+        const fontSize = full ? Math.max(10, Math.floor(cellH * 0.6)) : 8;
+        ctx.font = `700 ${fontSize}px "Chakra Petch", system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const sym =
-          r.type === 'treasure'
-            ? '★'
-            : r.type === 'shop'
-              ? 'S'
-              : r.type === 'arcade'
-                ? 'A'
-                : r.type === 'boss'
-                  ? 'B'
-                  : r.type === 'secret'
-                    ? '?'
-                    : r.type === 'pact'
-                      ? 'P'
-                      : r.type === 'allianz'
-                        ? '✦'
-                        : '!';
         ctx.fillText(sym, cx, cy + 0.5);
-        ctx.textBaseline = 'alphabetic';
+        ctx.restore();
+      } else if (isCur) {
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(cx, cy, full ? Math.max(2.6, cellH * 0.16) : 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
     }
   }

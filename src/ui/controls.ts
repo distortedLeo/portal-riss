@@ -30,6 +30,7 @@ export class ControlDeckUI {
 
   private blinkBtn = document.getElementById('btn-blink')!;
   private blinkArc = document.getElementById('blink-cd-arc') as unknown as SVGCircleElement;
+  private blinkCdText = document.getElementById('blink-cd-text');
 
   private lastPassiveSig = '__init__';
   private lastTrinketId: string | null | undefined = undefined;
@@ -74,10 +75,21 @@ export class ControlDeckUI {
 
     // Blink Cooldown SVG Arc (r = 27 -> circumference = 2 * PI * 27 = 169.65)
     const ratio = p.blinkMaxCooldown > 0 ? Math.max(0, Math.min(1, p.blinkCooldown / p.blinkMaxCooldown)) : 0;
+    const cooling = ratio > 0;
     const circ = 169.65;
     this.blinkArc.style.strokeDashoffset = String(circ * ratio);
-    this.blinkBtn.classList.toggle('ready', ratio === 0);
-    this.blinkBtn.classList.toggle('disabled', ratio > 0);
+    this.blinkBtn.classList.toggle('ready', !cooling);
+    this.blinkBtn.classList.toggle('disabled', cooling);
+    this.blinkBtn.classList.toggle('cooling', cooling);
+    if (this.blinkCdText) {
+      if (cooling) {
+        this.blinkCdText.textContent = `${Math.max(0.1, p.blinkCooldown).toFixed(1)}s`;
+        this.blinkCdText.classList.remove('hidden');
+      } else {
+        this.blinkCdText.textContent = '';
+        this.blinkCdText.classList.add('hidden');
+      }
+    }
 
     // Active Item + animated portal fluid bar + active flask buff countdown
     if (p.activeItemId && ACTIVE_BY_ID[p.activeItemId]) {
@@ -113,7 +125,9 @@ export class ControlDeckUI {
 
     // Bombs
     this.bombBadge.textContent = String(p.bombs);
-    this.bombBtn.classList.toggle('disabled', p.bombs <= 0);
+    const noBombs = p.bombs <= 0;
+    this.bombBtn.classList.toggle('disabled', noBombs);
+    this.bombBtn.classList.toggle('empty', noBombs);
 
     // Disposable Chip / Syringe
     if (p.chipId && CHIP_BY_ID[p.chipId]) {
@@ -133,7 +147,7 @@ export class ControlDeckUI {
     } else {
       if (this.lastChipKey !== '__empty__') {
         this.lastChipKey = '__empty__';
-        this.chipIcon.innerHTML = svgIcon('syringe', 17, '#5a6e75');
+        this.chipIcon.innerHTML = svgIcon('syringe', 17, '#7e969f');
       }
       this.chipLabel.textContent = 'LEER';
       this.chipBtn.classList.add('disabled');

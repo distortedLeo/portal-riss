@@ -309,18 +309,41 @@ function createEmptyGrid(): TileType[][] {
   return tiles;
 }
 
+/**
+ * Strict 2-tile doorway hazard-free buffer covering all 4 cardinal door entrances:
+ * - N: col ∈ [DOOR_COL-1..DOOR_COL+1], row ∈ [1..2]
+ * - S: col ∈ [DOOR_COL-1..DOOR_COL+1], row ∈ [ROOM_ROWS-3..ROOM_ROWS-2]
+ * - W: col ∈ [1..2], row ∈ [DOOR_ROW-1..DOOR_ROW+1]
+ * - E: col ∈ [ROOM_COLS-3..ROOM_COLS-2], row ∈ [DOOR_ROW-1..DOOR_ROW+1]
+ */
+export function isDoorBufferTile(col: number, row: number): boolean {
+  const north = col >= DOOR_COL - 1 && col <= DOOR_COL + 1 && row >= 1 && row <= 2;
+  const south = col >= DOOR_COL - 1 && col <= DOOR_COL + 1 && row >= ROOM_ROWS - 3 && row <= ROOM_ROWS - 2;
+  const west = col >= 1 && col <= 2 && row >= DOOR_ROW - 1 && row <= DOOR_ROW + 1;
+  const east = col >= ROOM_COLS - 3 && col <= ROOM_COLS - 2 && row >= DOOR_ROW - 1 && row <= DOOR_ROW + 1;
+  return north || south || west || east;
+}
+
+const DOOR_BUFFER_BLOCKED_TILES: ReadonlySet<TileType> = new Set<TileType>([
+  'spikes',
+  'pit',
+  'rock',
+  'tinted_rock',
+  'barrel',
+  'crate',
+  'slime_pile',
+  'slime',
+]);
+
 function clearDoorCorridors(tiles: TileType[][], propHp: Record<string, number>): void {
-  const safe: Array<[number, number]> = [
-    [DOOR_COL, 1], [DOOR_COL, 2], [DOOR_COL - 1, 1], [DOOR_COL + 1, 1],
-    [DOOR_COL, ROOM_ROWS - 2], [DOOR_COL, ROOM_ROWS - 3], [DOOR_COL - 1, ROOM_ROWS - 2], [DOOR_COL + 1, ROOM_ROWS - 2],
-    [1, DOOR_ROW], [2, DOOR_ROW], [1, DOOR_ROW - 1], [1, DOOR_ROW + 1],
-    [ROOM_COLS - 2, DOOR_ROW], [ROOM_COLS - 3, DOOR_ROW], [ROOM_COLS - 2, DOOR_ROW - 1], [ROOM_COLS - 2, DOOR_ROW + 1],
-    [DOOR_COL, DOOR_ROW],
-  ];
-  for (const [c, r] of safe) {
-    if (tiles[r]?.[c] && tiles[r][c] !== 'wall') {
-      tiles[r][c] = 'floor';
-      delete propHp[`${c},${r}`];
+  for (let r = 1; r <= ROOM_ROWS - 2; r++) {
+    for (let c = 1; c <= ROOM_COLS - 2; c++) {
+      if (isDoorBufferTile(c, r) || (c === DOOR_COL && r === DOOR_ROW)) {
+        if (DOOR_BUFFER_BLOCKED_TILES.has(tiles[r][c])) {
+          tiles[r][c] = 'floor';
+          delete propHp[`${c},${r}`];
+        }
+      }
     }
   }
 }
@@ -463,6 +486,7 @@ function populateCombatRoom(
       const ch = tpl[sr][sc];
       const r = ir + 1;
       const c = ic + 1;
+      if (isDoorBufferTile(c, r)) continue;
       if (ch === 'R') {
         if (tintedBudget.left > 0 && rng.chance(0.055)) {
           room.tiles[r][c] = 'tinted_rock';
@@ -490,13 +514,15 @@ function populateCombatRoom(
   }
   clearDoorCorridors(room.tiles, room.propHp);
 
-  // Intense ADHS-Action Encounter Budget with 110px safe doorway radius!
+  // Intense ADHS-Action Encounter Budget with 110px safe doorway radius & smooth Room-1 Dim-1 ramp!
   const theme = DIMENSION_THEMES[dimension];
-  const baseBudget =
+  const isRoom1Dim1 = dimension === 1 && Math.abs(room.gx) + Math.abs(room.gy) === 1;
+  const rawBudget =
     (dimension === 1 ? 9.2 : dimension === 2 ? 12.8 : 16.5) +
     Math.min(4.5, distFromStart * 1.1) +
     loopCount * 3.5 +
     (difficulty === 'chaos' ? 3.2 : 0);
+  const baseBudget = isRoom1Dim1 ? rawBudget * 0.78 : rawBudget;
 
   const doorPoints = [
     { x: DOOR_COL * TILE_SIZE + 20, y: TILE_SIZE + 20 },
@@ -508,7 +534,7 @@ function populateCombatRoom(
   const floorSpots: Array<{ x: number; y: number }> = [];
   for (let r = 2; r <= ROOM_ROWS - 3; r++) {
     for (let c = 2; c <= ROOM_COLS - 3; c++) {
-      if (room.tiles[r][c] === 'floor') {
+      if (room.tiles[r][c] === 'floor' && !isDoorBufferTile(c, r)) {
         const x = c * TILE_SIZE + TILE_SIZE * 0.5;
         const y = r * TILE_SIZE + TILE_SIZE * 0.5;
         const tooCloseToDoor = doorPoints.some((dp) => Math.hypot(dp.x - x, dp.y - y) < 110);
@@ -533,7 +559,14 @@ function populateCombatRoom(
     attempts++;
     const kind = rng.pick(theme.enemyPool);
     const def = ENEMY_DEFS[kind];
-    const cap = kind === 'shield_guard' || kind === 'synapse_leech' || kind === 'tentacle_worm' || kind === 'slime_hive' ? 2 : 3;
+    const cap =
+      kind === 'slime_hive'
+        ? isRoom1Dim1
+          ? 1
+          : 2
+        : kind === 'shield_guard' || kind === 'synapse_leech' || kind === 'tentacle_worm'
+          ? 2
+          : 3;
     if ((typeCounts[kind] ?? 0) >= cap) continue;
     if (def.dangerCost > budgetLeft + 0.5 && room.enemies.length >= 3) continue;
 
@@ -544,10 +577,16 @@ function populateCombatRoom(
     budgetLeft -= def.dangerCost + (champion ? 1.0 : 0);
   }
 
-  // Guarantee at least 3 enemies in every combat room for immediate punchy action!
+  // Guarantee at least 3 enemies in every combat room for immediate punchy action (still obeying Room-1 hive cap)!
   while (room.enemies.length < 3 && spotIdx < floorSpots.length) {
     const spot = floorSpots[spotIdx++];
-    room.enemies.push(spawnEnemyEntity(rng.pick(theme.enemyPool), spot.x, spot.y, loopCount, rng, difficulty));
+    const fallbackPool =
+      isRoom1Dim1 && (typeCounts.slime_hive ?? 0) >= 1
+        ? theme.enemyPool.filter((k) => k !== 'slime_hive')
+        : theme.enemyPool;
+    const kind = rng.pick(fallbackPool.length > 0 ? fallbackPool : theme.enemyPool);
+    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty));
+    typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
   }
 
   // ~40% of combat rooms trigger a surprise mid-fight Portal Rift reinforcement wave!
@@ -734,7 +773,7 @@ export function generateFloor(
 
   // Cap Tinted Rocks strictly to 2 per floor (Agent 3 & 7)!
   const tintedBudget = { left: 2 };
-  const bossKind = rng.pick(theme.bossPool);
+  const bossKind: EnemyKind = dimension === 3 ? 'boss_andre' : rng.pick(theme.bossPool);
   const shopItemPrice = dimension === 1 ? 10 : dimension === 2 ? 12 : 15;
 
   const rooms: Record<string, RoomData> = {};
@@ -968,6 +1007,9 @@ export function generateFloor(
       room.bossName = bossKind === 'boss_andre' ? 'ANDRE — DER ABSOLUTE ENDBOSS' : ENEMY_DEFS[bossKind].name;
     }
 
+    // Final safety guarantee: clear any hazard/obstacle inside the strict 2-tile doorway buffer!
+    clearDoorCorridors(room.tiles, room.propHp);
+
     rooms[key] = room;
   }
 
@@ -1149,10 +1191,12 @@ export function createWaveEnemies(
 ): EnemyEntity[] {
   const theme = DIMENSION_THEMES[dimension];
   const count = wave === 1 ? 3 + dimension : 4 + dimension;
-  const spots: Array<[number, number]> = [
-    [2.5, 2.5], [8.5, 2.5], [2.5, 10.5], [8.5, 10.5],
-    [5.5, 2.5], [5.5, 10.5], [2.5, 6.5], [8.5, 6.5],
-  ];
+  const spots: Array<[number, number]> = (
+    [
+      [2.5, 2.5], [8.5, 2.5], [2.5, 10.5], [8.5, 10.5],
+      [5.5, 3.5], [5.5, 9.5], [3.5, 6.5], [7.5, 6.5],
+    ] as Array<[number, number]>
+  ).filter(([cx, cy]) => !isDoorBufferTile(Math.floor(cx), Math.floor(cy)));
   // Filter spots at least 120px away from player so Wave 2 NEVER spawns on top of you (Agent 7)!
   const safeSpots = spots.filter(([cx, cy]) => Math.hypot(cx * TILE_SIZE - playerX, cy * TILE_SIZE - playerY) >= 120);
   const poolSpots = safeSpots.length >= count ? safeSpots : spots;

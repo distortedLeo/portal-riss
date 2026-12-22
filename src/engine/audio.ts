@@ -55,20 +55,37 @@ export class AudioEngine {
 
   private buildBusGraph(): void {
     if (!this.ctx) return;
+    // Gentle sub-rumble highpass protects small mobile speakers from inaudible sub-35Hz clipping
+    const subCut = this.ctx.createBiquadFilter();
+    subCut.type = 'highpass';
+    subCut.frequency.value = 36;
+    subCut.Q.value = 0.7;
+
+    // Smooth bus glue compressor keeps dense combat huge and tight
     const comp = this.ctx.createDynamicsCompressor();
-    comp.threshold.value = -12;
-    comp.knee.value = 10;
-    comp.ratio.value = 6;
-    comp.attack.value = 0.003;
-    comp.release.value = 0.12;
+    comp.threshold.value = -14;
+    comp.knee.value = 14;
+    comp.ratio.value = 4.5;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.14;
+
+    // Fast safety limiter prevents mobile speaker distortion on stacked transients
+    const limiter = this.ctx.createDynamicsCompressor();
+    limiter.threshold.value = -3.5;
+    limiter.knee.value = 3;
+    limiter.ratio.value = 18;
+    limiter.attack.value = 0.001;
+    limiter.release.value = 0.08;
 
     this.masterGain = this.ctx.createGain();
     this.sfxGain = this.ctx.createGain();
     this.musicGain = this.ctx.createGain();
 
-    this.sfxGain.connect(comp);
-    this.musicGain.connect(comp);
-    comp.connect(this.masterGain);
+    this.sfxGain.connect(subCut);
+    this.musicGain.connect(subCut);
+    subCut.connect(comp);
+    comp.connect(limiter);
+    limiter.connect(this.masterGain);
     this.masterGain.connect(this.ctx.destination);
 
     // Pre-allocate reusable 2-second white noise buffer (zero GC pressure!)
@@ -83,7 +100,7 @@ export class AudioEngine {
   private syncGains(): void {
     if (!this.ctx || !this.sfxGain || !this.musicGain || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    this.masterGain.gain.setTargetAtTime(0.98, now, 0.02);
+    this.masterGain.gain.setTargetAtTime(0.92, now, 0.02);
     this.sfxGain.gain.setTargetAtTime(this.settings.sfxEnabled ? this.settings.sfxVolume : 0, now, 0.02);
     this.musicGain.gain.setTargetAtTime(this.settings.musicEnabled ? this.settings.musicVolume : 0, now, 0.04);
   }
@@ -320,7 +337,9 @@ export class AudioEngine {
     osc.type = type;
     osc.frequency.setValueAtTime(Math.max(20, f1), start);
     if (f2 !== f1) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), start + dur);
-    gain.gain.setValueAtTime(vol, start);
+    const attack = Math.min(0.0025, dur * 0.12);
+    gain.gain.setValueAtTime(0.0008, start);
+    gain.gain.linearRampToValueAtTime(Math.max(0.001, vol), start + attack);
     gain.gain.exponentialRampToValueAtTime(0.0008, start + dur);
     if (cutoff) {
       const filt = this.ctx.createBiquadFilter();
@@ -345,7 +364,9 @@ export class AudioEngine {
     filt.type = type;
     filt.frequency.setValueAtTime(cutoff, start);
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(vol, start);
+    const attack = Math.min(0.0025, dur * 0.15);
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.linearRampToValueAtTime(Math.max(0.0015, vol), start + attack);
     gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
     src.connect(filt);
     filt.connect(gain);
@@ -507,16 +528,32 @@ export class AudioEngine {
   }
 
   playExplosion(): void {
-    this.sNoise(0.42, 0.28, 720);
-    this.sTone(165, 24, 0.38, 'sawtooth', 0.26, 480);
-    this.sTone(95, 22, 0.32, 'sine', 0.22);
+    if (!this.throttle('boom', 45)) return;
+    // Staggered crack + warm body + focused punch stays huge on mobile speakers without distortion
+    this.sNoise(0.065, 0.16, 1550, 'bandpass', 0);
+    this.sNoise(0.38, 0.21, 780, 'lowpass', 0.012);
+    this.sTone(175, 36, 0.34, 'sawtooth', 0.19, 520, 0.008);
+    this.sTone(115, 34, 0.26, 'sine', 0.18);
     this.vibrate([50, 18, 75]);
   }
 
   playOverdrive(): void {
+    if (!this.throttle('overdrive', 220)) return;
     const notes = [329.63, 440, 554.37, 659.25, 880, 1108.73];
-    notes.forEach((n, i) => this.sTone(n, n * 1.04, 0.16, 'sawtooth', 0.13, 2800, i * 0.045));
-    this.sTone(150, 42, 0.26, 'sine', 0.2);
+    notes.forEach((n, i) => {
+      const isPeak = i === notes.length - 1;
+      this.sTone(
+        n,
+        n * 1.03,
+        isPeak ? 0.2 : 0.125,
+        isPeak ? 'triangle' : 'sawtooth',
+        isPeak ? 0.115 : 0.09,
+        isPeak ? 2600 : 2100,
+        i * 0.044
+      );
+    });
+    this.sTone(145, 48, 0.22, 'sine', 0.165);
+    this.sNoise(0.16, 0.055, 2400, 'bandpass', 0.06);
     this.vibrate([30, 15, 45, 15, 60]);
   }
 
@@ -597,5 +634,50 @@ export class AudioEngine {
 
   playError(): void {
     this.sTone(185, 118, 0.12, 'square', 0.08, 700);
+  }
+
+  playFocusLock(): void {
+    if (!this.throttle('focus', 55)) return;
+    // Crisp 70ms dual-blip futuristic target-lock chirp (880Hz -> 1320Hz)
+    this.sTone(880, 960, 0.032, 'square', 0.05, 2600, 0);
+    this.sTone(1320, 1350, 0.038, 'triangle', 0.07, 3400, 0.032);
+    this.vibrate(8);
+  }
+
+  playRadioStatic(): void {
+    if (!this.throttle('radio', 180)) return;
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.ctx.state !== 'running' || !this.settings.sfxEnabled) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+
+    // Brief 220ms crunchy bandpass radio-comms static burst with squelch flutter
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const band = this.ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.value = 2.6;
+    band.frequency.setValueAtTime(2400, now);
+    band.frequency.exponentialRampToValueAtTime(1250, now + 0.11);
+    band.frequency.exponentialRampToValueAtTime(2100, now + 0.22);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.095, now + 0.012);
+    gain.gain.linearRampToValueAtTime(0.045, now + 0.085);
+    gain.gain.linearRampToValueAtTime(0.085, now + 0.135);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+    src.connect(band);
+    band.connect(gain);
+    gain.connect(this.sfxGain);
+    src.start(now, Math.random() * 1.2, 0.235);
+
+    // Low interdimensional synth confirmation beep (320Hz -> 480Hz)
+    this.sTone(320, 480, 0.1, 'triangle', 0.095, 1600, 0.06);
+    this.sTone(320, 480, 0.09, 'sawtooth', 0.04, 1100, 0.06);
+    this.sTone(480, 480, 0.055, 'sine', 0.065, undefined, 0.165);
+    this.vibrate([12, 22, 16]);
   }
 }

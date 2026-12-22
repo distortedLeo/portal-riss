@@ -1,19 +1,31 @@
-import { CHARACTERS, CHARACTER_ORDER } from '../content/characters';
+import { CHARACTERS, CHARACTER_KIT_TEASERS, CHARACTER_ORDER } from '../content/characters';
 import { DEATH_QUOTES, TITLE_QUOTES, VICTORY_QUOTES, pickRandom } from '../content/dialogue';
 import { ENEMY_DEFS } from '../content/enemies';
 import {
   ACHIEVEMENTS,
+  ACTIVE_BY_ID,
   ACTIVE_ITEMS,
   CHIPS,
   PASSIVE_BY_ID,
   PASSIVE_ITEMS,
+  TRANSFORMATIONS,
   TRINKETS,
   TRINKET_BY_ID,
+  formatPassiveStatDeltas,
 } from '../content/items';
 import type { GameEngine, RunEndSummary } from '../engine/game';
 import { getDailyDateKey, getDailySeedText, randomSeedText } from '../engine/rng';
 import { escapeHtml, getCharUnlockProgress, loadRunSnapshot } from '../engine/storage';
-import type { CharacterId, DifficultyMode, EnemyKind, GameSettings, MetaSaveData, RivalChallenge } from '../engine/types';
+import type {
+  CharacterId,
+  DifficultyMode,
+  EnemyKind,
+  GameSettings,
+  MetaSaveData,
+  PassiveItemDef,
+  RivalChallenge,
+  TransformationId,
+} from '../engine/types';
 import { characterPortraitSvg, enemyPortraitSvg, svgIcon } from './icons';
 
 export interface MenuCallbacks {
@@ -57,6 +69,9 @@ const HERO_PORTAL_SVG = `
   </svg>
 `;
 
+const ANDRE_NON_SPOILER_TEASER =
+  'Herrscher über Dimension ANDRE-01. Besiege ihn in seiner Zitadelle, um sein volles Dossier freizuschalten!';
+
 function dailyCountdownText(): string {
   const now = new Date();
   const midnight = new Date(now);
@@ -73,6 +88,95 @@ function findEnemyKindByName(name?: string): EnemyKind | null {
     if (def.name === name) return def.kind;
   }
   return null;
+}
+
+function countTransformationTags(passiveIds: string[]): Record<TransformationId, number> {
+  const counts: Record<TransformationId, number> = { cronenberg: 0, swarm: 0, cyborg: 0, cosmic: 0 };
+  for (const id of passiveIds) {
+    const def = PASSIVE_BY_ID[id];
+    if (!def?.tags) continue;
+    for (const t of def.tags) counts[t]++;
+  }
+  return counts;
+}
+
+function renderTransformationBadgesHtml(
+  tags?: TransformationId[],
+  ownedCounts?: Record<TransformationId, number>,
+  compact = false
+): string {
+  if (!tags || tags.length === 0) return '';
+  return tags
+    .map((tid) => {
+      const info = TRANSFORMATIONS[tid];
+      const count = ownedCounts ? ownedCounts[tid] : null;
+      const countLabel = count !== null ? ` (${count >= 3 ? '3/3 ★' : `${count}/3`})` : '';
+      const pad = compact ? '1px 5px' : '2px 7px';
+      const fontSize = compact ? '8.5px' : '10px';
+      return `<span style="display:inline-flex;align-items:center;padding:${pad};border-radius:5px;background:#10181b;border:1.5px solid ${info.color};color:${info.color};font-family:var(--font-mono);font-size:${fontSize};font-weight:700;letter-spacing:0.03em;white-space:nowrap;">SET: ${info.shortLabel}${countLabel}</span>`;
+    })
+    .join('');
+}
+
+function renderStatBoniHtml(passive: PassiveItemDef, compact = false): string {
+  const deltas = formatPassiveStatDeltas(passive.stats);
+  if (deltas.length === 0) return '';
+  const pad = compact ? '1px 5px' : '2px 7px';
+  const fontSize = compact ? '9px' : '10.5px';
+  const pills = deltas
+    .map((d) => {
+      const isNeg = d.startsWith('-');
+      const color = isNeg ? '#ff8b96' : '#b7ff4a';
+      const border = isNeg ? '#7a2c35' : '#2f5e35';
+      return `<span style="display:inline-flex;align-items:center;padding:${pad};border-radius:5px;background:#101a17;border:1.5px solid ${border};color:${color};font-family:var(--font-mono);font-size:${fontSize};font-weight:700;white-space:nowrap;">${escapeHtml(d)}</span>`;
+    })
+    .join('');
+  if (compact) {
+    return `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">${pills}</div>`;
+  }
+  return `
+    <div style="display:flex;flex-direction:column;gap:4px;padding:7px 9px;border-radius:10px;background:#131b1e;border:2px solid #0c1012;">
+      <div class="stat-label" style="color:#b7ff4a;">STAT-BONI</div>
+      <div style="display:flex;flex-wrap:wrap;gap:5px;">${pills}</div>
+    </div>
+  `;
+}
+
+function getAchievementProgressText(achId: string, meta: MetaSaveData): string {
+  switch (achId) {
+    case 'ach_kills_50':
+      return `${Math.min(50, meta.totalKills)}/50`;
+    case 'ach_secrets_3':
+      return `${Math.min(3, meta.secretsBombed)}/3`;
+    case 'ach_first_clear':
+    case 'ach_dim2':
+      return `Dim ${Math.min(2, meta.bestFloorReached)}/2`;
+    case 'ach_win':
+      return `${Math.min(1, meta.totalWins)}/1`;
+    case 'ach_loop':
+      return `${Math.min(1, meta.bestLoopReached)}/1`;
+    case 'ach_synergy_6': {
+      const bestItems = meta.runHistory.reduce((max, r) => Math.max(max, r.passiveIds.length), 0);
+      return `${Math.min(6, bestItems)}/6`;
+    }
+    case 'ach_chaos_win': {
+      const chaosWins = meta.runHistory.filter((r) => r.won && r.difficulty === 'chaos').length;
+      return `${Math.min(1, chaosWins)}/1`;
+    }
+    case 'ach_flawless_boss':
+    case 'ach_transform':
+    case 'ach_counter_blink':
+    default:
+      return '0/1';
+  }
+}
+
+function getLiveActivePassiveIds(): string[] | undefined {
+  const handle = (window as unknown as { __PORTAL_RISS__?: { game?: GameEngine } }).__PORTAL_RISS__;
+  if (handle?.game?.running && handle.game.player) {
+    return handle.game.player.passiveIds;
+  }
+  return undefined;
 }
 
 export class MenuController {
@@ -113,20 +217,157 @@ export class MenuController {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const particles = Array.from({ length: 24 }, (_, i) => ({
-      x: (i * 53) % 420,
-      y: (i * 89) % 860,
-      r: 2.5 + (i % 4) * 1.4,
-      vy: 14 + (i % 5) * 6,
-      phase: i * 0.7,
-      col: i % 3 === 0 ? '#b7ff4a' : i % 3 === 1 ? '#46e83a' : '#3ad7f2',
+    const sparks = Array.from({ length: 30 }, (_, i) => ({
+      x: (i * 47 + 19) % 420,
+      y: (i * 83 + 31) % 860,
+      r: 2.4 + (i % 4) * 1.4,
+      vy: 16 + (i % 5) * 7,
+      phase: i * 0.65,
+      star: i % 3 === 0,
+      col: i % 4 === 0 ? '#b7ff4a' : i % 4 === 1 ? '#46e83a' : i % 4 === 2 ? '#3ad7f2' : '#f4cc3e',
     }));
 
-    const slimes = [
-      { x: 65, y: 180, r: 15, col: '#5ee34b', phase: 0 },
-      { x: 330, y: 260, r: 13, col: '#9fe838', phase: 1.8 },
-      { x: 310, y: 690, r: 16, col: '#46e83a', phase: 3.1 },
+    const flasks = [
+      { xFrac: 0.11, yFrac: 0.24, scale: 0.95, vy: 11, rotBase: -0.28, phase: 0.4, liquid: '#46e83a' },
+      { xFrac: 0.89, yFrac: 0.31, scale: 0.86, vy: 9.5, rotBase: 0.32, phase: 1.9, liquid: '#3ad7f2' },
+      { xFrac: 0.09, yFrac: 0.68, scale: 0.88, vy: 10.5, rotBase: 0.22, phase: 3.1, liquid: '#f4cc3e' },
+      { xFrac: 0.91, yFrac: 0.74, scale: 1.0, vy: 12, rotBase: -0.25, phase: 4.4, liquid: '#b7ff4a' },
+      { xFrac: 0.18, yFrac: 0.91, scale: 0.78, vy: 13, rotBase: 0.16, phase: 5.5, liquid: '#ff47d1' },
     ];
+
+    const portalRings = [
+      { xFrac: 0.15, yFrac: 0.14, rx: 20, ry: 12, vy: 8, tilt: -0.35, phase: 0.2, col: '#46e83a' },
+      { xFrac: 0.86, yFrac: 0.17, rx: 18, ry: 11, vy: 9, tilt: 0.42, phase: 1.5, col: '#b7ff4a' },
+      { xFrac: 0.08, yFrac: 0.47, rx: 22, ry: 13, vy: 7.5, tilt: 0.28, phase: 2.7, col: '#3ad7f2' },
+      { xFrac: 0.92, yFrac: 0.54, rx: 19, ry: 11, vy: 8.5, tilt: -0.38, phase: 3.9, col: '#46e83a' },
+      { xFrac: 0.84, yFrac: 0.88, rx: 21, ry: 12, vy: 10, tilt: 0.22, phase: 5.1, col: '#b7ff4a' },
+    ];
+
+    const slimes = [
+      { x: 56, y: 310, r: 14, col: '#5ee34b', phase: 0 },
+      { x: 340, y: 410, r: 12, col: '#9fe838', phase: 1.8 },
+      { x: 326, y: 740, r: 15, col: '#46e83a', phase: 3.1 },
+    ];
+
+    const drawCartoonStar = (x: number, y: number, r: number, rot: number, col: string, alpha: number) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = col;
+      ctx.strokeStyle = '#0c1012';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4;
+        const rad = i % 2 === 0 ? r * 1.45 : r * 0.48;
+        const sx = Math.cos(ang) * rad;
+        const sy = Math.sin(ang) * rad;
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    const drawRadioactiveFlask = (x: number, y: number, scale: number, rot: number, liquid: string, t: number, phase: number) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.scale(scale, scale);
+
+      // Subtle radioactive halo
+      ctx.globalAlpha = 0.16 + Math.sin(t * 3 + phase) * 0.05;
+      ctx.fillStyle = liquid;
+      ctx.beginPath();
+      ctx.arc(0, 6, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.44;
+      // Glass body (Erlenmeyer)
+      ctx.fillStyle = '#d4f2e6';
+      ctx.strokeStyle = '#0c1012';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-5, -16);
+      ctx.lineTo(5, -16);
+      ctx.lineTo(5, -7);
+      ctx.lineTo(15, 13);
+      ctx.quadraticCurveTo(16, 17, 11, 17);
+      ctx.lineTo(-11, 17);
+      ctx.quadraticCurveTo(-16, 17, -15, 13);
+      ctx.lineTo(-5, -7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing radioactive fluid
+      ctx.fillStyle = liquid;
+      ctx.beginPath();
+      ctx.moveTo(-9, 3);
+      ctx.quadraticCurveTo(0, 1 + Math.sin(t * 4 + phase) * 1.8, 9, 3);
+      ctx.lineTo(13.5, 13);
+      ctx.quadraticCurveTo(14, 15.5, 10, 15.5);
+      ctx.lineTo(-10, 15.5);
+      ctx.quadraticCurveTo(-14, 15.5, -13.5, 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Rim + bubbling specks
+      ctx.fillStyle = '#c4d8de';
+      ctx.fillRect(-7, -19, 14, 4);
+      ctx.strokeRect(-7, -19, 14, 4);
+      ctx.fillStyle = '#ffffff';
+      const bubY = 12 - ((t * 14 + phase * 6) % 10);
+      ctx.beginPath();
+      ctx.arc(-3, bubY, 1.8, 0, Math.PI * 2);
+      ctx.arc(4, 10 - ((t * 11 + phase * 4) % 8), 1.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    };
+
+    const drawPortalRing = (x: number, y: number, rx: number, ry: number, tilt: number, col: string, t: number, phase: number) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(tilt + Math.sin(t * 1.4 + phase) * 0.16);
+      const pulse = 1 + Math.sin(t * 2.8 + phase) * 0.08;
+      ctx.scale(pulse, pulse);
+
+      // Soft outer glow
+      ctx.globalAlpha = 0.18;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Dark cartoon ink rim + neon ring
+      ctx.globalAlpha = 0.42;
+      ctx.strokeStyle = '#0c1012';
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Spinning inner swirl arc
+      const a0 = t * 2.4 + phase;
+      ctx.strokeStyle = '#d9ff78';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx * 0.62, ry * 0.62, 0, a0, a0 + Math.PI * 1.15);
+      ctx.stroke();
+      ctx.restore();
+    };
 
     let last = performance.now();
     const tick = (now: number) => {
@@ -147,35 +388,146 @@ export class MenuController {
 
       ctx.clearRect(0, 0, w, h);
 
-      // Subtle glowing portal vortex behind logo
-      const cx = w * 0.5;
-      const cy = Math.min(200, h * 0.24);
+      // Anchor multiverse vortex cleanly behind the actual title portal emblem
+      let cx = w * 0.5;
+      let cy = Math.min(185, h * 0.22);
+      const emblemEl = document.querySelector('.hero-portal-wrap');
+      if (emblemEl) {
+        const er = emblemEl.getBoundingClientRect();
+        const cr = canvas.getBoundingClientRect();
+        if (er.width > 0 && cr.width > 0) {
+          cx = er.left - cr.left + er.width * 0.5;
+          cy = er.top - cr.top + er.height * 0.5;
+        }
+      }
+
+      // 1. Swirling glowing portal crack ribbons radiating from emblem vortex
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(t * 0.35);
-      for (let ring = 0; ring < 3; ring++) {
-        ctx.strokeStyle = ring === 0 ? 'rgba(70,232,58,0.18)' : 'rgba(183,255,74,0.12)';
-        ctx.lineWidth = 4;
+      for (let i = 0; i < 4; i++) {
+        const baseAngle = t * (0.42 + i * 0.09) + (i * Math.PI) / 2;
+        const ribbonCol = i % 3 === 0 ? '#46e83a' : i % 3 === 1 ? '#b7ff4a' : '#3ad7f2';
         ctx.beginPath();
-        ctx.arc(0, 0, 76 + ring * 28, ring, ring + Math.PI * 1.35);
+        const steps = 16;
+        for (let s = 0; s <= steps; s++) {
+          const frac = s / steps;
+          const r = 56 + frac * Math.min(w * 0.56, 230);
+          const ang = baseAngle + frac * 2.15 + Math.sin(t * 2.8 + frac * 5 + i) * 0.14;
+          const px = Math.cos(ang) * r;
+          const py = Math.sin(ang) * r * 0.92;
+          if (s === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = ribbonCol;
+        ctx.globalAlpha = 0.16;
+        ctx.lineWidth = 9;
+        ctx.lineCap = 'round';
         ctx.stroke();
+
+        ctx.strokeStyle = '#d9ff78';
+        ctx.globalAlpha = 0.26;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      }
+
+      // 2. Jagged dimensional rift crack lines darting out into multiverse corners
+      const crackAngles = [-2.55, -0.58, 0.52, 2.62];
+      for (let ci = 0; ci < crackAngles.length; ci++) {
+        const dir = crackAngles[ci];
+        const flicker = 0.55 + 0.45 * Math.sin(t * 5.2 + ci * 1.9);
+        ctx.beginPath();
+        let rx = Math.cos(dir) * 58;
+        let ry = Math.sin(dir) * 58;
+        ctx.moveTo(rx, ry);
+        for (let seg = 1; seg <= 6; seg++) {
+          const jitter = Math.sin(t * 7 + seg * 2.3 + ci * 3.1) * (10 + seg * 2);
+          const dist = 58 + seg * 34;
+          const perpX = -Math.sin(dir) * jitter;
+          const perpY = Math.cos(dir) * jitter;
+          rx = Math.cos(dir) * dist + perpX;
+          ry = Math.sin(dir) * dist + perpY;
+          ctx.lineTo(rx, ry);
+        }
+        ctx.strokeStyle = ci % 2 === 0 ? '#46e83a' : '#3ad7f2';
+        ctx.globalAlpha = 0.17 * flicker;
+        ctx.lineWidth = 6.5;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        ctx.strokeStyle = '#e8ff99';
+        ctx.globalAlpha = 0.34 * flicker;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
+      // 3. Subtle glitch-pulse energy aura around the title emblem
+      const glitchCycle = (t * 0.9) % 2.2;
+      const glitchActive = glitchCycle > 1.92;
+      const pulseR = 72 + Math.sin(t * 3.4) * 5;
+      for (let ring = 0; ring < 3; ring++) {
+        ctx.save();
+        ctx.rotate(t * (ring % 2 === 0 ? 0.55 : -0.42) + ring * 1.1);
+        ctx.strokeStyle = ring === 0 ? '#46e83a' : ring === 1 ? '#b7ff4a' : '#3ad7f2';
+        ctx.globalAlpha = ring === 0 ? 0.28 : 0.18;
+        ctx.lineWidth = ring === 0 ? 4.5 : 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, pulseR + ring * 21, 0, Math.PI * 1.25);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, pulseR + ring * 21, Math.PI * 1.48, Math.PI * 1.88);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (glitchActive) {
+        const gShift = Math.sin(t * 95) * 8;
+        ctx.globalAlpha = 0.28;
+        ctx.fillStyle = '#3ad7f2';
+        ctx.fillRect(-78 + gShift, -26, 156, 3);
+        ctx.fillStyle = '#ff2e63';
+        ctx.fillRect(-72 - gShift, 18, 144, 2.5);
+        ctx.fillStyle = '#b7ff4a';
+        ctx.fillRect(-62 + gShift * 0.6, -4, 124, 2);
       }
       ctx.restore();
 
-      // Floating neon portal sparks
-      for (const p of particles) {
+      // 4. Drifting glowing portal rings
+      for (const pr of portalRings) {
+        pr.yFrac -= (pr.vy * dt) / Math.max(400, h);
+        if (pr.yFrac < -0.06) pr.yFrac = 1.06;
+        const px = pr.xFrac * w + Math.sin(t * 1.1 + pr.phase) * 10;
+        const py = pr.yFrac * h;
+        drawPortalRing(px, py, pr.rx, pr.ry, pr.tilt, pr.col, t, pr.phase);
+      }
+
+      // 5. Drifting neon radioactive flasks along margins
+      for (const fl of flasks) {
+        fl.yFrac -= (fl.vy * dt) / Math.max(420, h);
+        if (fl.yFrac < -0.08) fl.yFrac = 1.08;
+        const fx = fl.xFrac * w + Math.sin(t * 1.3 + fl.phase) * 9;
+        const fy = fl.yFrac * h;
+        const rot = fl.rotBase + Math.sin(t * 1.7 + fl.phase) * 0.18;
+        drawRadioactiveFlask(fx, fy, fl.scale, rot, fl.liquid, t, fl.phase);
+      }
+
+      // 6. Floating neon portal sparks & 4-point cartoon starbursts
+      for (const p of sparks) {
         p.y -= p.vy * dt;
-        if (p.y < -12) p.y = h + 12;
-        const px = ((p.x / 420) * w + Math.sin(t * 1.4 + p.phase) * 14 + w) % w;
-        ctx.fillStyle = p.col;
-        ctx.globalAlpha = 0.35 + Math.sin(t * 2.5 + p.phase) * 0.2;
-        ctx.beginPath();
-        ctx.arc(px, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
+        if (p.y < -14) p.y = h + 14;
+        const px = ((p.x / 420) * w + Math.sin(t * 1.5 + p.phase) * 16 + w) % w;
+        const alpha = 0.36 + Math.sin(t * 3.1 + p.phase) * 0.22;
+        if (p.star) {
+          drawCartoonStar(px, p.y, p.r * 1.3, t * 1.8 + p.phase, p.col, alpha);
+        } else {
+          ctx.fillStyle = p.col;
+          ctx.globalAlpha = alpha;
+          ctx.beginPath();
+          ctx.arc(px, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.globalAlpha = 1;
 
-      // Bobbing cartoon mini-slimes in background
+      // 7. Bobbing cartoon mini-slimes in background
       for (const s of slimes) {
         const sx = (s.x / 390) * w;
         const sy = (s.y / 844) * h + Math.sin(t * 2.2 + s.phase) * 9;
@@ -183,7 +535,7 @@ export class MenuController {
         ctx.save();
         ctx.translate(sx, sy);
         ctx.scale(sq, 2 - sq);
-        ctx.globalAlpha = 0.26;
+        ctx.globalAlpha = 0.28;
         ctx.fillStyle = s.col;
         ctx.strokeStyle = '#0c1012';
         ctx.lineWidth = 2.2;
@@ -279,9 +631,9 @@ export class MenuController {
             <span class="resume-pill">${dailySub}</span>
           </button>
           <div class="menu-row-3">
-            <button id="m-compendium" class="comic-btn dark" type="button">${svgIcon('book', 16, '#f4cc3e')}<span>LEXIKON</span></button>
-            <button id="m-history" class="comic-btn dark" type="button">${svgIcon('trophy', 16)}<span>REKORDE</span></button>
-            <button id="m-settings" class="comic-btn dark" type="button">${svgIcon('gear', 16, '#b7ff4a')}<span>OPTIONEN</span></button>
+            <button id="m-compendium" class="comic-btn dark" style="font-size:10.5px;gap:4px;padding:10px 5px;white-space:nowrap;" type="button">${svgIcon('book', 14, '#f4cc3e')}<span>KOMPENDIUM</span></button>
+            <button id="m-history" class="comic-btn dark" style="font-size:10.5px;gap:4px;padding:10px 5px;white-space:nowrap;" type="button">${svgIcon('trophy', 14)}<span>REKORDE</span></button>
+            <button id="m-settings" class="comic-btn dark" style="font-size:10.5px;gap:4px;padding:10px 5px;white-space:nowrap;" type="button">${svgIcon('gear', 14, '#b7ff4a')}<span>OPTIONEN</span></button>
           </div>
         </div>
 
@@ -387,6 +739,7 @@ export class MenuController {
       const previewing = !unlocked && cid === this.previewChar;
       const prog = getCharUnlockProgress(meta, cid);
       const pct = Math.min(100, Math.round((prog.cur / Math.max(1, prog.max)) * 100));
+      const kitTeaser = CHARACTER_KIT_TEASERS[cid];
 
       return `
         <button class="char-card ${selected ? 'selected' : ''} ${unlocked ? '' : 'locked'} ${previewing ? 'previewing' : ''}" data-cid="${cid}" type="button">
@@ -403,7 +756,10 @@ export class MenuController {
                    ${c.onlyShieldHearts ? `Schild ${c.shieldHearts}` : `HP ${c.redHeartContainers}${c.shieldHearts ? ` + S${c.shieldHearts}` : ''}`}
                    · DMG ${c.damage.toFixed(1)} · SPD ${c.moveSpeed}
                  </div>`
-              : `<div class="char-unlock">
+              : `<div class="char-stats" style="font-size:9.3px;color:#b2cbd3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(kitTeaser)}">
+                   ${escapeHtml(kitTeaser)}
+                 </div>
+                 <div class="char-unlock">
                    <span>${prog.label}</span>
                    <div class="char-progress-track"><div class="char-progress-fill" style="width:${pct}%"></div></div>
                  </div>`
@@ -414,6 +770,13 @@ export class MenuController {
 
     const infoChar = CHARACTERS[this.previewChar];
     const infoUnlocked = meta.unlockedChars.includes(this.previewChar);
+    const isChaos = this.selectedDiff === 'chaos';
+    const diffSummaryText = isChaos
+      ? 'CHAOS-HARD: +25% Gegner-HP · +16% Tempo · Mehr Champions & Riss-Wellen · +50% Score!'
+      : 'NORMAL: Ausbalanciertes ADHS-Tempo · Voller Endboss ANDRE in Dimension 3';
+    const diffSummaryStyle = isChaos
+      ? 'background:#2a121a;border:2px solid #ef3f51;color:#ff9ba6;'
+      : 'background:#13241d;border:2px solid #2d664a;color:#a7e8c4;';
 
     this.layer.innerHTML = `
       <div class="screen-card">
@@ -428,17 +791,22 @@ export class MenuController {
           ${
             infoUnlocked
               ? `<strong>${infoChar.name}:</strong> ${infoChar.description}`
-              : `<strong>${infoChar.name} (Gesperrt):</strong> ${infoChar.unlockText}`
+              : `<strong>${infoChar.name} (Gesperrt):</strong> ${escapeHtml(CHARACTER_KIT_TEASERS[this.previewChar])} · <em>Freischalten: ${escapeHtml(infoChar.unlockText)}</em>`
           }
         </div>
 
-        <div class="diff-toggle-row" role="group" aria-label="Schwierigkeitsgrad">
-          <button id="diff-normal" class="diff-pill ${this.selectedDiff === 'normal' ? 'active-normal' : ''}" type="button">
-            NORMAL
-          </button>
-          <button id="diff-chaos" class="diff-pill ${this.selectedDiff === 'chaos' ? 'active-chaos' : ''}" type="button">
-            CHAOS-HARD (+50 % SCORE)
-          </button>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <div class="diff-toggle-row" role="group" aria-label="Schwierigkeitsgrad">
+            <button id="diff-normal" class="diff-pill ${!isChaos ? 'active-normal' : ''}" style="white-space:nowrap;" type="button">
+              NORMAL
+            </button>
+            <button id="diff-chaos" class="diff-pill ${isChaos ? 'active-chaos' : ''}" style="white-space:nowrap;" type="button">
+              CHAOS-HARD (+50%)
+            </button>
+          </div>
+          <div id="diff-modifier-strip" style="${diffSummaryStyle}border-radius:9px;padding:5px 8px;font-family:var(--font-mono);font-size:9.8px;font-weight:700;text-align:center;line-height:1.3;">
+            ${diffSummaryText}
+          </div>
         </div>
 
         <details class="seed-details">
@@ -516,32 +884,47 @@ export class MenuController {
       const all = [
         ...PASSIVE_ITEMS.map((p) => ({
           id: p.id,
+          kind: 'passive' as const,
           iconKey: p.iconKey,
           color: p.color,
           name: p.name,
           desc: p.subtitle,
+          tags: p.tags,
+          passive: p,
           tag: `Q${p.quality}`,
           tagCls: p.quality >= 4 ? 'q4' : p.quality === 3 ? 'q3' : '',
         })),
         ...ACTIVE_ITEMS.map((a) => ({
           id: a.id,
+          kind: 'active' as const,
           iconKey: a.iconKey,
           color: a.color,
           name: a.name,
           desc: `${a.subtitle} (${a.maxCharge} Räume)`,
+          tags: undefined as TransformationId[] | undefined,
+          passive: undefined as PassiveItemDef | undefined,
           tag: 'AKTIV',
           tagCls: '',
         })),
       ];
+      // Sort discovered items FIRST above undiscovered artifacts!
+      all.sort((a, b) => Number(seenItems.has(b.id)) - Number(seenItems.has(a.id)));
+
       listHtml = all
         .map((it) => {
           const found = seenItems.has(it.id);
+          const setTagsHtml = found ? renderTransformationBadgesHtml(it.tags, undefined, true) : '';
+          const statBoniHtml = found && it.passive ? renderStatBoniHtml(it.passive, true) : '';
           return `
-            <div class="comp-item">
+            <div class="comp-item" ${found ? `data-comp-item="${it.id}" data-comp-kind="${it.kind}" style="cursor:pointer;"` : ''}>
               <div class="comp-ico">${found ? svgIcon(it.iconKey, 22, it.color) : svgIcon('question', 22)}</div>
               <div class="comp-meta">
-                <div class="comp-title">${found ? it.name : 'Unentdecktes Artefakt'}</div>
+                <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
+                  <span class="comp-title">${found ? it.name : 'Unentdecktes Artefakt'}</span>
+                  ${setTagsHtml}
+                </div>
                 <div class="comp-desc">${found ? it.desc : 'Finde dieses Item in einer Dimension.'}</div>
+                ${statBoniHtml}
               </div>
               <span class="comp-tag ${found ? it.tagCls : ''}">${it.tag}</span>
             </div>
@@ -575,18 +958,47 @@ export class MenuController {
       );
       listHtml = [...trinketRows, ...chipRows].join('');
     } else if (this.compTab === 'enemies') {
-      listHtml = Object.values(ENEMY_DEFS)
+      const sortedEnemies = Object.values(ENEMY_DEFS).sort((a, b) => {
+        const tierA = a.kind === 'boss_andre' ? 0 : seenEnemies.has(a.kind) ? 1 : 2;
+        const tierB = b.kind === 'boss_andre' ? 0 : seenEnemies.has(b.kind) ? 1 : 2;
+        return tierA - tierB;
+      });
+      listHtml = sortedEnemies
         .map((e) => {
           const isAndre = e.kind === 'boss_andre';
+          const andreUnlocked = seenEnemies.has('boss_andre');
           const found = seenEnemies.has(e.kind) || isAndre;
+          const descText = isAndre
+            ? andreUnlocked
+              ? e.desc
+              : (e.teaserDesc ?? ANDRE_NON_SPOILER_TEASER)
+            : found
+              ? e.desc
+              : 'Begegne dieser Kreatur im Multiversum.';
+
+          if (isAndre) {
+            return `
+              <div class="comp-item" style="border:2.5px solid #ff2e63;background:linear-gradient(135deg,#2c0f22 0%,#1a0b19 62%,#311c10 100%);box-shadow:0 0 12px rgba(255,46,99,0.38),inset 0 0 0 1px rgba(255,224,61,0.22);">
+                <div class="comp-ico" style="width:40px;height:40px;border-radius:10px;border:2px solid #ffe03d;background:radial-gradient(circle at 35% 30%,#5a1533 0%,#230816 76%);box-shadow:0 0 10px rgba(255,46,99,0.55),inset 0 0 6px rgba(255,224,61,0.28);">
+                  ${enemyPortraitSvg(e.kind, 34)}
+                </div>
+                <div class="comp-meta">
+                  <div class="comp-title" style="color:#ffe03d;text-shadow:1.5px 1.5px 0 #0c1012;letter-spacing:0.04em;">${e.name}</div>
+                  <div class="comp-desc" style="color:#e6cfd6;">${escapeHtml(descText)}</div>
+                </div>
+                <span class="comp-tag boss" style="border-color:#ffe03d;color:#ffe03d;background:linear-gradient(180deg,#ff2e63,#a80f38);">ENDBOSS</span>
+              </div>
+            `;
+          }
+
           return `
-            <div class="comp-item" ${isAndre ? 'style="border-color:#ff2e63;background:#261221;"' : ''}>
+            <div class="comp-item">
               <div class="comp-ico">${found ? enemyPortraitSvg(e.kind, 28) : svgIcon('question', 22)}</div>
               <div class="comp-meta">
-                <div class="comp-title" ${isAndre ? 'style="color:#ffe03d;"' : ''}>${found ? e.name : 'Unbekannte Anomalie'}</div>
-                <div class="comp-desc">${found ? e.desc : 'Begegne dieser Kreatur im Multiversum.'}</div>
+                <div class="comp-title">${found ? e.name : 'Unbekannte Anomalie'}</div>
+                <div class="comp-desc">${escapeHtml(descText)}</div>
               </div>
-              <span class="comp-tag ${e.isBoss ? 'boss' : ''}">${isAndre ? 'ENDBOSS' : e.isBoss ? 'BOSS' : `DIM ${e.dimensions[0]}`}</span>
+              <span class="comp-tag ${e.isBoss ? 'boss' : ''}">${e.isBoss ? 'BOSS' : `DIM ${e.dimensions[0]}`}</span>
             </div>
           `;
         })
@@ -594,6 +1006,7 @@ export class MenuController {
     } else {
       listHtml = ACHIEVEMENTS.map((a) => {
         const done = unlockedAch.has(a.id);
+        const progressLabel = done ? 'FERTIG' : getAchievementProgressText(a.id, meta);
         return `
           <div class="comp-item ${done ? 'unlocked-ach' : ''}">
             <div class="comp-ico">${done ? svgIcon(a.iconKey, 22, '#b7ff4a') : svgIcon('lock', 20)}</div>
@@ -601,7 +1014,7 @@ export class MenuController {
               <div class="comp-title">${a.name}</div>
               <div class="comp-desc">${a.desc}</div>
             </div>
-            <span class="comp-tag ${done ? 'win' : ''}">${done ? 'FERTIG' : 'OFFEN'}</span>
+            <span class="comp-tag ${done ? 'win' : ''}" style="${done ? '' : 'color:#f4cc3e;background:#242117;border-color:#5e4e22;white-space:nowrap;'}">${progressLabel}</span>
           </div>
         `;
       }).join('');
@@ -644,6 +1057,39 @@ export class MenuController {
         this.showCompendium(meta);
       });
     });
+    this.layer.querySelectorAll<HTMLElement>('[data-comp-item]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const itemId = row.dataset.compItem;
+        const kind = row.dataset.compKind;
+        if (!itemId) return;
+        this.cb.onUiClick();
+        if (kind === 'passive') {
+          const it = PASSIVE_BY_ID[itemId];
+          if (!it) return;
+          this.showItemDetail(
+            it.name,
+            it.subtitle,
+            it.quote,
+            svgIcon(it.iconKey, 24, it.color),
+            `Q${it.quality}`,
+            () => this.showCompendium(meta),
+            { itemId: it.id, closeLabel: 'ZURÜCK ZUM KOMPENDIUM' }
+          );
+        } else {
+          const act = ACTIVE_BY_ID[itemId];
+          if (!act) return;
+          this.showItemDetail(
+            act.name,
+            `${act.subtitle} (${act.maxCharge} Räume Ladung)`,
+            act.quote,
+            svgIcon(act.iconKey, 24, act.color),
+            'AKTIV',
+            () => this.showCompendium(meta),
+            { closeLabel: 'ZURÜCK ZUM KOMPENDIUM' }
+          );
+        }
+      });
+    });
   }
 
   showHistory(meta: MetaSaveData): void {
@@ -656,9 +1102,11 @@ export class MenuController {
             const c = CHARACTERS[h.charId] ?? CHARACTERS.vex;
             const mins = Math.floor(h.elapsedSec / 60);
             const secs = String(h.elapsedSec % 60).padStart(2, '0');
+            const loopSuffix = h.won && h.loopCount > 0 ? ` (+${h.loopCount})` : '';
+            const dimTimeSpan = `<span style="white-space:nowrap;">Dim.&nbsp;${h.dimension}${loopSuffix} · ${mins}:${secs}</span>`;
             const detail = h.won
-              ? `Sieg · Dim. ${h.dimension}${h.loopCount > 0 ? ` (+${h.loopCount})` : ''} · ${mins}:${secs}`
-              : `Besiegt von ${escapeHtml(h.killerName ?? 'Anomalie')} · Dim. ${h.dimension} · ${mins}:${secs}`;
+              ? `Sieg · ${dimTimeSpan}`
+              : `Besiegt von ${escapeHtml(h.killerName ?? 'Anomalie')} · ${dimTimeSpan}`;
             return `
               <div class="comp-item">
                 <div class="comp-ico">${characterPortraitSvg(h.charId, false, 32)}</div>
@@ -861,6 +1309,11 @@ export class MenuController {
 
     const selItem = this.pauseSelectedItemId ? PASSIVE_BY_ID[this.pauseSelectedItemId] : null;
     const trinket = p.trinketId ? TRINKET_BY_ID[p.trinketId] : null;
+    const tagCounts = countTransformationTags(p.passiveIds);
+    const selItemSetsHtml = selItem?.tags?.length
+      ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;">${renderTransformationBadgesHtml(selItem.tags, tagCounts, false)}</div>`
+      : '';
+    const selItemStatsHtml = selItem ? renderStatBoniHtml(selItem, true) : '';
 
     this.layer.innerHTML = `
       <div class="screen-card">
@@ -895,8 +1348,10 @@ export class MenuController {
         ${
           selItem
             ? `<div class="pause-item-detail">
-                 <strong>${selItem.name} (Q${selItem.quality}):</strong> ${selItem.subtitle}<br>
-                 <em style="color:#98adb3">${selItem.quote}</em>
+                 <div><strong>${selItem.name} (Q${selItem.quality}):</strong> ${selItem.subtitle}</div>
+                 ${selItemStatsHtml}
+                 ${selItemSetsHtml}
+                 <div style="margin-top:4px;"><em style="color:#98adb3">${selItem.quote}</em></div>
                </div>`
             : ''
         }
@@ -942,23 +1397,57 @@ export class MenuController {
   }
 
   /**
-   * Clean modal popover when tapping a passive pip or trinket during gameplay.
+   * Clean modal popover when tapping a passive pip, trinket, or Kompendium artifact.
+   * Automatically shows explicit Stat-Boni & Transformation-Set badges for passive items!
    */
-  showItemDetail(title: string, subtitle: string, quote: string, iconHtml: string, tag: string, onClose: () => void): void {
+  showItemDetail(
+    title: string,
+    subtitle: string,
+    quote: string,
+    iconHtml: string,
+    tag: string,
+    onClose: () => void,
+    options?: { itemId?: string; ownedPassiveIds?: string[]; closeLabel?: string }
+  ): void {
     this.stopTitleBgAnim();
     this.layer.classList.remove('hidden');
     this.layer.classList.add('modal-dim');
+
+    const passive: PassiveItemDef | undefined = options?.itemId
+      ? PASSIVE_BY_ID[options.itemId]
+      : tag === 'RELIKT' || tag === 'AKTIV'
+        ? undefined
+        : PASSIVE_ITEMS.find((p) => p.name === title);
+
+    const ownedIds = options?.ownedPassiveIds ?? (options?.itemId ? undefined : getLiveActivePassiveIds());
+    const ownedCounts = ownedIds ? countTransformationTags(ownedIds) : undefined;
+    const statBoniHtml = passive ? renderStatBoniHtml(passive, false) : '';
+    const setSectionHtml =
+      passive?.tags && passive.tags.length > 0
+        ? `<div style="display:flex;flex-direction:column;gap:5px;padding:7px 9px;border-radius:10px;background:#131b1e;border:2px solid #0c1012;">
+             <div class="stat-label" style="color:#f4cc3e;">TRANSFORMATIONS-SET</div>
+             <div style="display:flex;flex-wrap:wrap;gap:5px;">
+               ${renderTransformationBadgesHtml(passive.tags, ownedCounts, false)}
+             </div>
+             <div style="font-size:10.5px;color:#b2cbd3;line-height:1.3;">
+               ${passive.tags.map((tid) => escapeHtml(TRANSFORMATIONS[tid].subtitle)).join('<br>')}
+             </div>
+           </div>`
+        : '';
+
     this.layer.innerHTML = `
       <div class="screen-card">
         <div class="screen-header">
-          <h2 class="screen-title" style="display:flex;align-items:center;gap:8px;">${iconHtml}<span>${escapeHtml(title)}</span></h2>
-          <span class="comp-tag">${escapeHtml(tag)}</span>
+          <h2 class="screen-title" style="display:flex;align-items:center;gap:8px;min-width:0;">${iconHtml}<span>${escapeHtml(title)}</span></h2>
+          <span class="comp-tag" style="white-space:nowrap;">${escapeHtml(tag)}</span>
         </div>
         <div class="speech-bubble" style="max-width:100%;">
           <div><strong>${escapeHtml(subtitle)}</strong></div>
           <div style="margin-top:4px;font-style:italic;color:#3f4b4d;font-size:11.5px;">${escapeHtml(quote)}</div>
         </div>
-        <button id="item-pop-close" class="comic-btn primary" type="button">WEITERSPIELEN</button>
+        ${statBoniHtml}
+        ${setSectionHtml}
+        <button id="item-pop-close" class="comic-btn primary" type="button">${escapeHtml(options?.closeLabel ?? 'WEITERSPIELEN')}</button>
       </div>
     `;
     document.getElementById('item-pop-close')?.addEventListener('click', () => {
@@ -975,7 +1464,11 @@ export class MenuController {
     const quote = summary.won ? pickRandom(VICTORY_QUOTES) : pickRandom(DEATH_QUOTES);
     const mins = Math.floor(summary.elapsedSec / 60);
     const secs = String(summary.elapsedSec % 60).padStart(2, '0');
-    const cdef = CHARACTERS[summary.charId];
+
+    const diffBadgeHtml =
+      summary.difficulty === 'chaos'
+        ? `<span class="comp-tag" style="background:linear-gradient(180deg,#ff5266,#d62439);color:#fff;border-color:#0c1012;white-space:nowrap;">CHAOS-HARD</span>`
+        : `<span class="comp-tag" style="background:#144d54;color:#6cecff;border-color:#0c1012;white-space:nowrap;">NORMAL</span>`;
 
     const unlockHtml = summary.newUnlocks.length
       ? `<div class="speech-bubble" style="background:#b7ff4a;max-width:100%;">
@@ -1018,10 +1511,13 @@ export class MenuController {
     this.layer.innerHTML = `
       <div class="screen-card">
         <div class="screen-header">
-          <h2 class="screen-title" style="color:${summary.won ? '#9aff4d' : '#ff6b7a'}">
+          <h2 class="screen-title" style="color:${summary.won ? '#9aff4d' : '#ff6b7a'};font-size:15.5px;line-height:1.1;min-width:0;">
             ${summary.won ? 'ANDRE BESIEGT!' : 'ZEITLINIE KOLLABIERT'}
           </h2>
-          <span class="comp-tag">${escapeHtml(summary.seedText)}</span>
+          <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+            ${diffBadgeHtml}
+            <span class="comp-tag" style="white-space:nowrap;">${escapeHtml(summary.seedText)}</span>
+          </div>
         </div>
 
         <div class="dossier-stamp ${summary.won ? 'won' : ''}">
@@ -1055,8 +1551,8 @@ export class MenuController {
             : ''
         }
         <div class="menu-row-2">
-          <button id="end-same-seed" class="comic-btn cyan" type="button">GLEICHER SEED</button>
-          <button id="end-retry" class="comic-btn ${summary.won ? 'accent' : 'primary'}" type="button">NEUER RUN (${cdef.badge})</button>
+          <button id="end-same-seed" class="comic-btn cyan" style="font-size:12.5px;padding:11px 8px;white-space:nowrap;" type="button">GLEICHER SEED</button>
+          <button id="end-retry" class="comic-btn ${summary.won ? 'accent' : 'primary'}" style="font-size:12.5px;padding:11px 8px;white-space:nowrap;" type="button">NEUER RUN</button>
         </div>
         <button id="end-home" class="comic-btn dark" type="button">HAUPTMENÜ</button>
       </div>

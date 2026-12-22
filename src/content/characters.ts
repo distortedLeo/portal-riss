@@ -117,3 +117,26 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
 };
 
 export const CHARACTER_ORDER: CharacterId[] = ['vex', 'milo', 'drone09', 'gurkvex'];
+
+const CHARACTER_GIMMICK_SUMMARY: Record<CharacterId, string> = {
+  vex: 'Flachmann-Rausch (+45 % DPS)',
+  milo: 'Turbo-Blink & Angstschweiß',
+  drone09: '+25 % DPS & Schrott-Magnet',
+  gurkvex: 'Winzig & Essig-Säure',
+};
+
+export function getCharacterKitTeaser(id: CharacterId): string {
+  const c = CHARACTERS[id];
+  const fmtHearts = (v: number): string => (v === 0.5 ? '½' : String(v).replace('.5', '½'));
+  const hpPart = c.onlyShieldHearts
+    ? `${fmtHearts(c.shieldHearts)}🛡`
+    : `${fmtHearts(c.redHeartContainers)}❤${c.shieldHearts > 0 ? `+${fmtHearts(c.shieldHearts)}🛡` : ''}`;
+  return `${hpPart} · ${CHARACTER_GIMMICK_SUMMARY[id]}`;
+}
+
+export const CHARACTER_KIT_TEASERS: Record<CharacterId, string> = {
+  vex: getCharacterKitTeaser('vex'),
+  milo: getCharacterKitTeaser('milo'),
+  drone09: getCharacterKitTeaser('drone09'),
+  gurkvex: getCharacterKitTeaser('gurkvex'),
+};

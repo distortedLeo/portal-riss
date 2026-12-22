@@ -188,14 +188,24 @@ export function enemyPortraitSvg(kind: EnemyKind, size = 34): string {
   }
   if (kind === 'boss_andre') {
     return `<svg ${s}>
-      <circle cx="18" cy="18" r="16" fill="#2b0c1e" stroke="#ff2e63" stroke-width="2"/>
-      <path d="M9 11l3-6 6 4 6-4 3 6z" fill="#ffe03d" stroke="${INK}" stroke-width="2"/>
-      <polygon points="18,6 22,12 29,9 26,16 31,19 25,22 11,22 5,19 10,16 7,9 14,12" fill="#1b1424" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
-      <ellipse cx="18" cy="21" rx="9.5" ry="10" fill="#f5d1b3" stroke="${INK}" stroke-width="2.2"/>
-      <polygon points="8,16 17.5,18 16,22 9,21" fill="#ff2e63" stroke="${INK}" stroke-width="1.8"/>
-      <polygon points="28,16 18.5,18 20,22 27,21" fill="#3ad7f2" stroke="${INK}" stroke-width="1.8"/>
-      <path d="M13 26.5q5 3 10 0" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>
-      <path d="M14 27h8" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+      <polygon points="18,1 21,6.5 27,3.2 26.8,9.4 33,9.6 30,15 35,18 30,21 33,26.4 26.8,26.6 27,32.8 21,29.5 18,35 15,29.5 9,32.8 9.2,26.6 3,26.4 6,21 1,18 6,15 3,9.6 9.2,9.4 9,3.2 15,6.5" fill="#d9164d" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>
+      <polygon points="18,4 20.6,9 26,6.6 25.2,12 30.6,12.8 27.4,17 31.6,20 26.6,21.8 28.4,27 23,25.8 21.8,31.2 18,27.8 14.2,31.2 13,25.8 7.6,27 9.4,21.8 4.4,20 8.6,17 5.4,12.8 10.8,12 10,6.6 15.4,9" fill="#ffe03d"/>
+      <circle cx="18" cy="19.5" r="11.5" fill="#29071a" stroke="${INK}" stroke-width="1.6"/>
+      <path d="M9 32.5L7.5 25.5l5.5 3h10l5.5-3-1.5 7z" fill="#180d22" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>
+      <polygon points="14.5,29 18,33.2 21.5,29" fill="#ff2e63" stroke="#ffe03d" stroke-width="1"/>
+      <polygon points="18,7.5 22,12.5 30,8.5 27.2,15.5 34.2,17.2 28.2,21.2 30.8,25 5.2,25 7.8,21.2 1.8,17.2 8.8,15.5 6,8.5 14,12.5" fill="#1a1029" stroke="${INK}" stroke-width="1.9" stroke-linejoin="round"/>
+      <ellipse cx="18" cy="22" rx="9" ry="9.2" fill="#f7cfa9" stroke="${INK}" stroke-width="2"/>
+      <polygon points="6.8,16.8 17.6,19.2 16.2,23.2 8.2,21.8" fill="#ff2e63" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>
+      <polygon points="29.4,15.8 18.4,19.2 19.8,23.2 28,21.4" fill="#3ad7f2" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>
+      <path d="M17.2 19.8h1.6" stroke="${INK}" stroke-width="1.8"/>
+      <path d="M9.6 18.2l3.4 3.4M12.5 18.5l1.8 1.8M21.4 18.8l3.2 3.2M24.6 17.6l1.7 1.7" stroke="#ffffff" stroke-width="1.45" stroke-linecap="round"/>
+      <path d="M12.5 26.2q5.6 4.4 11.2-0.6q-5.2 1.1-11.2 0.6z" fill="#ffffff" stroke="${INK}" stroke-width="1.65" stroke-linejoin="round"/>
+      <g transform="translate(19.2,8.4) rotate(9)">
+        <path d="M-8.8 4.6L-10.8-4.2L-4.4 0.6L0-6.6L4.4 0.6L10.8-4.2L8.8 4.6Z" fill="#ffe03d" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>
+        <circle cx="0" cy="1.8" r="1.6" fill="#ff2e63"/>
+        <circle cx="-5.2" cy="2.1" r="1.05" fill="#3ad7f2"/>
+        <circle cx="5.2" cy="2.1" r="1.05" fill="#3ad7f2"/>
+      </g>
     </svg>`;
   }
   if (kind === 'boss_bureaucrat' || kind === 'boss_hydra') {
