@@ -23,10 +23,19 @@ interface StickTracker {
   dx: number;
   dy: number;
   active: boolean;
+  lastEventTime: number;
 }
 
 export class InputManager {
-  private moveStick: StickTracker = { pointerId: null, originX: 0, originY: 0, dx: 0, dy: 0, active: false };
+  private moveStick: StickTracker = {
+    pointerId: null,
+    originX: 0,
+    originY: 0,
+    dx: 0,
+    dy: 0,
+    active: false,
+    lastEventTime: 0,
+  };
   private keys = new Set<string>();
   private callbacks: InputCallbacks;
 
@@ -64,7 +73,8 @@ export class InputManager {
   }
 
   /**
-   * Floating-Follow Thumb Stick (Agent 9): anchors cleanly at touch point with smooth follow-drift!
+   * Floating-Follow Thumb Stick (Agent 9): anchors cleanly at touch point with smooth follow-drift
+   * and stale-pointer recovery so OS gestures on mobile never lock up the stick!
    */
   private bindMoveStick(): void {
     const zone = this.moveZone;
@@ -102,17 +112,21 @@ export class InputManager {
       const angle = Math.atan2(ry, rx);
       const nx = dist > 5 ? (Math.cos(angle) * clamped) / this.maxRadius : 0;
       const ny = dist > 5 ? (Math.sin(angle) * clamped) / this.maxRadius : 0;
-      tracker.dx = nx;
-      tracker.dy = ny;
-      knob.style.transform = `translate(${nx * this.maxRadius}px, ${ny * this.maxRadius}px)`;
+      tracker.dx = Number.isFinite(nx) ? nx : 0;
+      tracker.dy = Number.isFinite(ny) ? ny : 0;
+      tracker.lastEventTime = performance.now();
+      knob.style.transform = `translate(${tracker.dx * this.maxRadius}px, ${tracker.dy * this.maxRadius}px)`;
     };
 
     zone.addEventListener('pointerdown', (e: PointerEvent) => {
       e.preventDefault();
       this.callbacks.onAnyInteraction();
-      if (tracker.pointerId !== null) return;
+      const now = performance.now();
+      // Recover automatically if a prior mobile touch was swallowed by an OS gesture
+      if (tracker.pointerId !== null && now - tracker.lastEventTime < 1200) return;
       tracker.pointerId = e.pointerId;
       tracker.active = true;
+      tracker.lastEventTime = now;
       try {
         zone.setPointerCapture(e.pointerId);
       } catch {
@@ -145,6 +159,8 @@ export class InputManager {
     zone.addEventListener('pointerup', release);
     zone.addEventListener('pointercancel', release);
     zone.addEventListener('lostpointercapture', release);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
   }
 
   private bindButtons(): void {

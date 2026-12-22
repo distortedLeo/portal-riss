@@ -98,7 +98,10 @@ export class HudController {
     this.fullOverlay.addEventListener('click', (e) => {
       if (e.target === this.fullOverlay) this.setFullmapOpen(false);
     });
-    this.bossIntro.addEventListener('click', () => this.cb.onSkipBossIntro());
+    this.bossIntro.addEventListener('click', () => {
+      this.bossIntro.classList.add('hidden');
+      this.cb.onSkipBossIntro();
+    });
     this.inspectBtn.addEventListener('click', () => this.cb.onConfirmInspect());
   }
 

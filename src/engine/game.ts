@@ -220,6 +220,7 @@ export class GameEngine {
   private killerName = 'Dimensions-Anomalie';
   private tookDamageInBossRoom = false;
   private doorCooldown = 0;
+  private portalEntryCooldown = 0;
   private sawTickTimer = 0;
   private holdConfirmId: number | null = null;
   private holdConfirmTimer = 0;
@@ -250,6 +251,7 @@ export class GameEngine {
     this.edgeFlashTimer = 0;
     this.whiteFlashTimer = 0;
     this.doorCooldown = 0;
+    this.portalEntryCooldown = 0;
     this.sawTickTimer = 0;
     this.lockedTargetId = null;
     this.manualFocusId = null;
@@ -440,7 +442,22 @@ export class GameEngine {
     // Crucial Agent 10 fix: sync entity ID counter above all persisted entities!
     syncEntityIdCounter(this.floor);
     this.clearTransientRoomEntities();
-    // Safe resume grace period so enemies can't insta-hit on frame 1!
+    // Safe resume grace period + unstuck sanitization so restored runs never start wedged!
+    this.player.blinkActiveTimer = 0;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    if (!Number.isFinite(this.player.x) || !Number.isFinite(this.player.y) || this.collidesTile(this.player.x, this.player.y, this.player.radius, this.player.synergy.flying)) {
+      const safe = this.findSafeFloorPos(
+        Number.isFinite(this.player.x) ? this.player.x : ROOM_WIDTH * 0.5,
+        Number.isFinite(this.player.y) ? this.player.y : ROOM_HEIGHT * 0.5,
+        this.player.radius,
+        this.player.synergy.flying
+      );
+      this.player.x = safe.x;
+      this.player.y = safe.y;
+      this.player.lastSafeX = safe.x;
+      this.player.lastSafeY = safe.y;
+    }
     this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.8);
     this.running = true;
     this.paused = false;
@@ -844,20 +861,36 @@ export class GameEngine {
     }
 
     switch (chip.id) {
-      case 'chip_teleport':
+      case 'chip_teleport': {
         this.currentRoomKey = this.floor.startKey;
-        p.x = ROOM_WIDTH * 0.5;
-        p.y = ROOM_HEIGHT * 0.5;
-        p.lastSafeX = p.x;
-        p.lastSafeY = p.y;
+        const startR = this.floor.rooms[this.floor.startKey];
+        for (const d of Object.values(startR.doors)) {
+          if (d && !d.hidden) {
+            d.locked = false;
+            d.open = true;
+          }
+        }
+        const safe = this.findSafeFloorPos(ROOM_WIDTH * 0.5, ROOM_HEIGHT * 0.5, p.radius, p.synergy.flying);
+        p.x = safe.x;
+        p.y = safe.y;
+        p.lastSafeX = safe.x;
+        p.lastSafeY = safe.y;
+        p.vx = 0;
+        p.vy = 0;
+        p.blinkActiveTimer = 0;
         p.roomDamageBoost = 0;
-        p.sawX = p.x;
-        p.sawY = p.y;
+        p.sawX = safe.x;
+        p.sawY = safe.y;
+        this.transition = null;
+        this.activeInspect = null;
+        this.lastInspectSig = '';
+        this.callbacks.onInspectChange(null);
         this.clearTransientRoomEntities();
         this.syncRoomMusic();
         this.audio.playPortalWarp();
         this.saveAutoSnapshot();
         break;
+      }
       case 'chip_voucher':
         p.shopVoucherActive = true;
         this.addFloatingText(p.x, p.y - 18, 'NÄCHSTER KAUF GRATIS!', '#f4cc3e', 1.1);
@@ -903,14 +936,15 @@ export class GameEngine {
           const t = targets[i];
           const bx = t ? t.x : this.rng.float(80, ROOM_WIDTH - 80);
           const by = t ? t.y : this.rng.float(80, ROOM_HEIGHT - 80);
+          const f = 0.75 + i * 0.2;
           this.bombs.push({
             id: allocEntityId(),
             x: bx,
             y: by,
             vx: 0,
             vy: 0,
-            fuse: 0.75 + i * 0.2,
-            maxFuse: 1.0,
+            fuse: f,
+            maxFuse: f,
             radius: 66,
             damage: 42 + this.floor.dimension * 10,
             fromPlayer: true,
@@ -981,13 +1015,42 @@ export class GameEngine {
       case 'tele_rift': {
         const treasure = Object.values(this.floor.rooms).find((r) => r.type === 'treasure');
         const dest = treasure && !treasure.visited ? treasure.key : this.floor.startKey;
-        this.currentRoomKey = dest;
-        this.floor.rooms[dest].visited = true;
-        p.x = ROOM_WIDTH * 0.5;
-        p.y = ROOM_HEIGHT * 0.5;
+        const destRoom = this.floor.rooms[dest] ?? this.floor.rooms[this.floor.startKey];
+        this.currentRoomKey = destRoom.key;
+        destRoom.visited = true;
+        if (destRoom.cleared) {
+          for (const d of Object.values(destRoom.doors)) {
+            if (d && !d.hidden) {
+              d.locked = false;
+              d.open = true;
+              const nb = this.floor.rooms[d.targetKey];
+              const opp = nb?.doors[DIR_OFFSET[d.dir].opp];
+              if (opp) {
+                opp.locked = false;
+                if (nb.cleared && !opp.hidden) opp.open = true;
+              }
+            }
+          }
+        }
+        const safe = this.findSafeFloorPos(ROOM_WIDTH * 0.5, ROOM_HEIGHT * 0.5 + 34, p.radius, p.synergy.flying);
+        p.x = safe.x;
+        p.y = safe.y;
+        p.lastSafeX = safe.x;
+        p.lastSafeY = safe.y;
+        p.vx = 0;
+        p.vy = 0;
+        p.blinkActiveTimer = 0;
+        p.roomDamageBoost = 0;
+        p.sawX = safe.x;
+        p.sawY = safe.y;
+        this.transition = null;
+        this.activeInspect = null;
+        this.lastInspectSig = '';
+        this.callbacks.onInspectChange(null);
         this.clearTransientRoomEntities();
         this.syncRoomMusic();
         this.audio.playPortalWarp();
+        this.saveAutoSnapshot();
         break;
       }
       case 'bad_trip':
@@ -1084,6 +1147,7 @@ export class GameEngine {
     if (this.edgeFlashTimer > 0) this.edgeFlashTimer = Math.max(0, this.edgeFlashTimer - dt);
     if (this.whiteFlashTimer > 0) this.whiteFlashTimer = Math.max(0, this.whiteFlashTimer - dt);
     if (this.doorCooldown > 0) this.doorCooldown = Math.max(0, this.doorCooldown - dt);
+    if (this.portalEntryCooldown > 0) this.portalEntryCooldown = Math.max(0, this.portalEntryCooldown - dt);
     if (this.stasisTimer > 0) this.stasisTimer = Math.max(0, this.stasisTimer - dt);
     if (this.comboTimer > 0) {
       this.comboTimer -= dt;
@@ -1206,6 +1270,29 @@ export class GameEngine {
   private updatePlayer(dt: number, input: InputState): void {
     const p = this.player;
     p.animTime += dt;
+
+    // Hard NaN/Infinity guard so player can NEVER vanish off-screen!
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) {
+      const fx = Number.isFinite(p.lastSafeX) ? p.lastSafeX : ROOM_WIDTH * 0.5;
+      const fy = Number.isFinite(p.lastSafeY) ? p.lastSafeY : ROOM_HEIGHT * 0.5;
+      const safe = this.findSafeFloorPos(fx, fy, p.radius, p.synergy.flying);
+      p.x = safe.x;
+      p.y = safe.y;
+      p.vx = 0;
+      p.vy = 0;
+      p.blinkActiveTimer = 0;
+    }
+    if (!Number.isFinite(p.vx)) p.vx = 0;
+    if (!Number.isFinite(p.vy)) p.vy = 0;
+    if (!Number.isFinite(p.facingX) || !Number.isFinite(p.facingY) || Math.hypot(p.facingX, p.facingY) < 0.01) {
+      p.facingX = 0;
+      p.facingY = 1;
+    }
+    if (!Number.isFinite(p.aimX) || !Number.isFinite(p.aimY) || Math.hypot(p.aimX, p.aimY) < 0.01) {
+      p.aimX = p.facingX;
+      p.aimY = p.facingY;
+    }
+
     if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     if (p.blinkCooldown > 0) p.blinkCooldown = Math.max(0, p.blinkCooldown - dt);
     if (p.flaskBuffTimer > 0) p.flaskBuffTimer = Math.max(0, p.flaskBuffTimer - dt);
@@ -1224,10 +1311,14 @@ export class GameEngine {
     p.squashX += (1 - p.squashX) * Math.min(1, dt * 14);
     p.squashY += (1 - p.squashY) * Math.min(1, dt * 14);
 
-    // Track last safe ground tile for Blink Unstuck!
+    // Track last safe ground tile + automatic stuck-in-tile recovery so player can NEVER get wedged!
     if (!this.collidesTile(p.x, p.y, p.radius, false)) {
       p.lastSafeX = p.x;
       p.lastSafeY = p.y;
+    } else if (!p.synergy.flying && p.blinkActiveTimer <= 0) {
+      const safe = this.findSafeFloorPos(p.x, p.y, p.radius, false, p.lastSafeX, p.lastSafeY);
+      p.x = safe.x;
+      p.y = safe.y;
     }
 
     const wasBlinking = p.blinkActiveTimer > 0;
@@ -1324,11 +1415,13 @@ export class GameEngine {
       this.lockedTargetId = target.id;
       const dx = target.x - p.x;
       const dy = target.y - p.y;
-      const d = Math.hypot(dx, dy) || 1;
-      p.aimX = dx / d;
-      p.aimY = dy / d;
-      p.facingX = p.aimX;
-      p.facingY = p.aimY;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.01) {
+        p.aimX = dx / d;
+        p.aimY = dy / d;
+        p.facingX = p.aimX;
+        p.facingY = p.aimY;
+      }
 
       const inRange = hasBeam || d <= p.range * 1.18;
       const barrelHazard = !hasBeam && !hasRing && !p.synergy.spectral && this.hasDangerousBarrelOnLine(p.x, p.y, target.x, target.y);
@@ -1364,8 +1457,8 @@ export class GameEngine {
       p.fireCooldown = 1 / this.effectiveFireRate();
     }
 
-    // Check Dimension Portal Exit
-    if (this.room.portalExit?.active && this.room.cleared && this.portalWarpTimer <= 0) {
+    // Check Dimension Portal Exit (respects brief cooldown after boss kill so player isn't insta-sucked before loot!)
+    if (this.room.portalExit?.active && this.room.cleared && this.portalWarpTimer <= 0 && this.portalEntryCooldown <= 0) {
       const d = Math.hypot(p.x - this.room.portalExit.x, p.y - this.room.portalExit.y);
       if (d < 24) {
         this.startDimensionWarp();
@@ -2056,6 +2149,11 @@ export class GameEngine {
         if (e.z <= 0) {
           e.z = 0;
           e.vz = 0;
+          if (!def.flying && this.collidesTile(e.x, e.y, e.radius, false)) {
+            const safe = this.findSafeFloorPos(e.x, e.y, e.radius, false);
+            e.x = safe.x;
+            e.y = safe.y;
+          }
           if (e.kind === 'boss_glibber' || e.kind === 'boss_glibber_half') {
             this.onGlibberLanding(e);
           }
@@ -4474,6 +4572,7 @@ export class GameEngine {
       active: true,
       isLoopPortal: this.floor.dimension === 3,
     };
+    this.portalEntryCooldown = 1.1;
 
     // Pact Room OR Allianz Vault (Angel counter-room if previous Pact was declined!)
     const brokerBonus = this.player.trinketId === 'tr_blood_cork' ? 0.2 : 0;
@@ -4521,28 +4620,39 @@ export class GameEngine {
     this.currentRoomKey = targetKey;
     nextRoom.visited = true;
     this.player.roomDamageBoost = 0;
+    this.player.blinkActiveTimer = 0;
+    this.player.vx = 0;
+    this.player.vy = 0;
     this.player.holyMantleReady = this.player.synergy.holyMantle;
+    this.activeInspect = null;
+    this.lastInspectSig = '';
+    this.callbacks.onInspectChange(null);
     this.clearTransientRoomEntities();
 
     const doorX = DOOR_COL * TILE_SIZE + 20;
     const doorY = DOOR_ROW * TILE_SIZE + 20;
+    let spawnX = doorX;
+    let spawnY = doorY;
     if (dir === 'N') {
-      this.player.x = doorX;
-      this.player.y = ROOM_HEIGHT - TILE_SIZE - 30;
+      spawnX = doorX;
+      spawnY = ROOM_HEIGHT - TILE_SIZE - 30;
     } else if (dir === 'S') {
-      this.player.x = doorX;
-      this.player.y = TILE_SIZE + 30;
+      spawnX = doorX;
+      spawnY = TILE_SIZE + 30;
     } else if (dir === 'W') {
-      this.player.x = ROOM_WIDTH - TILE_SIZE - 30;
-      this.player.y = doorY;
+      spawnX = ROOM_WIDTH - TILE_SIZE - 30;
+      spawnY = doorY;
     } else {
-      this.player.x = TILE_SIZE + 30;
-      this.player.y = doorY;
+      spawnX = TILE_SIZE + 30;
+      spawnY = doorY;
     }
-    this.player.lastSafeX = this.player.x;
-    this.player.lastSafeY = this.player.y;
-    this.player.sawX = this.player.x;
-    this.player.sawY = this.player.y;
+    const safeSpawn = this.findSafeFloorPos(spawnX, spawnY, this.player.radius, this.player.synergy.flying);
+    this.player.x = safeSpawn.x;
+    this.player.y = safeSpawn.y;
+    this.player.lastSafeX = safeSpawn.x;
+    this.player.lastSafeY = safeSpawn.y;
+    this.player.sawX = safeSpawn.x;
+    this.player.sawY = safeSpawn.y;
 
     this.transition = { prevRoom, dir, progress: 0 };
     this.doorCooldown = 0.34;
@@ -4971,51 +5081,60 @@ export class GameEngine {
     canFly: boolean,
     cornerNudge = false
   ): { x: number; y: number } {
-    let nx = x;
-    let ny = y;
+    let nx = Number.isFinite(x) ? x : ROOM_WIDTH * 0.5;
+    let ny = Number.isFinite(y) ? y : ROOM_HEIGHT * 0.5;
+    const sdx = Number.isFinite(dx) ? dx : 0;
+    const sdy = Number.isFinite(dy) ? dy : 0;
 
-    // X axis with 4-step substep slide to exact contact point (eliminates invisible doorway barrier!)
-    if (dx !== 0) {
-      if (!this.collidesTile(nx + dx, ny, r, canFly)) {
-        nx += dx;
+    // X axis with 5-step binary substep slide to exact contact point
+    if (sdx !== 0) {
+      if (!this.collidesTile(nx + sdx, ny, r, canFly)) {
+        nx += sdx;
       } else {
         let lo = 0;
-        let hi = dx;
+        let hi = sdx;
         for (let k = 0; k < 5; k++) {
           const mid = (lo + hi) * 0.5;
           if (!this.collidesTile(nx + mid, ny, r, canFly)) lo = mid;
           else hi = mid;
         }
         nx += lo;
-        // Corner nudge around rocks!
-        if (cornerNudge && Math.abs(dy) < 0.8) {
-          if (!this.collidesTile(nx + Math.sign(dx) * 3, ny - 6, r, canFly)) ny -= 1.6;
-          else if (!this.collidesTile(nx + Math.sign(dx) * 3, ny + 6, r, canFly)) ny += 1.6;
+        // Safe corner nudge: ONLY nudge if the ACTUAL destination (nx, ny +/- 1.6) is free!
+        if (cornerNudge && Math.abs(sdy) < 0.8) {
+          if (!this.collidesTile(nx, ny - 1.6, r, canFly) && !this.collidesTile(nx + Math.sign(sdx) * 3, ny - 6, r, canFly)) {
+            ny -= 1.6;
+          } else if (!this.collidesTile(nx, ny + 1.6, r, canFly) && !this.collidesTile(nx + Math.sign(sdx) * 3, ny + 6, r, canFly)) {
+            ny += 1.6;
+          }
         }
       }
     }
 
-    // Y axis with 4-step substep slide
-    if (dy !== 0) {
-      if (!this.collidesTile(nx, ny + dy, r, canFly)) {
-        ny += dy;
+    // Y axis with 5-step binary substep slide
+    if (sdy !== 0) {
+      if (!this.collidesTile(nx, ny + sdy, r, canFly)) {
+        ny += sdy;
       } else {
         let lo = 0;
-        let hi = dy;
+        let hi = sdy;
         for (let k = 0; k < 5; k++) {
           const mid = (lo + hi) * 0.5;
           if (!this.collidesTile(nx, ny + mid, r, canFly)) lo = mid;
           else hi = mid;
         }
         ny += lo;
-        if (cornerNudge && Math.abs(dx) < 0.8) {
-          if (!this.collidesTile(nx - 6, ny + Math.sign(dy) * 3, r, canFly)) nx -= 1.6;
-          else if (!this.collidesTile(nx + 6, ny + Math.sign(dy) * 3, r, canFly)) nx += 1.6;
+        if (cornerNudge && Math.abs(sdx) < 0.8) {
+          if (!this.collidesTile(nx - 1.6, ny, r, canFly) && !this.collidesTile(nx - 6, ny + Math.sign(sdy) * 3, r, canFly)) {
+            nx -= 1.6;
+          } else if (!this.collidesTile(nx + 1.6, ny, r, canFly) && !this.collidesTile(nx + 6, ny + Math.sign(sdy) * 3, r, canFly)) {
+            nx += 1.6;
+          }
         }
       }
     }
 
-    const pad = TILE_SIZE + r * 0.72;
+    // Pad MUST be >= TILE_SIZE + r so clamping NEVER embeds entity inside outer walls!
+    const pad = TILE_SIZE + r;
     nx = Math.max(pad, Math.min(ROOM_WIDTH - pad, nx));
     ny = Math.max(pad, Math.min(ROOM_HEIGHT - pad, ny));
     return { x: nx, y: ny };

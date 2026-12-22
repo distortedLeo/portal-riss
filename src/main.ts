@@ -214,6 +214,7 @@ menus = new MenuController({
   onStartRun: (charId, seed, isDaily, difficulty, rival) => {
     audio.unlock();
     itemPopoverOpen = false;
+    hud.setFullmapOpen(false, false);
     menus.hide();
     showGameplayChrome(true);
     game.startNewRun(charId, seed, isDaily, difficulty, rival ?? null);
@@ -227,6 +228,7 @@ menus = new MenuController({
       return;
     }
     itemPopoverOpen = false;
+    hud.setFullmapOpen(false, false);
     menus.hide();
     showGameplayChrome(true);
     game.resumeFromSnapshot(snap);
@@ -240,6 +242,7 @@ menus = new MenuController({
   onQuickRestart: () => {
     audio.unlock();
     itemPopoverOpen = false;
+    hud.setFullmapOpen(false, false);
     const charId = game.player?.charId ?? 'vex';
     const diff = game.difficulty;
     menus.hide();
@@ -252,6 +255,7 @@ menus = new MenuController({
     game.running = false;
     game.paused = false;
     itemPopoverOpen = false;
+    hud.setFullmapOpen(false, false);
     audio.setMusicContext('title');
     showGameplayChrome(false);
     menus.showTitle(meta);
@@ -259,6 +263,7 @@ menus = new MenuController({
   onContinueEndless: () => {
     audio.unlock();
     itemPopoverOpen = false;
+    hud.setFullmapOpen(false, false);
     menus.hide();
     showGameplayChrome(true);
     game.continueEndlessLoop();
@@ -290,6 +295,7 @@ menus = new MenuController({
 // Auto-pause cleanly when user switches apps or locks phone
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && game.running && !game.paused) {
+    input.resetAll();
     game.saveAutoSnapshot();
     togglePause();
   }
@@ -333,28 +339,32 @@ window.addEventListener(
   { once: true }
 );
 
-// 60 FPS Simulation & Render Loop
+// 60 FPS Simulation & Render Loop (RAF scheduled FIRST + try/catch so no transient error ever freezes the game!)
 let lastTime = performance.now();
 let uiThrottle = 0;
 
 function frame(now: number): void {
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  requestAnimationFrame(frame);
+
+  const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
   lastTime = now;
 
   if (game.running && !game.paused) {
-    const sample = input.sample();
-    game.update(dt, sample);
-    renderer.render(game);
+    try {
+      const sample = input.sample();
+      game.update(dt, sample);
+      renderer.render(game);
 
-    uiThrottle += dt;
-    if (uiThrottle >= 0.06) {
-      uiThrottle = 0;
-      deck.sync(game);
-      hud.sync(game);
+      uiThrottle += dt;
+      if (uiThrottle >= 0.06) {
+        uiThrottle = 0;
+        deck.sync(game);
+        hud.sync(game);
+      }
+    } catch (err) {
+      console.error('[PORTAL-RISS] Frame recovery:', err);
     }
   }
-
-  requestAnimationFrame(frame);
 }
 
 requestAnimationFrame(frame);

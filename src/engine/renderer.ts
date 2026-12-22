@@ -53,80 +53,81 @@ export class CartoonRenderer {
     this.wobbleTick = wobbleOn ? Math.floor(game.time * 8) : 0;
 
     ctx.save();
-    // Seamless thematic surround instead of dead black letterbox bars!
-    const theme = game.floor ? DIMENSION_THEMES[game.floor.dimension] : DIMENSION_THEMES[1];
-    ctx.fillStyle = theme.wallFill;
-    ctx.fillRect(0, 0, cw, ch);
+    try {
+      // Seamless thematic surround instead of dead black letterbox bars!
+      const theme = game.floor ? DIMENSION_THEMES[game.floor.dimension] : DIMENSION_THEMES[1];
+      ctx.fillStyle = theme.wallFill;
+      ctx.fillRect(0, 0, cw, ch);
 
-    if (!game.floor || !game.player) {
-      ctx.restore();
-      return;
-    }
-
-    const scale = Math.min(cw / ROOM_WIDTH, ch / ROOM_HEIGHT);
-    const ox = (cw - ROOM_WIDTH * scale) * 0.5;
-    const oy = (ch - ROOM_HEIGHT * scale) * 0.5;
-
-    let sx = game.camKickX;
-    let sy = game.camKickY;
-    if (game.shakeTimer > 0) {
-      const mag = game.shakeMag * Math.min(1, game.shakeTimer * 4);
-      sx += (Math.random() - 0.5) * 2 * mag;
-      sy += (Math.random() - 0.5) * 2 * mag;
-    }
-
-    ctx.translate(ox + sx * scale, oy + sy * scale);
-    ctx.scale(scale, scale);
-
-    ctx.beginPath();
-    ctx.rect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
-    ctx.clip();
-
-    if (game.transition) {
-      const t = this.easeOutCubic(Math.min(1, game.transition.progress));
-      const d = game.transition.dir;
-      const moveX = d === 'E' ? -ROOM_WIDTH : d === 'W' ? ROOM_WIDTH : 0;
-      const moveY = d === 'S' ? -ROOM_HEIGHT : d === 'N' ? ROOM_HEIGHT : 0;
-
-      // Render FULL static + props of BOTH rooms so nothing pops in after slide (Agents 5 & 8 fix)!
-      ctx.save();
-      ctx.translate(moveX * t, moveY * t);
-      this.drawRoomStaticAndProps(ctx, game, game.transition.prevRoom);
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(moveX * (t - 1), moveY * (t - 1));
-      this.drawRoomStaticAndProps(ctx, game, game.room);
-      this.drawPlayer(ctx, game, game.player);
-      ctx.restore();
-    } else {
-      this.drawRoomStaticAndProps(ctx, game, game.room);
-      this.drawPuddles(ctx, game);
-      this.drawBlackHoles(ctx, game);
-      this.drawWallPortals(ctx, game);
-      this.drawBombs(ctx, game);
-      this.drawMinions(ctx, game);
-      this.drawEnemies(ctx, game, game.room);
-      if (game.dyingBoss) this.drawSingleEnemy(ctx, game, game.dyingBoss.entity);
-      this.drawAfterimages(ctx, game);
-      this.drawPlayer(ctx, game, game.player);
-      this.drawOrbitalsAndDrones(ctx, game, game.player);
-      this.drawBeams(ctx, game);
-      this.drawProjectiles(ctx, game);
-      this.drawParticles(ctx, game);
-      this.drawFloatingTexts(ctx, game);
-      this.drawSpeechBubbles(ctx, game);
-
-      // Interactive 30s Mini-Tutorial Banner inside Start Room on first run!
-      if (game.room.type === 'start' && game.tutorialStep < 3) {
-        this.drawMiniTutorialChecklist(ctx, game);
+      if (!game.floor || !game.player) {
+        return;
       }
 
-      // Atmosphere Vignette + Low-HP Heartbeat Pulse + Edge Hit Flash + Portal Warp!
-      this.drawAtmosphereOverlays(ctx, game);
-    }
+      const scale = Math.min(cw / ROOM_WIDTH, ch / ROOM_HEIGHT);
+      const ox = (cw - ROOM_WIDTH * scale) * 0.5;
+      const oy = (ch - ROOM_HEIGHT * scale) * 0.5;
 
-    ctx.restore();
+      let sx = game.camKickX;
+      let sy = game.camKickY;
+      if (game.shakeTimer > 0) {
+        const mag = game.shakeMag * Math.min(1, game.shakeTimer * 4);
+        sx += (Math.random() - 0.5) * 2 * mag;
+        sy += (Math.random() - 0.5) * 2 * mag;
+      }
+
+      ctx.translate(ox + sx * scale, oy + sy * scale);
+      ctx.scale(scale, scale);
+
+      ctx.beginPath();
+      ctx.rect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
+      ctx.clip();
+
+      if (game.transition) {
+        const t = this.easeOutCubic(Math.max(0, Math.min(1, game.transition.progress)));
+        const d = game.transition.dir;
+        const moveX = d === 'E' ? -ROOM_WIDTH : d === 'W' ? ROOM_WIDTH : 0;
+        const moveY = d === 'S' ? -ROOM_HEIGHT : d === 'N' ? ROOM_HEIGHT : 0;
+
+        // Render FULL static + props of BOTH rooms so nothing pops in after slide (Agents 5 & 8 fix)!
+        ctx.save();
+        ctx.translate(moveX * t, moveY * t);
+        this.drawRoomStaticAndProps(ctx, game, game.transition.prevRoom);
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(moveX * (t - 1), moveY * (t - 1));
+        this.drawRoomStaticAndProps(ctx, game, game.room);
+        this.drawPlayer(ctx, game, game.player);
+        ctx.restore();
+      } else {
+        this.drawRoomStaticAndProps(ctx, game, game.room);
+        this.drawPuddles(ctx, game);
+        this.drawBlackHoles(ctx, game);
+        this.drawWallPortals(ctx, game);
+        this.drawBombs(ctx, game);
+        this.drawMinions(ctx, game);
+        this.drawEnemies(ctx, game, game.room);
+        if (game.dyingBoss) this.drawSingleEnemy(ctx, game, game.dyingBoss.entity);
+        this.drawAfterimages(ctx, game);
+        this.drawPlayer(ctx, game, game.player);
+        this.drawOrbitalsAndDrones(ctx, game, game.player);
+        this.drawBeams(ctx, game);
+        this.drawProjectiles(ctx, game);
+        this.drawParticles(ctx, game);
+        this.drawFloatingTexts(ctx, game);
+        this.drawSpeechBubbles(ctx, game);
+
+        // Interactive 30s Mini-Tutorial Banner inside Start Room on first run!
+        if (game.room.type === 'start' && game.tutorialStep < 3) {
+          this.drawMiniTutorialChecklist(ctx, game);
+        }
+
+        // Atmosphere Vignette + Low-HP Heartbeat Pulse + Edge Hit Flash + Portal Warp!
+        this.drawAtmosphereOverlays(ctx, game);
+      }
+    } finally {
+      ctx.restore();
+    }
   }
 
   private drawRoomStaticAndProps(ctx: CanvasRenderingContext2D, game: GameEngine, room: RoomData): void {
@@ -1672,21 +1673,22 @@ export class CartoonRenderer {
   private drawSingleEnemy(ctx: CanvasRenderingContext2D, game: GameEngine, e: EnemyEntity): void {
     const def = ENEMY_DEFS[e.kind];
 
-    // Portal Spawn Materialization Ring (0.52s fair grace!)
+    // Portal Spawn Materialization Ring (clamped to [0.05, 1] so spawnGrace > 0.52 NEVER throws IndexSizeError!)
     if (e.spawnGrace > 0) {
-      const frac = 1 - e.spawnGrace / (def.isBoss ? 0.85 : 0.52);
+      const denom = def.isBoss ? 0.85 : 0.65;
+      const frac = Math.max(0.05, Math.min(1, 1 - e.spawnGrace / denom));
       ctx.save();
       ctx.translate(e.x, e.y);
       ctx.rotate(game.time * 6);
       ctx.strokeStyle = '#46e83a';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, 0, e.radius * (0.5 + frac * 0.7), 0, Math.PI * 1.5);
+      ctx.arc(0, 0, Math.max(2, e.radius * (0.5 + frac * 0.7)), 0, Math.PI * 1.5);
       ctx.stroke();
       ctx.globalAlpha = frac * 0.55;
       ctx.fillStyle = def.primaryColor;
       ctx.beginPath();
-      ctx.arc(0, 0, e.radius * frac, 0, Math.PI * 2);
+      ctx.arc(0, 0, Math.max(1, e.radius * frac), 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
       return;
@@ -1743,7 +1745,7 @@ export class CartoonRenderer {
       ctx.fillStyle = 'rgba(255, 126, 41, 0.22)';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(0, 0, 58 * (1 - e.dyingFuse * 0.4), 0, Math.PI * 2);
+      ctx.arc(0, 0, Math.max(4, 58 * (1 - e.dyingFuse * 0.4)), 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -2268,7 +2270,7 @@ export class CartoonRenderer {
 
   private drawBombs(ctx: CanvasRenderingContext2D, game: GameEngine): void {
     for (const b of game.bombs) {
-      const ratio = Math.max(0, b.fuse / b.maxFuse);
+      const ratio = Math.max(0, Math.min(1, b.fuse / Math.max(0.01, b.maxFuse)));
       const blinkFast = Math.floor(game.time * (ratio < 0.38 ? 24 : 10)) % 2 === 0;
       const scale = 1 + (1 - ratio) * 0.28;
       ctx.save();
@@ -2280,7 +2282,7 @@ export class CartoonRenderer {
       ctx.lineWidth = 2;
       ctx.setLineDash([6, 4]);
       ctx.beginPath();
-      ctx.arc(0, 0, b.radius * (0.45 + (1 - ratio) * 0.55), 0, Math.PI * 2);
+      ctx.arc(0, 0, Math.max(4, b.radius * (0.45 + (1 - ratio) * 0.55)), 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
@@ -2304,12 +2306,13 @@ export class CartoonRenderer {
 
   private drawPuddles(ctx: CanvasRenderingContext2D, game: GameEngine): void {
     for (const pd of game.puddles) {
-      const alpha = Math.min(0.68, (pd.ttl / pd.maxTtl) * 0.85);
+      const alpha = Math.max(0, Math.min(0.68, (pd.ttl / Math.max(0.01, pd.maxTtl)) * 0.85));
+      const rx = Math.max(2, pd.radius);
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.fillStyle = pd.color;
       ctx.beginPath();
-      ctx.ellipse(pd.x, pd.y, pd.radius, pd.radius * 0.76, 0, 0, Math.PI * 2);
+      ctx.ellipse(pd.x, pd.y, rx, rx * 0.76, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = pd.fromPlayer ? '#1a5c14' : '#7a1919';
       ctx.lineWidth = 2;
@@ -2381,15 +2384,15 @@ export class CartoonRenderer {
 
   private drawParticles(ctx: CanvasRenderingContext2D, game: GameEngine): void {
     for (const pt of game.particles) {
-      const a = Math.max(0, pt.ttl / pt.maxTtl);
+      const a = Math.max(0, Math.min(1, pt.ttl / Math.max(0.01, pt.maxTtl)));
       const py = pt.y - (pt.z ?? 0);
       ctx.save();
       ctx.globalAlpha = a;
       if (pt.shape === 'ring') {
         ctx.strokeStyle = pt.color;
-        ctx.lineWidth = 3.5 * a;
+        ctx.lineWidth = Math.max(0.5, 3.5 * a);
         ctx.beginPath();
-        ctx.arc(pt.x, py, pt.size, 0, Math.PI * 2);
+        ctx.arc(pt.x, py, Math.max(1, pt.size), 0, Math.PI * 2);
         ctx.stroke();
       } else if (pt.shape === 'shard') {
         ctx.translate(pt.x, py);
@@ -2397,7 +2400,7 @@ export class CartoonRenderer {
         ctx.fillStyle = pt.color;
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.4;
-        const s = pt.size * (0.45 + a * 0.55);
+        const s = Math.max(0.8, pt.size * (0.45 + a * 0.55));
         ctx.fillRect(-s, -s * 0.65, s * 2, s * 1.3);
         ctx.strokeRect(-s, -s * 0.65, s * 2, s * 1.3);
       } else if (pt.shape === 'spark') {
@@ -2410,7 +2413,7 @@ export class CartoonRenderer {
       } else {
         ctx.fillStyle = pt.color;
         ctx.beginPath();
-        ctx.arc(pt.x, py, pt.size * (0.4 + a * 0.6), 0, Math.PI * 2);
+        ctx.arc(pt.x, py, Math.max(0.6, pt.size * (0.4 + a * 0.6)), 0, Math.PI * 2);
         ctx.fill();
         if (pt.outline) {
           ctx.strokeStyle = INK;
@@ -2424,7 +2427,7 @@ export class CartoonRenderer {
 
   private drawFloatingTexts(ctx: CanvasRenderingContext2D, game: GameEngine): void {
     for (const ft of game.floatingTexts) {
-      const a = Math.min(1, (ft.ttl / ft.maxTtl) * 1.6);
+      const a = Math.max(0, Math.min(1, (ft.ttl / Math.max(0.01, ft.maxTtl)) * 1.6));
       ctx.save();
       ctx.globalAlpha = a;
       ctx.font = `700 ${Math.round(11 * ft.scale)}px "Bungee", "Chakra Petch", sans-serif`;
@@ -2440,7 +2443,7 @@ export class CartoonRenderer {
 
   private drawSpeechBubbles(ctx: CanvasRenderingContext2D, game: GameEngine): void {
     for (const sb of game.speechBubbles) {
-      const a = Math.min(1, (sb.ttl / sb.maxTtl) * 2.2);
+      const a = Math.max(0, Math.min(1, (sb.ttl / Math.max(0.01, sb.maxTtl)) * 2.2));
       ctx.save();
       ctx.globalAlpha = a;
       ctx.font = '700 10px "Fredoka", sans-serif';
@@ -2487,7 +2490,7 @@ export class CartoonRenderer {
     // Damage / Shield Edge Flash
     if (game.edgeFlashTimer > 0) {
       ctx.save();
-      ctx.globalAlpha = (game.edgeFlashTimer / 0.28) * 0.55;
+      ctx.globalAlpha = Math.max(0, Math.min(1, (game.edgeFlashTimer / 0.28) * 0.55));
       ctx.strokeStyle = game.edgeFlashColor;
       ctx.lineWidth = 28;
       ctx.strokeRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
@@ -2497,7 +2500,7 @@ export class CartoonRenderer {
     // Boss Death / Transformation White Flash
     if (game.whiteFlashTimer > 0) {
       ctx.save();
-      ctx.globalAlpha = (game.whiteFlashTimer / 0.24) * 0.65;
+      ctx.globalAlpha = Math.max(0, Math.min(1, (game.whiteFlashTimer / 0.24) * 0.65));
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
       ctx.restore();
@@ -2511,12 +2514,12 @@ export class CartoonRenderer {
 
     // Green Portal Vortex Wipe when warping between dimensions!
     if (game.portalWarpTimer > 0) {
-      const p = 1 - game.portalWarpTimer / 0.52;
+      const p = Math.max(0, Math.min(1, 1 - game.portalWarpTimer / 0.52));
       ctx.save();
       ctx.globalAlpha = Math.min(0.95, p * 1.15);
       ctx.fillStyle = '#1b8a23';
       ctx.beginPath();
-      ctx.arc(game.player.x, game.player.y, p * 420, 0, Math.PI * 2);
+      ctx.arc(game.player.x, game.player.y, Math.max(1, p * 420), 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
