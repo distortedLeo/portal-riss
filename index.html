@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#161d20" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="PORTAL-RISS" />
+    <meta
+      name="description"
+      content="PORTAL-RISS — Ein mobiles Hochformat-Roguelike im abgedrehten Cartoon-Sci-Fi-Stil mit tiefen Item-Synergien, Dimensionen und Multi-Phasen-Bossen."
+    />
+    <title>PORTAL-RISS — Multiversum im Keller</title>
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./icon.svg" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bungee&family=Chakra+Petch:wght@600;700&family=Fredoka:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <main id="app" class="handheld-shell">
+      <!-- Top HUD -->
+      <header id="hud-bar" class="hud-bar hidden" aria-label="Spielstatus">
+        <div class="hud-left">
+          <div class="hud-char-row">
+            <span id="hud-char-badge" class="hud-char-badge">VEX</span>
+            <span id="hud-floor-label" class="hud-floor-label">C-404 · LAB</span>
+          </div>
+          <div id="hud-hearts" class="hud-hearts" aria-label="Lebenspunkte"></div>
+          <div class="hud-resources" aria-label="Ressourcen">
+            <span class="res-pill res-coins" title="Smeckles">
+              <span class="res-ico">◉</span><span id="hud-coins">0</span>
+            </span>
+            <span class="res-pill res-bombs" title="Portal-Bomben">
+              <span class="res-ico">●</span><span id="hud-bombs">1</span>
+            </span>
+            <span class="res-pill res-keys" title="Energie-Zellen">
+              <span class="res-ico">⚡</span><span id="hud-keys">1</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <button
+            id="btn-minimap"
+            class="minimap-btn"
+            type="button"
+            aria-label="Minimap vergrößern"
+          >
+            <canvas id="minimap-canvas" width="84" height="66"></canvas>
+          </button>
+          <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause">
+            <span>❚❚</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Arena Viewport -->
+      <section id="arena-stage" class="arena-stage" aria-label="Spielarena">
+        <div id="arena-frame" class="arena-frame">
+          <canvas id="game-canvas"></canvas>
+
+          <!-- Item / Room / Dialogue Banner Overlay (non-blocking) -->
+          <div id="toast-banner" class="toast-banner hidden" aria-live="polite">
+            <div id="toast-title" class="toast-title"></div>
+            <div id="toast-sub" class="toast-sub"></div>
+            <div id="toast-quote" class="toast-quote"></div>
+          </div>
+
+          <!-- Boss HP Bar inside bottom of arena -->
+          <div id="boss-bar" class="boss-bar hidden">
+            <div class="boss-bar-header">
+              <span id="boss-name" class="boss-name">BOSS</span>
+              <span id="boss-phase" class="boss-phase">PHASE 1</span>
+            </div>
+            <div class="boss-hp-track">
+              <div id="boss-hp-fill" class="boss-hp-fill"></div>
+            </div>
+          </div>
+
+          <!-- Boss Intro VS Card -->
+          <div id="boss-intro" class="boss-intro hidden">
+            <div class="boss-intro-tag">DIMENSIONS-ANOMALIE</div>
+            <div id="boss-intro-name" class="boss-intro-name">GLIBBER-REX 3000</div>
+            <div id="boss-intro-sub" class="boss-intro-sub">Tippen zum Überspringen</div>
+          </div>
+
+          <!-- Expanded Full Floor Map Overlay -->
+          <div id="fullmap-overlay" class="fullmap-overlay hidden">
+            <div class="fullmap-card">
+              <div class="fullmap-head">
+                <span id="fullmap-title">ETAGEN-KARTE</span>
+                <button id="btn-close-fullmap" class="mini-close-btn" type="button">✕</button>
+              </div>
+              <canvas id="fullmap-canvas" width="260" height="220"></canvas>
+              <div class="fullmap-legend">
+                <span><i class="leg-dot leg-cur"></i>Du</span>
+                <span><i class="leg-dot leg-tre"></i>Schatz</span>
+                <span><i class="leg-dot leg-sho"></i>Shop</span>
+                <span><i class="leg-dot leg-bos"></i>Boss</span>
+                <span><i class="leg-dot leg-sec"></i>Geheim</span>
+                <span><i class="leg-dot leg-gli"></i>Glitch</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bottom Sci-Fi Handheld Control Deck (Pure Auto-Aim Mobile Layout) -->
+      <section id="control-deck" class="control-deck hidden" aria-label="Steuerung">
+        <!-- Quick utility rail along top edge of deck -->
+        <div class="deck-rail">
+          <div class="rail-status" aria-label="Auto-Aim aktiv">
+            <span class="rail-led"></span>
+            <span>AUTO-AIM AKTIV</span>
+          </div>
+          <div id="passive-strip" class="passive-strip" aria-label="Gesammelte Items"></div>
+          <button id="btn-sound-quick" class="rail-mini-btn" type="button" aria-label="Ton an oder aus">
+            🔊
+          </button>
+        </div>
+
+        <div id="deck-body" class="deck-body">
+          <!-- Left side: Spacious Movement Stick Zone -->
+          <div id="move-zone" class="stick-zone move-zone">
+            <div class="stick-hint">LAUFEN &amp; AUSWEICHEN</div>
+            <div id="move-base" class="stick-base">
+              <div id="move-knob" class="stick-knob"></div>
+            </div>
+          </div>
+
+          <!-- Right side: Large Ergonomic 2x2 Action Buttons -->
+          <div id="action-cluster" class="action-cluster">
+            <button id="btn-active-item" class="act-btn act-item" type="button" aria-label="Aktives Item">
+              <span id="active-item-icon" class="act-icon">🧪</span>
+              <span id="active-item-charge" class="act-badge">3/3</span>
+              <span id="active-item-name" class="act-label">FLASCHE</span>
+            </button>
+
+            <button id="btn-bomb" class="act-btn act-bomb" type="button" aria-label="Portal-Bombe legen">
+              <span class="act-icon">💣</span>
+              <span id="bomb-count-badge" class="act-badge">1</span>
+              <span class="act-label">BOMBE</span>
+            </button>
+
+            <button id="btn-chip" class="act-btn act-chip" type="button" aria-label="Einweg-Chip benutzen">
+              <span id="chip-icon" class="act-icon">💉</span>
+              <span id="chip-label" class="act-label">LEER</span>
+            </button>
+
+            <button id="btn-blink" class="act-btn act-blink" type="button" aria-label="Portal-Blink Dash">
+              <svg class="cooldown-ring" viewBox="0 0 48 48" aria-hidden="true">
+                <circle cx="24" cy="24" r="20" class="cd-bg" />
+                <circle id="blink-cd-arc" cx="24" cy="24" r="20" class="cd-fg" />
+              </svg>
+              <span class="act-icon">🌀</span>
+              <span class="act-label">BLINK</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Fullscreen Overlay Layer for Menus (Title, Char Select, Compendium, Settings, Pause, Game Over, Victory) -->
+      <div id="menu-layer" class="menu-layer"></div>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#182124"/>
+  <rect x="18" y="18" width="476" height="476" rx="80" fill="#212d31" stroke="#0c1012" stroke-width="16"/>
+  <!-- Outer portal swirl -->
+  <ellipse cx="256" cy="256" rx="192" ry="204" fill="#1e9c27" stroke="#0c1012" stroke-width="18"/>
+  <ellipse cx="252" cy="252" rx="164" ry="174" fill="#46e83a" stroke="#0c1012" stroke-width="12"/>
+  <path d="M126 218 C154 114, 336 102, 376 198 C406 270, 356 382, 244 390 C166 396, 118 338, 134 268 C148 206, 232 162, 294 196 C342 222, 326 302, 266 312 C220 320, 192 278, 214 244" fill="none" stroke="#b8ff45" stroke-width="24" stroke-linecap="round"/>
+  <ellipse cx="256" cy="256" rx="74" ry="78" fill="#d9ff78"/>
+  <!-- Droplets -->
+  <circle cx="94" cy="146" r="18" fill="#46e83a" stroke="#0c1012" stroke-width="10"/>
+  <circle cx="422" cy="346" r="22" fill="#46e83a" stroke="#0c1012" stroke-width="10"/>
+  <circle cx="396" cy="116" r="14" fill="#b8ff45" stroke="#0c1012" stroke-width="8"/>
+  <!-- Cartoon eyes inside portal -->
+  <circle cx="222" cy="248" r="34" fill="#ffffff" stroke="#0c1012" stroke-width="11"/>
+  <circle cx="290" cy="248" r="34" fill="#ffffff" stroke="#0c1012" stroke-width="11"/>
+  <!-- Iconic squiggle star pupils -->
+  <path d="M214 240 L230 256 M230 240 L214 256 M222 236 L222 260 M210 248 L234 248" stroke="#0c1012" stroke-width="6" stroke-linecap="round"/>
+  <path d="M282 240 L298 256 M298 240 L282 256 M290 236 L290 260 M278 248 L302 248" stroke="#0c1012" stroke-width="6" stroke-linecap="round"/>
+  <!-- Unibrow -->
+  <path d="M180 202 Q256 226 332 200" fill="none" stroke="#85d7e8" stroke-width="18" stroke-linecap="round"/>
+  <path d="M180 202 Q256 226 332 200" fill="none" stroke="#0c1012" stroke-width="5" stroke-linecap="round"/>
+  <!-- Drool -->
+  <path d="M232 308 Q256 300 280 310" fill="none" stroke="#0c1012" stroke-width="10" stroke-linecap="round"/>
+  <path d="M266 309 C264 334, 282 346, 282 324 C282 315, 274 310, 266 309 Z" fill="#8dff3d" stroke="#0c1012" stroke-width="7"/>
+</svg>
