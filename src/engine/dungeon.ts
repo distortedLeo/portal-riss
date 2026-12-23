@@ -57,7 +57,7 @@ export const DIR_OFFSET: Record<Dir, { dx: number; dy: number; opp: Dir }> = {
 const DIRS: Dir[] = ['N', 'S', 'W', 'E'];
 const CHAMPIONS: ChampionKind[] = ['red', 'cyan', 'green', 'gold', 'violet', 'shadow'];
 const ALL_MUTATORS: RoomMutator[] = ['low_grav', 'hyper_speed', 'lsd_prism', 'puke_monsoon', 'blood_chaos'];
-const WARP_ARENA_MUTATORS: RoomMutator[] = ['low_grav', 'lsd_prism', 'hyper_speed'];
+const WARP_ARENA_MUTATORS: readonly RoomMutator[] = ['lsd_prism', 'hyper_speed', 'low_grav', 'blood_chaos'];
 
 // 18 handcrafted 9x11 portrait interior templates (legend: . floor, R rock, B barrel, C crate, M slime_pile, P pit, ^ spikes, S slime)
 const COMBAT_TEMPLATES: string[][] = [
@@ -329,6 +329,31 @@ export function isDoorBufferTile(col: number, row: number): boolean {
   return north || south || west || east;
 }
 
+/**
+ * Direct N↔S and W↔E portal sprint axes (3 tiles deep from each door) kept free of
+ * spikes in standard combat rooms so high-SPD characters never eat doorway-axis hits.
+ */
+function isDoorAxisSprintTile(col: number, row: number): boolean {
+  const northSouth = col === DOOR_COL && (row <= 3 || row >= ROOM_ROWS - 4);
+  const westEast = row === DOOR_ROW && (col <= 3 || col >= ROOM_COLS - 4);
+  return northSouth || westEast;
+}
+
+/**
+ * True for tiles inside the 2-tile doorway buffer OR orthogonally adjacent to it
+ * (including tile 3 directly in front of each door), keeping combat-room barrels
+ * at least 1 tile clear of every doorway buffer.
+ */
+function isBarrelNearDoorBuffer(col: number, row: number): boolean {
+  return (
+    isDoorBufferTile(col, row) ||
+    isDoorBufferTile(col - 1, row) ||
+    isDoorBufferTile(col + 1, row) ||
+    isDoorBufferTile(col, row - 1) ||
+    isDoorBufferTile(col, row + 1)
+  );
+}
+
 const DOOR_BUFFER_BLOCKED_TILES: ReadonlySet<TileType> = new Set<TileType>([
   'spikes',
   'pit',
@@ -497,7 +522,8 @@ function populateCombatRoom(
   difficulty: DifficultyMode,
   distFromStart: number,
   tintedBudget: { left: number },
-  rng: SeededRng
+  rng: SeededRng,
+  nextMutator: (allowed?: readonly RoomMutator[]) => RoomMutator
 ): void {
   const tpl = rng.pick(COMBAT_TEMPLATES);
   const flipX = rng.chance(0.5);
@@ -519,8 +545,10 @@ function populateCombatRoom(
           room.tiles[r][c] = 'rock';
         }
       } else if (ch === 'B') {
-        room.tiles[r][c] = 'barrel';
-        room.propHp[`${c},${r}`] = 9;
+        if (!isBarrelNearDoorBuffer(c, r)) {
+          room.tiles[r][c] = 'barrel';
+          room.propHp[`${c},${r}`] = 9;
+        }
       } else if (ch === 'C') {
         room.tiles[r][c] = 'crate';
         room.propHp[`${c},${r}`] = 7;
@@ -530,7 +558,9 @@ function populateCombatRoom(
       } else if (ch === 'P') {
         room.tiles[r][c] = 'pit';
       } else if (ch === '^') {
-        room.tiles[r][c] = 'spikes';
+        if (!isDoorAxisSprintTile(c, r)) {
+          room.tiles[r][c] = 'spikes';
+        }
       } else if (ch === 'S') {
         room.tiles[r][c] = 'slime';
       }
@@ -538,20 +568,20 @@ function populateCombatRoom(
   }
   clearDoorCorridors(room.tiles, room.propHp);
 
-  // v4.0 Interdimensional Room Mutators:
-  // Keep Dim 1 Room 1 (dist === 1) crisp on Normal (0%), 30% on Chaos, and ~55% on all other combat rooms!
+  // v4.1 Interdimensional Room Mutators:
+  // Keep Dim 1 Room 1 (dist === 1) crisp on Normal (0%), 40% on Chaos, and 70% on all other combat rooms!
   const isDim1Opening = dimension === 1 && distFromStart === 1;
-  const mutatorChance = isDim1Opening ? (difficulty === 'chaos' ? 0.3 : 0) : 0.55;
+  const mutatorChance = isDim1Opening ? (difficulty === 'chaos' ? 0.4 : 0) : 0.7;
   if (mutatorChance > 0 && rng.chance(mutatorChance)) {
-    room.mutator = rng.pick(ALL_MUTATORS);
+    room.mutator = nextMutator();
   }
 
-  // puke_monsoon: add 2 extra tactical explosive barrels strictly outside the 2-tile doorway buffer!
+  // puke_monsoon: add 2 extra tactical explosive barrels strictly outside doorway buffer + 1-tile clearance!
   if (room.mutator === 'puke_monsoon') {
     const barrelSpots: Array<{ c: number; r: number }> = [];
     for (let r = 2; r <= ROOM_ROWS - 3; r++) {
       for (let c = 2; c <= ROOM_COLS - 3; c++) {
-        if (room.tiles[r][c] === 'floor' && !isDoorBufferTile(c, r) && !(c === DOOR_COL && r === DOOR_ROW)) {
+        if (room.tiles[r][c] === 'floor' && !isBarrelNearDoorBuffer(c, r) && !(c === DOOR_COL && r === DOOR_ROW)) {
           barrelSpots.push({ c, r });
         }
       }
@@ -649,27 +679,28 @@ function populateCombatRoom(
 }
 
 /**
- * v4.0 Chaos-Karussell (`warp_arena`): uncleared combat arena with a swirling central Gravity Vortex,
- * guaranteed wild physics/prism/speed mutator, cleared center 3x3, and 4–6 safely spaced enemies.
+ * v4.1 Chaos-Karussell (`warp_arena`): uncleared combat arena with a swirling central Gravity Vortex,
+ * guaranteed varied mutator from the floor bag, 2 opposite mid-edge tactical barrels, cleared center 3x3,
+ * and 4–6 safely spaced enemies.
  */
 function populateWarpArena(
   room: RoomData,
   dimension: DimensionId,
   loopCount: number,
   difficulty: DifficultyMode,
-  rng: SeededRng
+  rng: SeededRng,
+  nextMutator: (allowed?: readonly RoomMutator[]) => RoomMutator
 ): void {
   const cx = ROOM_WIDTH * 0.5;
   const cy = ROOM_HEIGHT * 0.5;
   room.vortexCenter = { x: cx, y: cy, radius: 135 };
-  room.mutator = rng.pick(WARP_ARENA_MUTATORS);
+  room.mutator = nextMutator(WARP_ARENA_MUTATORS);
 
-  // 4 outer corner explosive barrels strictly outside 2-tile doorway buffer & far from center vortex
+  // 2 opposite mid-edge tactical barrels cleanly outside W/E door buffers (row 5..7),
+  // outside the 135px center vortex & center 3x3, and out of corner Blink escape lanes!
   for (const [bc, br] of [
-    [2, 2],
-    [8, 2],
-    [2, 10],
-    [8, 10],
+    [2, 4],
+    [8, 8],
   ] as const) {
     if (!isDoorBufferTile(bc, br)) {
       room.tiles[br][bc] = 'barrel';
@@ -711,10 +742,11 @@ function populateWarpArena(
     6,
     Math.max(4, 4 + (dimension >= 2 ? 1 : 0) + (difficulty === 'chaos' || loopCount > 0 ? 1 : rng.int(0, 1)))
   );
-  const champChance = Math.min(
+  const baseChampChance = Math.min(
     0.62,
     (dimension === 1 ? 0.22 : dimension === 2 ? 0.32 : 0.4) + loopCount * 0.08 + (difficulty === 'chaos' ? 0.1 : 0)
   );
+  const champChance = Math.min(0.85, baseChampChance + (room.mutator === 'blood_chaos' ? 0.25 : 0));
 
   const typeCounts: Partial<Record<EnemyKind, number>> = {};
   let spotIdx = 0;
@@ -734,7 +766,8 @@ function populateWarpArena(
   while (room.enemies.length < 4 && spotIdx < arenaSpots.length) {
     const spot = arenaSpots[spotIdx++];
     const kind = rng.pick(theme.enemyPool);
-    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty));
+    const champion = room.mutator === 'blood_chaos' && rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
+    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion));
   }
 }
 
@@ -1021,6 +1054,62 @@ export function generateFloor(
   const bossKind: EnemyKind = dimension === 3 ? 'boss_andre' : rng.pick(theme.bossPool);
   const shopItemPrice = dimension === 1 ? 10 : dimension === 2 ? 12 : 15;
 
+  // v4.1 Deterministically shuffled floor mutator bag so every floor showcases diverse mutators
+  // with zero back-to-back repeats (even across bag refills or warp_arena filtered draws).
+  const floorMutatorBag: RoomMutator[] = rng.shuffle([...ALL_MUTATORS]);
+  let lastMutator: RoomMutator | undefined;
+
+  const refillMutatorBag = (): void => {
+    const missing = ALL_MUTATORS.filter((m) => !floorMutatorBag.includes(m));
+    const batch = rng.shuffle(missing.length > 0 ? missing : [...ALL_MUTATORS]);
+    if (floorMutatorBag.length === 0 && lastMutator && batch.length > 1 && batch[batch.length - 1] === lastMutator) {
+      const swapIdx = rng.int(0, batch.length - 2);
+      const tmp = batch[batch.length - 1];
+      batch[batch.length - 1] = batch[swapIdx];
+      batch[swapIdx] = tmp;
+    }
+    floorMutatorBag.unshift(...batch);
+  };
+
+  const nextMutator = (allowed?: readonly RoomMutator[]): RoomMutator => {
+    const matchesAllowed = (m: RoomMutator): boolean => !allowed || allowed.includes(m);
+
+    if (!floorMutatorBag.some(matchesAllowed)) {
+      refillMutatorBag();
+    }
+
+    let pickIdx = -1;
+    for (let i = floorMutatorBag.length - 1; i >= 0; i--) {
+      const m = floorMutatorBag[i];
+      if (matchesAllowed(m) && m !== lastMutator) {
+        pickIdx = i;
+        break;
+      }
+    }
+    if (pickIdx < 0) {
+      refillMutatorBag();
+      for (let i = floorMutatorBag.length - 1; i >= 0; i--) {
+        const m = floorMutatorBag[i];
+        if (matchesAllowed(m) && m !== lastMutator) {
+          pickIdx = i;
+          break;
+        }
+      }
+    }
+    if (pickIdx < 0) {
+      for (let i = floorMutatorBag.length - 1; i >= 0; i--) {
+        if (matchesAllowed(floorMutatorBag[i])) {
+          pickIdx = i;
+          break;
+        }
+      }
+    }
+
+    const picked = floorMutatorBag.splice(Math.max(0, pickIdx), 1)[0];
+    lastMutator = picked;
+    return picked;
+  };
+
   const rooms: Record<string, RoomData> = {};
   for (const c of coords) {
     const key = roomKey(c.gx, c.gy);
@@ -1052,7 +1141,8 @@ export function generateFloor(
         difficulty,
         distMap.get(key) ?? 1,
         tintedBudget,
-        rng
+        rng,
+        nextMutator
       );
     } else if (type === 'treasure') {
       // Corner decor rocks + Choice Treasure (25% chance: pick 1 of 2!)
@@ -1208,7 +1298,7 @@ export function generateFloor(
         cooldown: 0,
       });
     } else if (type === 'warp_arena') {
-      populateWarpArena(room, dimension, loopCount, difficulty, rng);
+      populateWarpArena(room, dimension, loopCount, difficulty, rng, nextMutator);
     } else if (type === 'flea_market') {
       // Schrott-Schmelze: Smelter machine (6◉) + 2 discounted chaotic pedestals (8◉) + 1 cheap pickup (3◉)!
       room.machines.push({

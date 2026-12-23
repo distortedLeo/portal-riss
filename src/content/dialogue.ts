@@ -92,35 +92,44 @@ export const MUTATOR_INFO: Record<
 > = {
   low_grav: {
     name: 'NULL-SCHWERKRAFT',
-    shortTag: 'LOW-G',
+    shortTag: 'NULL-G',
     desc: 'Schüsse driften weiter, Rückstoß knallt doppelt & alles schwebt wie im Weltraum-Rausch!',
     color: '#3ad7f2',
   },
   hyper_speed: {
-    name: 'TURBO-KOFFEIN-RAUM',
-    shortTag: 'HYPER',
+    name: 'ZEITRAFFER-TURBO',
+    shortTag: 'ZEITRAFFER',
     desc: 'Alle rennen & ballern im 135 %-ADHS-Modus — Blinzeln streng verboten!',
     color: '#ffe03d',
   },
   lsd_prism: {
     name: 'LSD-PRISMA-TRIP',
-    shortTag: 'LSD-TRIP',
+    shortTag: 'LSD-PRISMA',
     desc: 'Regenbogen-Schlieren, psychedelischer Wobble & doppelter ADHS-Aufbau bei Treffern!',
     color: '#ff47d1',
   },
   puke_monsoon: {
-    name: 'KOTZ-MONSUN',
-    shortTag: 'KOTZ!',
+    name: 'KOTZ-REGEN-MONSUN',
+    shortTag: 'KOTZ-REGEN',
     desc: 'Gegner platzen in giftige Regenbogen-Kotzpfützen — Gummistiefel dringend empfohlen!',
     color: '#9aff4d',
   },
   blood_chaos: {
-    name: 'BLUT-CHAOS-ARENA',
-    shortTag: 'CHAOS!',
+    name: 'BLUTMOND-CHAOS',
+    shortTag: 'BLUTMOND',
     desc: 'Alle machen +40 % mehr Schaden, doppelte Champions & fetter Extra-Loot!',
     color: '#ff2e63',
   },
 };
+
+export const FERRIS_RUST_BARKS: string[] = [
+  'unsafe { zap() }!',
+  'BORROW CHECK BESTANDEN!',
+  'ZERO-COST PANIC!',
+  'LIFETIME EXPIRED!',
+  'MEMORY-SAFE RASIERT!',
+  'Cargo build --release: SCHMERZ!',
+];
 
 export const ANDRE_PHASE1_QUOTES: string[] = [
   'ICH BIN ANDRE! Dein Run endet HIER!',
@@ -167,6 +176,17 @@ export const ENEMY_BARK_QUOTES: string[] = [
   '„Ich wollte doch nur Praktikant werden!“',
   '„ANDRE zahlt mir dafür echt zu wenig!“',
   '„Warum spawne ich überhaupt hier?!“',
+  '„Formular 404: Dein Tod wurde genehmigt!“',
+  '„Ich ruf die galaktische Gewerkschaft!“',
+  '„Mein Gehalt deckt keine Portalkanonen!“',
+  '„Hör auf zu blinken, ich hab Schwindel!“',
+  '„Hast du überhaupt ’ne Lizenz für den Strahl?“',
+  '„Pause? Was ist das? Ich bin ein Akten-Mob!“',
+  '„Bitte Passierschein A38 vor dem Schießen ziehen!“',
+  '„Überstunden unbezahlt — und dann noch Laser!“',
+  '„Mein Versicherer deckt keine Dimensions-Risse!“',
+  '„Kannst du mal kurz stillhalten?! Ich treff nix!“',
+  '„Alarmstufe Bürokratie: Dienstweg nicht eingehalten!“',
 ];
 
 export const ANDRE_RADIO_DIM2: string[] = [
@@ -212,7 +232,21 @@ export const ARCADE_GREETINGS: string[] = [
   '„Spielhalle im Multiversum! Blut gegen Münzen oder Jackpot am Automaten!“',
 ];
 
+const lastPickIndex = new WeakMap<readonly unknown[], number>();
+
 export function pickRandom<T>(arr: readonly T[], rng?: () => number): T {
+  const len = arr.length;
+  if (len <= 1) return arr[0];
   const r = rng ? rng() : Math.random();
-  return arr[Math.floor(r * arr.length) % arr.length];
+  const norm = Number.isFinite(r) ? ((r % 1) + 1) % 1 : 0;
+  const prev = lastPickIndex.get(arr);
+  let idx: number;
+  if (prev !== undefined && prev >= 0 && prev < len) {
+    idx = Math.min(len - 2, Math.floor(norm * (len - 1)));
+    if (idx >= prev) idx += 1;
+  } else {
+    idx = Math.min(len - 1, Math.floor(norm * len));
+  }
+  lastPickIndex.set(arr, idx);
+  return arr[idx];
 }

@@ -61,7 +61,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     id: 'ferris_9000',
     name: 'Ferris-9000',
     badge: 'RUST',
-    role: 'Memory-Safe Krabbendroide',
+    role: 'Memory-Safe Krabbe',
     description: 'Zwillings-Plasmazangen mit Durchschlag & elektrischer Borrow-Check-Blink-Schockwelle! Zero-Cost Chaos.',
     quote: '„In Rust umgeschrieben: 0 Segfaults, 100 % Zangen-Schmerz!“',
     redHeartContainers: 1,
@@ -175,11 +175,11 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
 export const CHARACTER_ORDER: CharacterId[] = ['vex', 'cosmo_klaus', 'ferris_9000', 'milo', 'drone09', 'gurkvex'];
 
 const CHARACTER_GIMMICK_SUMMARY: Record<CharacterId, string> = {
-  vex: 'Flachmann-Rausch (+45 % DPS)',
-  cosmo_klaus: 'LSD-Sinus-Laser & 2× SPACE-TRIP',
-  ferris_9000: 'Rust-Zwillingszangen & Schock-Blink',
-  milo: 'Turbo-Blink & Angstschweiß',
-  drone09: '+25 % DPS & Schrott-Magnet',
+  vex: 'Flachmann (+45 % DPS)',
+  cosmo_klaus: 'LSD-Wellen & 2× ADHS',
+  ferris_9000: 'Zangen-Piercing & Zap',
+  milo: 'Blink & Angstschweiß',
+  drone09: '+25 % DPS & Magnet',
   gurkvex: 'Winzig & Essig-Säure',
 };
 

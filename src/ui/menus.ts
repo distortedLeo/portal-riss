@@ -142,8 +142,21 @@ function renderStatBoniHtml(passive: PassiveItemDef, compact = false): string {
   `;
 }
 
-function renderCursedBadgeHtml(compact = false): string {
-  return `<span class="risiko-tag ${compact ? 'compact' : ''}">⚠ RISIKO</span>`;
+const MINI_HEART_SVG =
+  '<svg class="mini-stat-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14S2.5 10.6 1.5 7.2C.6 4.4 2.5 2.3 4.8 2.3c1.4 0 2.5.8 3.2 1.8.7-1 1.8-1.8 3.2-1.8 2.3 0 4.2 2.1 3.3 4.9C13.5 10.6 8 14 8 14z" fill="#ef3f51" stroke="#0c1012" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+const MINI_SHIELD_SVG =
+  '<svg class="mini-stat-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l5.5 2.2v4.3c0 3.4-2.3 5.5-5.5 6.5C4.8 13.8 2.5 11.7 2.5 8.3V4z" fill="#3ad7f2" stroke="#0c1012" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+
+function fmtHalfHearts(v: number): string {
+  return v === 0.5 ? '½' : String(v).replace('.5', '½');
+}
+
+function formatKitTeaserHtml(raw: string): string {
+  return escapeHtml(raw).replace(/❤/g, MINI_HEART_SVG).replace(/🛡/g, MINI_SHIELD_SVG);
+}
+
+function renderCursedBadgeHtml(compact = false, teaser = false): string {
+  return `<span class="risiko-tag ${compact ? 'compact' : ''} ${teaser ? 'teaser' : ''}">⚠ RISIKO</span>`;
 }
 
 function renderCursedTradeoffHtml(passive: PassiveItemDef, compact = false): string {
@@ -629,7 +642,7 @@ export class MenuController {
       <div class="title-screen">
         <div class="hero-portal-wrap">${HERO_PORTAL_SVG}</div>
         <h1 class="game-logo">PORTAL-RISS</h1>
-        <div class="version-pill">v4.0 · RUST-OVERKILL · KOSMISCHER FIEBERTRAUM</div>
+        <div class="version-pill">v4.1 · RUST-OVERKILL · KOSMISCHER FIEBERTRAUM</div>
         <p class="game-tagline">MULTIVERSUM IM KELLER · 100% NEBENWIRKUNGEN</p>
         <div class="speech-bubble">${quote}</div>
 
@@ -762,6 +775,10 @@ export class MenuController {
       const prog = getCharUnlockProgress(meta, cid);
       const pct = Math.min(100, Math.round((prog.cur / Math.max(1, prog.max)) * 100));
       const kitTeaser = CHARACTER_KIT_TEASERS[cid];
+      const gimmickText = kitTeaser.includes(' · ') ? kitTeaser.slice(kitTeaser.indexOf(' · ') + 3) : kitTeaser;
+      const hpHtml = c.onlyShieldHearts
+        ? `<span class="char-hp-chip">${fmtHalfHearts(c.shieldHearts)}${MINI_SHIELD_SVG}</span>`
+        : `<span class="char-hp-chip">${fmtHalfHearts(c.redHeartContainers)}${MINI_HEART_SVG}${c.shieldHearts > 0 ? `+${fmtHalfHearts(c.shieldHearts)}${MINI_SHIELD_SVG}` : ''}</span>`;
 
       return `
         <button class="char-card ${selected ? 'selected' : ''} ${unlocked ? '' : 'locked'} ${previewing ? 'previewing' : ''}" data-cid="${cid}" type="button">
@@ -774,16 +791,22 @@ export class MenuController {
           </div>
           ${
             unlocked
-              ? `<div class="char-stats">
-                   ${c.onlyShieldHearts ? `Schild ${c.shieldHearts}` : `HP ${c.redHeartContainers}${c.shieldHearts ? ` + S${c.shieldHearts}` : ''}`}
-                   · DMG ${c.damage.toFixed(1)} · SPD ${c.moveSpeed}
+              ? `<div class="char-card-foot">
+                   <div class="char-stats char-stats-unlocked">
+                     ${hpHtml}
+                     <span>DMG ${c.damage.toFixed(1)}</span>
+                     <span>SPD ${c.moveSpeed}</span>
+                   </div>
+                   <div class="char-kit-line" title="${escapeHtml(gimmickText)}">${escapeHtml(gimmickText)}</div>
                  </div>`
-              : `<div class="char-stats char-teaser" title="${escapeHtml(kitTeaser)}">
-                   ${escapeHtml(kitTeaser)}
-                 </div>
-                 <div class="char-unlock">
-                   <span>${prog.label}</span>
-                   <div class="char-progress-track"><div class="char-progress-fill" style="width:${pct}%"></div></div>
+              : `<div class="char-card-foot">
+                   <div class="char-stats char-teaser" title="${escapeHtml(kitTeaser)}">
+                     ${formatKitTeaserHtml(kitTeaser)}
+                   </div>
+                   <div class="char-unlock">
+                     <span>${prog.label}</span>
+                     <div class="char-progress-track"><div class="char-progress-fill" style="width:${pct}%"></div></div>
+                   </div>
                  </div>`
           }
         </button>
@@ -813,7 +836,7 @@ export class MenuController {
           ${
             infoUnlocked
               ? `<strong>${infoChar.name}:</strong> ${infoChar.description}`
-              : `<strong>${infoChar.name} (Gesperrt):</strong> ${escapeHtml(CHARACTER_KIT_TEASERS[this.previewChar])} · <em>Freischalten: ${escapeHtml(infoChar.unlockText)}</em>`
+              : `<strong>${infoChar.name} (Gesperrt):</strong> ${formatKitTeaserHtml(CHARACTER_KIT_TEASERS[this.previewChar])} · <em>Freischalten: ${escapeHtml(infoChar.unlockText)}</em>`
           }
         </div>
 
@@ -935,13 +958,21 @@ export class MenuController {
       listHtml = all
         .map((it) => {
           const found = seenItems.has(it.id);
-          const isCursed = found && Boolean(it.passive?.cursedTradeoff);
-          const cursedBadgeHtml = isCursed ? renderCursedBadgeHtml(true) : '';
-          const cursedTradeoffHtml = found && it.passive ? renderCursedTradeoffHtml(it.passive, true) : '';
+          const hasCursedDef = Boolean(it.passive?.cursedTradeoff);
+          const isCursedFound = found && hasCursedDef;
+          const isCursedTeaser = !found && hasCursedDef;
+          const cursedBadgeHtml = hasCursedDef ? renderCursedBadgeHtml(true, !found) : '';
+          const cursedTradeoffHtml = isCursedFound && it.passive ? renderCursedTradeoffHtml(it.passive, true) : '';
+          const hasCursedRows = Boolean(cursedTradeoffHtml);
           const setTagsHtml = found ? renderTransformationBadgesHtml(it.tags, undefined, true) : '';
-          const statBoniHtml = found && it.passive ? renderStatBoniHtml(it.passive, true) : '';
+          const statBoniHtml = found && it.passive && !hasCursedRows ? renderStatBoniHtml(it.passive, true) : '';
+          const descHtml = found
+            ? hasCursedRows
+              ? ''
+              : `<div class="comp-desc">${it.desc}</div>`
+            : `<div class="comp-desc">Finde dieses Item in einer Dimension.</div>`;
           return `
-            <div class="comp-item ${isCursed ? 'cursed-comp-item' : ''}" ${found ? `data-comp-item="${it.id}" data-comp-kind="${it.kind}" style="cursor:pointer;"` : ''}>
+            <div class="comp-item ${isCursedFound ? 'cursed-comp-item' : isCursedTeaser ? 'cursed-teaser-item' : ''}" ${found ? `data-comp-item="${it.id}" data-comp-kind="${it.kind}" style="cursor:pointer;"` : ''}>
               <div class="comp-ico">${found ? svgIcon(it.iconKey, 22, it.color) : svgIcon('question', 22)}</div>
               <div class="comp-meta">
                 <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
@@ -949,7 +980,7 @@ export class MenuController {
                   ${cursedBadgeHtml}
                   ${setTagsHtml}
                 </div>
-                <div class="comp-desc">${found ? it.desc : 'Finde dieses Item in einer Dimension.'}</div>
+                ${descHtml}
                 ${cursedTradeoffHtml}
                 ${statBoniHtml}
               </div>
@@ -1160,12 +1191,12 @@ export class MenuController {
         <div class="stats-grid">
           <div class="stat-box"><div class="stat-label">Bestscore</div><div class="stat-val">${meta.bestScore}</div></div>
           <div class="stat-box"><div class="stat-label">Siege / Runs</div><div class="stat-val">${meta.totalWins} / ${meta.totalRuns}</div></div>
-          <div class="stat-box"><div class="stat-label">Tages-Serie</div><div class="stat-val">${meta.dailyStreak} Tage</div></div>
+          <div class="stat-box"><div class="stat-label">Tages-Serie</div><div class="stat-val">${meta.dailyStreak} ${meta.dailyStreak === 1 ? 'TAG' : 'TAGE'}</div></div>
           <div class="stat-box"><div class="stat-label">Erfolge</div><div class="stat-val">${meta.unlockedAchievements.length}/${ACHIEVEMENTS.length}</div></div>
         </div>
 
         <div class="stat-label">Letzte 15 Runs (Tippe auf Seed zum Nachspielen)</div>
-        <div class="comp-list">${rowsHtml}</div>
+        <div class="comp-list history-list">${rowsHtml}</div>
       </div>
     `;
 
@@ -1343,7 +1374,8 @@ export class MenuController {
       : '';
     const selItemCursedBadge = selItem?.cursedTradeoff ? ` ${renderCursedBadgeHtml(true)}` : '';
     const selItemTradeoffHtml = selItem ? renderCursedTradeoffHtml(selItem, true) : '';
-    const selItemStatsHtml = selItem ? renderStatBoniHtml(selItem, true) : '';
+    const selHasCursedRows = Boolean(selItem?.cursedTradeoff && selItemTradeoffHtml);
+    const selItemStatsHtml = selItem && !selHasCursedRows ? renderStatBoniHtml(selItem, true) : '';
 
     this.layer.innerHTML = `
       <div class="screen-card">
@@ -1379,7 +1411,7 @@ export class MenuController {
           selItem
             ? `<div class="pause-item-detail ${selItem.cursedTradeoff ? 'cursed-detail' : ''}">
                  <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;"><strong>${selItem.name} (Q${selItem.quality})</strong>${selItemCursedBadge}</div>
-                 <div style="margin-top:2px;">${selItem.subtitle}</div>
+                 ${selHasCursedRows ? '' : `<div style="margin-top:2px;">${selItem.subtitle}</div>`}
                  ${selItemTradeoffHtml}
                  ${selItemStatsHtml}
                  ${selItemSetsHtml}
@@ -1456,7 +1488,8 @@ export class MenuController {
     const isCursed = Boolean(passive?.cursedTradeoff);
     const cursedBadgeHtml = isCursed ? renderCursedBadgeHtml(false) : '';
     const cursedTradeoffHtml = passive ? renderCursedTradeoffHtml(passive, false) : '';
-    const statBoniHtml = passive ? renderStatBoniHtml(passive, false) : '';
+    const hasCursedRows = Boolean(isCursed && cursedTradeoffHtml);
+    const statBoniHtml = passive && !hasCursedRows ? renderStatBoniHtml(passive, false) : '';
     const setSectionHtml =
       passive?.tags && passive.tags.length > 0
         ? `<div style="display:flex;flex-direction:column;gap:5px;padding:7px 9px;border-radius:10px;background:#131b1e;border:2px solid #0c1012;">
@@ -1480,8 +1513,8 @@ export class MenuController {
           </div>
         </div>
         <div class="speech-bubble" style="max-width:100%;">
-          <div><strong>${escapeHtml(subtitle)}</strong></div>
-          <div style="margin-top:4px;font-style:italic;color:#3f4b4d;font-size:11.5px;">${escapeHtml(quote)}</div>
+          ${hasCursedRows ? '' : `<div><strong>${escapeHtml(subtitle)}</strong></div>`}
+          <div style="${hasCursedRows ? '' : 'margin-top:4px;'}font-style:italic;color:#3f4b4d;font-size:11.5px;">${escapeHtml(quote)}</div>
         </div>
         ${cursedTradeoffHtml}
         ${statBoniHtml}

@@ -12,7 +12,9 @@ import {
   BLORG_BUY_QUOTES,
   COMIC_ONOMA,
   CURSED_PICKUP_QUOTES,
+  DEATH_QUOTES,
   ENEMY_BARK_QUOTES,
+  FERRIS_RUST_BARKS,
   GLITCH_START_QUOTES,
   MUTATOR_INFO,
   OVERDRIVE_QUOTES,
@@ -134,6 +136,7 @@ export interface RunEndSummary {
   passiveIds: string[];
   charId: CharacterId;
   killerName?: string;
+  deathQuote?: string;
   newUnlocks: CharacterId[];
 }
 
@@ -232,6 +235,7 @@ export class GameEngine {
   edgeFlashTimer = 0;
   edgeFlashColor = '#ef3f51';
   whiteFlashTimer = 0;
+  hypeDrainFlashTimer = 0;
   stasisTimer = 0;
   time = 0;
   elapsedSec = 0;
@@ -261,6 +265,11 @@ export class GameEngine {
   private shopGreetingShown = new Set<string>();
   private lastInspectSig = '';
   private tripCharge = 0;
+  private hypeGraceTimer = 0;
+  private vortexBlinkGrace = 0;
+  private lastEnemyBark = '';
+  private lastDeathQuote = '';
+  private lastPlayerBark = '';
   private discoFireTimer = 0;
   private vomitSfxTimer = 0;
   private rustBorrowWarnTimer = 0;
@@ -300,10 +309,13 @@ export class GameEngine {
     this.camKickY = 0;
     this.edgeFlashTimer = 0;
     this.whiteFlashTimer = 0;
+    this.hypeDrainFlashTimer = 0;
     this.doorCooldown = 0;
     this.portalEntryCooldown = 0;
     this.sawTickTimer = 0;
     this.tripCharge = 0;
+    this.hypeGraceTimer = 0;
+    this.vortexBlinkGrace = 0;
     this.discoFireTimer = 0;
     this.vomitSfxTimer = 0;
     this.rustBorrowWarnTimer = 0;
@@ -488,7 +500,13 @@ export class GameEngine {
       quote: cdef.quote,
       duration: 2.8,
     });
-    this.addSpeechBubble(this.player.x, this.player.y - 26, 'Rein ins Portal!', true, 'vex');
+    this.addSpeechBubble(
+      this.player.x,
+      this.player.y - 26,
+      charId === 'ferris_9000' ? this.pickPlayerBark(FERRIS_RUST_BARKS) : 'Rein ins Portal!',
+      true,
+      'vex'
+    );
   }
 
   resumeFromSnapshot(snap: SavedRunSnapshot): void {
@@ -643,8 +661,43 @@ export class GameEngine {
     this.audio.setMusicContext(mode, this.floor.dimension, bossP2, over, isAndre, trip);
   }
 
+  private pickNonRepeating(pool: readonly string[], prev: string): string {
+    if (pool.length <= 1) return pool[0] ?? '';
+    let chosen = pickRandom(pool);
+    for (let tries = 0; tries < 5 && chosen === prev; tries++) {
+      chosen = pickRandom(pool);
+    }
+    return chosen;
+  }
+
+  private pickEnemyBark(pool: readonly string[] = ENEMY_BARK_QUOTES): string {
+    const quote = this.pickNonRepeating(pool, this.lastEnemyBark);
+    this.lastEnemyBark = quote;
+    return quote;
+  }
+
+  private pickPlayerBark(pool: readonly string[]): string {
+    const quote = this.pickNonRepeating(pool, this.lastPlayerBark);
+    this.lastPlayerBark = quote;
+    return quote;
+  }
+
+  pickDeathQuote(pool: readonly string[] = DEATH_QUOTES): string {
+    const quote = this.pickNonRepeating(pool, this.lastDeathQuote);
+    this.lastDeathQuote = quote;
+    return quote;
+  }
+
   saveAutoSnapshot(): void {
-    if (!this.running || !this.player || !this.floor) return;
+    if (
+      !this.running ||
+      !this.player ||
+      !this.floor ||
+      this.dyingPlayerTimer > 0 ||
+      this.player.redHearts + this.player.shieldHearts <= 0
+    ) {
+      return;
+    }
     // Also persist meta kills so closing tab never loses unlock progress (Agent 10 fix)!
     saveMeta(this.meta);
     const snap: SavedRunSnapshot = {
@@ -706,7 +759,7 @@ export class GameEngine {
         maxTtl: 0.22,
       });
       if (Math.random() < 0.22) {
-        this.addSpeechBubble(best.x, best.y - 24, pickRandom(ENEMY_BARK_QUOTES), false, 'enemy');
+        this.addSpeechBubble(best.x, best.y - 24, this.pickEnemyBark(ENEMY_BARK_QUOTES), false, 'enemy');
       }
     }
   }
@@ -757,6 +810,7 @@ export class GameEngine {
     p.blinkDirY = dy;
     p.blinkActiveTimer = 0.15;
     p.blinkCounteredThisDash = false;
+    this.vortexBlinkGrace = 0.3;
     const cdMult =
       (p.trinketId === 'tr_portal_feather' ? 0.75 : 1) *
       (p.overdriveTimer > 0 ? 0.65 : 1) *
@@ -774,6 +828,52 @@ export class GameEngine {
     this.audio.playBlink();
     this.wallPortals.push({ x: p.x, y: p.y, ttl: 0.34, maxTtl: 0.34, color: p.synergy.blinkShockRing ? '#3ad7f2' : '#46e83a' });
     this.spawnBurst(p.x, p.y, p.synergy.blinkShockRing ? '#3ad7f2' : '#46e83a', 12, 120, 'spark');
+
+    if (p.spaceTripTimer > 0) {
+      const novaCols = ['#ff47d1', '#3ad7f2', '#ffe03d', '#9aff4d', '#c46bff', '#ff7e29'];
+      const baseAng = Math.atan2(p.blinkDirY, p.blinkDirX);
+      const novaPiercing = Boolean(p.synergy.piercing || p.synergy.rustBorrow || p.synergy.twinClaws);
+      for (let i = 0; i < 6; i++) {
+        const a = baseAng + (i * Math.PI * 2) / 6;
+        this.projectiles.push({
+          id: allocEntityId(),
+          fromPlayer: true,
+          x: p.x + Math.cos(a) * 12,
+          y: p.y + Math.sin(a) * 12,
+          z: 11,
+          vz: 24,
+          vx: Math.cos(a) * 305,
+          vy: Math.sin(a) * 305,
+          radius: 6.5,
+          damage: this.effectiveDamage() * 0.9,
+          knockback: p.knockback * 0.9,
+          rangeLeft: 240,
+          initialRange: 240,
+          color: novaCols[i % novaCols.length],
+          coreColor: '#ffffff',
+          visualStyle: 'rainbow',
+          homing: true,
+          bouncesLeft: 1,
+          piercing: novaPiercing,
+          hitIds: [],
+          hitBarrels: [],
+          age: 0,
+        });
+      }
+      this.particles.push({
+        x: p.x,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        size: 16,
+        color: '#ff47d1',
+        shape: 'ring',
+        ttl: 0.34,
+        maxTtl: 0.34,
+      });
+      this.spawnBurst(p.x, p.y, '#ffe03d', 14, 155, 'spark');
+      this.addFloatingText(p.x, p.y - 34, 'TRIP-NOVA!!', '#ffe03d', 1.25);
+    }
 
     if (p.synergy.warpBoots) {
       this.blackHoles.push({
@@ -823,6 +923,9 @@ export class GameEngine {
       }
       if (hitAny) {
         this.addFloatingText(p.x, p.y - 30, 'BORROW CHECK!', '#3ad7f2', 1.15);
+        if (p.charId === 'ferris_9000') {
+          this.addSpeechBubble(p.x, p.y - 36, this.pickPlayerBark(FERRIS_RUST_BARKS), true, 'vex');
+        }
         this.triggerShake(0.14, 4);
       }
     }
@@ -944,14 +1047,42 @@ export class GameEngine {
         this.audio.playPortalWarp();
         break;
       case 'shock_defib':
+        if (this.room.enemies.length === 0) {
+          consumed = false;
+          this.audio.playError();
+          this.spawnBurst(p.x, p.y, '#3ad7f2', 10, 110, 'spark');
+          this.addFloatingText(p.x, p.y - 26, 'KEIN ZIEL!', '#3ad7f2', 0.95);
+          break;
+        }
         p.shieldHearts = Math.min(12, p.shieldHearts + 2);
         for (const e of [...this.room.enemies]) {
           if (e.spawnGrace > 0) continue;
+          this.beams.push({
+            x1: p.x,
+            y1: p.y,
+            x2: e.x,
+            y2: e.y,
+            color: '#57e3ff',
+            width: 6,
+            ttl: 0.22,
+            maxTtl: 0.22,
+            fromPlayer: true,
+          });
+          this.spawnBurst(e.x, e.y, '#57e3ff', 8, 125, 'spark');
           this.damageEnemy(e, 20 + this.effectiveDamage() * 2.2, 0, 0, false);
           e.stunTimer = Math.max(e.stunTimer, 1.15);
         }
         this.triggerShake(0.24, 6);
-        this.addFloatingText(p.x, p.y - 18, '10.000 VOLT!', '#57e3ff', 1.2);
+        this.addFloatingText(
+          p.x,
+          p.y - 18,
+          p.charId === 'ferris_9000' ? 'unsafe { zap() }' : '10.000 VOLT!',
+          '#57e3ff',
+          1.2
+        );
+        if (p.charId === 'ferris_9000') {
+          this.addSpeechBubble(p.x, p.y - 34, this.pickPlayerBark(FERRIS_RUST_BARKS), true, 'vex');
+        }
         this.audio.playBeam();
         break;
       case 'scrap_magnet':
@@ -1376,8 +1507,8 @@ export class GameEngine {
     const vc = this.room.vortexCenter;
     if (!vc) return;
     const p = this.player;
-    // Gentle controllable pull on player when not blinking
-    if (p.blinkActiveTimer <= 0) {
+    // Gentle controllable pull on player when not blinking (and outside Blink escape grace window)
+    if (p.blinkActiveTimer <= 0 && this.vortexBlinkGrace <= 0) {
       const pdx = vc.x - p.x;
       const pdy = vc.y - p.y;
       const pd = Math.hypot(pdx, pdy);
@@ -1386,15 +1517,25 @@ export class GameEngine {
         this.movePlayerWithCornerSlide((pdx / pd) * pPull * dt, (pdy / pd) * pPull * dt, p.synergy.flying);
       }
     }
-    // Pull enemies gently toward the warp center
+    // Pull enemies toward the warp center, orbiting cleanly within 52px so they never stack 3-deep
     for (const e of this.room.enemies) {
       if (e.burrowed || e.spawnGrace > 0) continue;
       const edx = vc.x - e.x;
       const edy = vc.y - e.y;
       const ed = Math.hypot(edx, edy);
-      if (ed < vc.radius && ed > 14) {
-        const ePull = ENEMY_DEFS[e.kind].isBoss ? 24 : 58;
-        this.moveEnemyWithTiles(e, (edx / ed) * ePull * dt, (edy / ed) * ePull * dt, Boolean(ENEMY_DEFS[e.kind].flying));
+      const isBoss = Boolean(ENEMY_DEFS[e.kind].isBoss);
+      const canFly = Boolean(ENEMY_DEFS[e.kind].flying);
+      if (ed < 52) {
+        const rx = ed > 0.01 ? edx / ed : Math.cos(e.animSeed);
+        const ry = ed > 0.01 ? edy / ed : Math.sin(e.animSeed);
+        const tx = -ry;
+        const ty = rx;
+        const orbitSpd = isBoss ? 36 : 74;
+        const outPush = (isBoss ? 18 : 48) * (1 - ed / 52);
+        this.moveEnemyWithTiles(e, (tx * orbitSpd - rx * outPush) * dt, (ty * orbitSpd - ry * outPush) * dt, canFly);
+      } else if (ed < vc.radius) {
+        const ePull = isBoss ? 24 : 58;
+        this.moveEnemyWithTiles(e, (edx / ed) * ePull * dt, (edy / ed) * ePull * dt, canFly);
       }
     }
     // Pull floor pickups toward the center
@@ -1568,6 +1709,7 @@ export class GameEngine {
    */
   private addHype(amount: number): void {
     const p = this.player;
+    this.hypeGraceTimer = 1.8;
     let scaled = amount;
     if (p.charId === 'cosmo_klaus' || p.synergy.adhsDrip) scaled *= 2;
     if (this.room.mutator === 'blood_chaos') scaled *= 1.4;
@@ -1585,16 +1727,43 @@ export class GameEngine {
         p.spaceTripTimer = 7.5;
         p.overdriveTimer = Math.max(p.overdriveTimer, 7.5);
         this.tripCharge = 0;
-        this.whiteFlashTimer = 0.28;
+        this.whiteFlashTimer = 0.06;
         this.edgeFlashColor = '#3ad7f2';
         this.edgeFlashTimer = 0.42;
         this.triggerShake(0.45, 11);
-        for (let pi = this.projectiles.length - 1; pi >= 0; pi--) {
-          const pr = this.projectiles[pi];
-          if (!pr.fromPlayer && Math.hypot(pr.x - p.x, pr.y - p.y) < 165) {
+        let reflectedCount = 0;
+        for (const pr of this.projectiles) {
+          if (!pr.fromPlayer && Math.hypot(pr.x - p.x, pr.y - p.y) < 185) {
+            pr.fromPlayer = true;
+            if (pr.isLob) {
+              pr.isLob = false;
+            }
+            pr.z = Math.max(pr.z, 11);
+            pr.vz = Math.max(pr.vz, 24);
+            if (Math.hypot(pr.vx, pr.vy) < 40) {
+              const outAng = Math.atan2(pr.y - p.y, pr.x - p.x);
+              pr.vx = Math.cos(outAng) * 280;
+              pr.vy = Math.sin(outAng) * 280;
+            } else {
+              pr.vx = -pr.vx * 1.45;
+              pr.vy = -pr.vy * 1.45;
+            }
+            pr.damage = this.effectiveDamage() * 1.4;
+            pr.knockback = p.knockback;
+            pr.visualStyle = 'rainbow';
+            pr.color = '#ff47d1';
+            pr.coreColor = '#ffe03d';
+            pr.rangeLeft = 360;
+            pr.initialRange = 360;
+            pr.homing = true;
+            pr.hitIds = [];
+            pr.hitBarrels = [];
             this.spawnBurst(pr.x, pr.y, '#3ad7f2', 5, 95, 'spark');
-            this.projectiles.splice(pi, 1);
+            reflectedCount++;
           }
+        }
+        if (reflectedCount >= 1) {
+          this.addFloatingText(p.x, p.y - 66, 'BULLET-REFLEKT!!', '#ff47d1', 1.35);
         }
         this.particles.push(
           {
@@ -1700,6 +1869,9 @@ export class GameEngine {
     if (p.blinkCooldown > 0) p.blinkCooldown = Math.max(0, p.blinkCooldown - dt);
     if (p.flaskBuffTimer > 0) p.flaskBuffTimer = Math.max(0, p.flaskBuffTimer - dt);
     if (p.blinkBuffTimer > 0) p.blinkBuffTimer = Math.max(0, p.blinkBuffTimer - dt);
+    if (this.hypeGraceTimer > 0) this.hypeGraceTimer = Math.max(0, this.hypeGraceTimer - dt);
+    if (this.hypeDrainFlashTimer > 0) this.hypeDrainFlashTimer = Math.max(0, this.hypeDrainFlashTimer - dt);
+    if (this.vortexBlinkGrace > 0) this.vortexBlinkGrace = Math.max(0, this.vortexBlinkGrace - dt);
     if (p.spaceTripTimer > 0) {
       p.spaceTripTimer = Math.max(0, p.spaceTripTimer - dt);
       if (Math.random() < dt * 22) {
@@ -1745,7 +1917,7 @@ export class GameEngine {
         this.tripCharge = 0;
         this.syncRoomMusic();
       }
-    } else if (p.hypeMeter > 0 && this.comboTimer <= 0) {
+    } else if (p.hypeMeter > 0 && this.comboTimer <= 0 && this.hypeGraceTimer <= 0) {
       const decayRate = this.room.enemies.length === 0 ? 3.2 : 1.8;
       p.hypeMeter = Math.max(0, p.hypeMeter - decayRate * dt);
     }
@@ -2090,9 +2262,10 @@ export class GameEngine {
     const baseAngle = Math.atan2(p.aimY, p.aimX);
     const spread = count > 1 ? 0.17 : p.flaskBuffTimer > 0 ? (this.rng.next() - 0.5) * 0.14 : 0;
     const sizeMult = (p.trinketId === 'tr_acid_coil' ? 1.2 : 1) * (isTrip ? 1.18 : isOver ? 1.12 : 1);
-    const baseBounces =
+    const rawBounces =
       (p.synergy.mirrorBrain ? Math.max(2, p.synergy.bounce) : p.synergy.bounce) +
       (this.room.mutator === 'lsd_prism' ? 1 : 0);
+    const baseBounces = isTrip ? Math.max(rawBounces, 1) : rawBounces;
     const rangeScaled = p.range * (this.room.mutator === 'low_grav' ? 1.2 : 1);
     const rainbowCols = ['#ff47d1', '#3ad7f2', '#ffe03d', '#9aff4d', '#c46bff'];
 
@@ -2176,7 +2349,7 @@ export class GameEngine {
           sineWave: Boolean(p.synergy.sineLsd),
           sinePhase: this.time * 4 + i * 1.1 + (po > 0 ? Math.PI : 0),
           gravityPull: Boolean(p.synergy.blackHoleGut),
-          homing: p.synergy.homing,
+          homing: p.synergy.homing || isTrip,
           bouncesLeft: baseBounces,
           piercing: effectivePiercing,
           spectral: p.synergy.spectral,
@@ -2220,7 +2393,7 @@ export class GameEngine {
           sineWave: Boolean(p.synergy.sineLsd),
           sinePhase: this.time * 4 + v,
           gravityPull: Boolean(p.synergy.blackHoleGut),
-          homing: p.synergy.homing,
+          homing: p.synergy.homing || isTrip,
           bouncesLeft: baseBounces,
           piercing: effectivePiercing,
           spectral: p.synergy.spectral,
@@ -2259,7 +2432,8 @@ export class GameEngine {
         coreColor: '#ffe03d',
         visualStyle: 'poop',
         gravityPull: Boolean(p.synergy.blackHoleGut),
-        homing: p.synergy.homing,
+        homing: p.synergy.homing || isTrip,
+        bouncesLeft: isTrip ? Math.max(baseBounces, 1) : undefined,
         poison: true,
         explosive: true,
         hitIds: [],
@@ -2295,9 +2469,10 @@ export class GameEngine {
     const count = 1 + (p.synergy.tripleShot > 0 ? 2 : 0) + (isTrip ? 2 : 0);
     const baseAngle = Math.atan2(p.aimY, p.aimX);
     const startR = 14 + p.projectileSize * 0.6;
-    const baseBounces =
+    const rawBounces =
       (p.synergy.mirrorBrain ? Math.max(2, p.synergy.bounce) : p.synergy.bounce) +
       (this.room.mutator === 'lsd_prism' ? 1 : 0);
+    const baseBounces = isTrip ? Math.max(rawBounces, 1) : rawBounces;
     const ringStyle: ProjectileVisualStyle | undefined =
       isTrip || p.synergy.mirrorBrain || this.room.mutator === 'lsd_prism' ? 'rainbow' : undefined;
 
@@ -2325,7 +2500,7 @@ export class GameEngine {
         coreColor: withBeamCombo ? '#e3ff78' : '#a8ff61',
         visualStyle: ringStyle,
         gravityPull: Boolean(p.synergy.blackHoleGut),
-        homing: p.synergy.homing,
+        homing: p.synergy.homing || isTrip,
         bouncesLeft: baseBounces,
         piercing: true,
         spectral: true,
@@ -2336,6 +2511,7 @@ export class GameEngine {
         stunChance: p.synergy.stunChance,
         isCrit: isTimeCrit,
         isFreeze: isTimeCrit,
+        hitIds: [],
         hitCooldowns: {},
         hitBarrels: [],
         age: 0,
@@ -3138,7 +3314,7 @@ export class GameEngine {
         e.vy = (dy / dist) * spd * radial + Math.sin(ang + orbitDir * Math.PI * 0.5) * spd * 0.92;
         if (e.attackCooldown <= 0) {
           if (this.rng.chance(0.65)) {
-            this.addSpeechBubble(e.x, e.y - 24, pickRandom(SARCASM_BOT_QUOTES), false, 'enemy');
+            this.addSpeechBubble(e.x, e.y - 24, this.pickEnemyBark(SARCASM_BOT_QUOTES), false, 'enemy');
           }
           if (this.rng.chance(0.48)) {
             e.telegraphType = 'laser';
@@ -4061,6 +4237,9 @@ export class GameEngine {
       if (!pr.fromPlayer && frozenEnemies) continue;
 
       pr.age += dt;
+      if (pr.fromPlayer && pr.piercing && !pr.hitIds) {
+        pr.hitIds = [];
+      }
 
       // Update pause-safe dt cooldowns for Plasma Rings (Agent 10 fix — ZERO setTimeout leaks!)
       if (pr.hitCooldowns) {
@@ -4187,6 +4366,33 @@ export class GameEngine {
         pr.radius = pr.ringRadius;
       }
 
+      // Cosmo-Klaus sine-wave LSD shot magnetism + damped sway near enemies so Auto-Aim hits small/fast foes reliably!
+      let sineDamp = 1;
+      if (pr.fromPlayer && pr.sineWave) {
+        let magTarget: EnemyEntity | null = null;
+        let targetDist = Infinity;
+        for (const e of this.room.enemies) {
+          if (e.burrowed || e.dyingFuse || e.spawnGrace > 0 || e.z > 18) continue;
+          if (!pr.isRing && pr.hitIds && pr.hitIds.includes(e.id)) continue;
+          const d = Math.hypot(e.x - pr.x, e.y - pr.y);
+          if (d < targetDist) {
+            targetDist = d;
+            magTarget = e;
+          }
+        }
+        sineDamp = targetDist < 90 ? Math.max(0.15, targetDist / 90) : 0.72;
+        if (magTarget && targetDist < 64) {
+          const curSpd = Math.hypot(pr.vx, pr.vy) || 260;
+          const desiredAng = Math.atan2(magTarget.y - pr.y, magTarget.x - pr.x);
+          const curAng = Math.atan2(pr.vy, pr.vx);
+          const diff = this.angleDiff(desiredAng, curAng);
+          const magTurn = (6.5 + (1 - targetDist / 64) * 5.5) * dt;
+          const newAng = curAng + Math.max(-magTurn, Math.min(magTurn, diff));
+          pr.vx = Math.cos(newAng) * curSpd;
+          pr.vy = Math.sin(newAng) * curSpd;
+        }
+      }
+
       let stepX = pr.vx * dt;
       let stepY = pr.vy * dt;
       // Cosmo-Klaus & LSD Eyeball psychedelic sine-wave perpendicular weave!
@@ -4194,7 +4400,7 @@ export class GameEngine {
         const spd = Math.hypot(pr.vx, pr.vy) || 1;
         const perpX = -pr.vy / spd;
         const perpY = pr.vx / spd;
-        const waveVel = Math.cos(pr.age * 14 + (pr.sinePhase ?? 0)) * 125;
+        const waveVel = Math.cos(pr.age * 14 + (pr.sinePhase ?? 0)) * 125 * sineDamp;
         stepX += perpX * waveVel * dt;
         stepY += perpY * waveVel * dt;
       }
@@ -4230,10 +4436,21 @@ export class GameEngine {
       const hitsProp = tile === 'barrel' || tile === 'crate' || tile === 'slime_pile';
 
       if (hitsProp && pr.fromPlayer) {
-        const pk = `${Math.floor(pr.x / TILE_SIZE)},${Math.floor(pr.y / TILE_SIZE)}`;
-        if (!pr.hitBarrels?.includes(pk)) {
-          pr.hitBarrels?.push(pk);
-          this.hitDestructibleAtWorld(pr.x, pr.y, pr.damage);
+        const bc = Math.floor(pr.x / TILE_SIZE);
+        const br = Math.floor(pr.y / TILE_SIZE);
+        const barrelCenterX = bc * TILE_SIZE + TILE_SIZE * 0.5;
+        const barrelCenterY = br * TILE_SIZE + TILE_SIZE * 0.5;
+        const skipCloseBarrel =
+          tile === 'barrel' &&
+          Boolean(pr.piercing) &&
+          Boolean(pr.hitIds && pr.hitIds.length > 0) &&
+          Math.hypot(barrelCenterX - p.x, barrelCenterY - p.y) <= 76;
+        if (!skipCloseBarrel) {
+          const pk = `${bc},${br}`;
+          if (!pr.hitBarrels?.includes(pk)) {
+            pr.hitBarrels?.push(pk);
+            this.hitDestructibleAtWorld(pr.x, pr.y, pr.damage);
+          }
         }
       }
 
@@ -4253,9 +4470,10 @@ export class GameEngine {
           this.spawnBurst(pr.x, pr.y, pr.color, 3, 55, 'spark');
           continue;
         } else {
-          // Cursed Rust Borrow-Checker: wall miss without hitting any enemy drains Hype!
-          if (pr.fromPlayer && p.synergy.rustBorrow && tile === 'wall' && !(pr.hitIds && pr.hitIds.length > 0)) {
+          // Cursed Rust Borrow-Checker: true wall miss (never hit any enemy) drains ADHS!
+          if (pr.fromPlayer && p.synergy.rustBorrow && tile === 'wall' && (!pr.hitIds || pr.hitIds.length === 0)) {
             p.hypeMeter = Math.max(0, p.hypeMeter - 8);
+            this.hypeDrainFlashTimer = 0.45;
             if (this.rustBorrowWarnTimer <= 0) {
               this.rustBorrowWarnTimer = 0.8;
               this.addFloatingText(
@@ -4325,8 +4543,11 @@ export class GameEngine {
 
             if (pr.isRing && pr.hitCooldowns) {
               pr.hitCooldowns[e.id] = 0.21;
+              if (!pr.hitIds) pr.hitIds = [];
+              if (!pr.hitIds.includes(e.id)) pr.hitIds.push(e.id);
             } else if (pr.piercing) {
-              pr.hitIds?.push(e.id);
+              if (!pr.hitIds) pr.hitIds = [];
+              pr.hitIds.push(e.id);
             } else {
               consumed = true;
               break;
@@ -4732,7 +4953,8 @@ export class GameEngine {
     p.invulnTimer = 1.05;
     p.squashX = 1.25;
     p.squashY = 0.78;
-    // Taking a hit drains ADHS / Space-Trip Hype momentum!
+    // Taking a hit drains ADHS / Space-Trip momentum!
+    const hadHype = p.spaceTripTimer > 0 || p.overdriveTimer > 0 || p.hypeMeter > 0;
     if (p.spaceTripTimer > 0) {
       p.spaceTripTimer = Math.max(0, p.spaceTripTimer - 0.8);
       if (p.spaceTripTimer <= 0) this.syncRoomMusic();
@@ -4745,6 +4967,9 @@ export class GameEngine {
           : Math.min(100, (p.overdriveTimer / 6.5) * 100);
     } else {
       p.hypeMeter = Math.max(0, p.hypeMeter - 15);
+    }
+    if (hadHype) {
+      this.hypeDrainFlashTimer = 0.45;
     }
     this.tookDamageInBossRoom = true;
     this.killerName = sourceName;
@@ -4825,6 +5050,7 @@ export class GameEngine {
     if (p.redHearts + p.shieldHearts <= 0) {
       // Dramatic 0.78s Death Slow-Mo before showing Death Dossier!
       this.dyingPlayerTimer = 0.78;
+      clearRunSnapshot();
       this.audio.setMusicContext('off');
       this.audio.playGameOver();
       this.spawnBurst(p.x, p.y, '#46e83a', 26, 150, 'shard');
@@ -5132,10 +5358,10 @@ export class GameEngine {
           nearestPrompt = {
             title: 'Mutagen-Kapsel',
             tag: 'MUTATIONS-LABOR',
-            subtitle: 'Zerschmettern: vernichtet alle Fluch-Podeste für +7◉ & +45 Hype!',
-            priceText: 'GRATIS',
+            subtitle: 'Zerschmettern: vernichtet alle Fluch-Podeste für +45 ADHS & +7◉!',
+            priceText: undefined,
             canAfford: true,
-            actionLabel: 'ZERSCHMETTERN',
+            actionLabel: 'KAPSEL ZERSCHMETTERN',
             accentColor: '#c46bff',
             targetId: m.id,
             targetKind: 'machine',
@@ -5331,8 +5557,13 @@ export class GameEngine {
     }
 
     this.activeInspect = nearestPrompt;
+    let machineSig = '';
+    if (nearestPrompt?.targetKind === 'machine') {
+      const m = this.room.machines.find((x) => x.id === nearestPrompt.targetId);
+      if (m) machineSig = `${m.uses}:${m.broken ? 1 : 0}`;
+    }
     const sig = nearestPrompt
-      ? `${nearestPrompt.targetKind}:${nearestPrompt.targetId}:${nearestPrompt.canAfford}:${nearestPrompt.priceText ?? ''}:${nearestPrompt.statHint ?? ''}:${nearestPrompt.isCursed ? 1 : 0}:${Math.round((nearestPrompt.holdProgress ?? 0) * 10)}`
+      ? `${nearestPrompt.targetKind}:${nearestPrompt.targetId}:${nearestPrompt.canAfford}:${nearestPrompt.priceText ?? ''}:${nearestPrompt.subtitle}:${nearestPrompt.statHint ?? ''}:${nearestPrompt.isCursed ? 1 : 0}:${machineSig}:${Math.round((nearestPrompt.holdProgress ?? 0) * 10)}`
       : '';
     if (sig !== this.lastInspectSig) {
       this.lastInspectSig = sig;
@@ -5550,14 +5781,24 @@ export class GameEngine {
           itemId,
           taken: false,
         });
+        const spawnedName =
+          itemKind === 'passive'
+            ? (PASSIVE_BY_ID[itemId]?.name ?? 'Fluch-Artefakt')
+            : (ACTIVE_BY_ID[itemId]?.name ?? 'Spezial-Artefakt');
         this.spawnBurst(safe.x, safe.y, '#c46bff', 14, 110, 'spark');
-        this.addFloatingText(m.x, m.y - 22, 'FLUCH-SCHMIEDE!!', '#c46bff', 1.2);
+        this.addFloatingText(m.x, m.y - 22, 'FLUCH-BEUTE!', '#c46bff', 1.2);
+        this.callbacks.onToast({
+          title: 'SCHROTT-SCHMELZE!',
+          subtitle: `Fluch-Podest geschmiedet: ${spawnedName}`,
+          duration: 2.2,
+        });
       } else if (roll < 0.67) {
         if (this.rng.chance(0.5)) {
+          const trinket = this.rng.pick(TRINKETS);
           this.room.pickups.push({
             id: allocEntityId(),
             kind: 'trinket',
-            trinketId: this.rng.pick(TRINKETS).id,
+            trinketId: trinket.id,
             x: m.x,
             y: m.y + 22,
             vx: this.rng.float(-42, 42),
@@ -5565,12 +5806,18 @@ export class GameEngine {
             pickupDelay: 0.25,
             bobPhase: 0,
           });
-          this.addFloatingText(m.x, m.y - 22, 'RELIKT GESCHMOLZEN!', '#b7ff4a', 1.15);
+          this.addFloatingText(m.x, m.y - 22, 'SCHROTT-FUND!', '#b7ff4a', 1.15);
+          this.callbacks.onToast({
+            title: 'SCHROTT-SCHMELZE!',
+            subtitle: `Relikt geschmolzen: ${trinket.name} (${trinket.subtitle})`,
+            duration: 2.2,
+          });
         } else {
+          const chip = this.rng.pick(CHIPS);
           this.room.pickups.push({
             id: allocEntityId(),
             kind: 'chip',
-            chipId: this.rng.pick(CHIPS).id,
+            chipId: chip.id,
             x: m.x,
             y: m.y + 22,
             vx: this.rng.float(-42, 42),
@@ -5578,16 +5825,31 @@ export class GameEngine {
             pickupDelay: 0.25,
             bobPhase: 0,
           });
-          this.addFloatingText(m.x, m.y - 22, 'CHIP GESCHMOLZEN!', '#f4cc3e', 1.15);
+          this.addFloatingText(m.x, m.y - 22, 'SCHROTT-FUND!', '#f4cc3e', 1.15);
+          this.callbacks.onToast({
+            title: 'SCHROTT-SCHMELZE!',
+            subtitle: `Chip geschmolzen: ${chip.name} (${chip.subtitle})`,
+            duration: 2.2,
+          });
         }
       } else {
         this.audio.playPickup('item');
         if (this.rng.chance(0.5)) {
           p.damage += 0.8;
-          this.addFloatingText(m.x, m.y - 22, '+0.8 DMG SCHMELZE!', '#ffe03d', 1.2);
+          this.addFloatingText(m.x, m.y - 22, '+0,8 DMG GESCHMOLZEN!', '#ffe03d', 1.2);
+          this.callbacks.onToast({
+            title: 'SCHROTT-SCHMELZE!',
+            subtitle: 'Dauerhaft +0,8 Schaden geschmiedet!',
+            duration: 2.2,
+          });
         } else {
           p.fireRate += 0.6;
-          this.addFloatingText(m.x, m.y - 22, '+0.6 FEUER SCHMELZE!', '#9aff4d', 1.2);
+          this.addFloatingText(m.x, m.y - 22, '+0,6/s FEUER GESCHMOLZEN!', '#9aff4d', 1.2);
+          this.callbacks.onToast({
+            title: 'SCHROTT-SCHMELZE!',
+            subtitle: 'Dauerhaft +0,6/s Feuerrate geschmiedet!',
+            duration: 2.2,
+          });
         }
       }
 
@@ -5624,7 +5886,7 @@ export class GameEngine {
       this.audio.playExplosion();
       this.triggerShake(0.26, 6.5);
       this.spawnBurst(m.x, m.y, '#c46bff', 22, 160, 'spark');
-      this.addFloatingText(m.x, m.y - 24, '+7◉ · +45 HYPE!', '#f4cc3e', 1.25);
+      this.addFloatingText(m.x, m.y - 24, '+45 ADHS · +7◉!', '#f4cc3e', 1.25);
       this.addSpeechBubble(p.x, p.y - 34, '„Feige, aber klug!“', true, 'vex');
       this.callbacks.onStateDirty();
     }
@@ -6232,8 +6494,10 @@ export class GameEngine {
       this.audio.playDoorOpen();
       this.syncRoomMusic();
 
-      if ((r.type === 'combat' || r.type === 'warp_arena') && Math.random() < 0.35) {
-        this.addSpeechBubble(this.player.x, this.player.y - 30, pickRandom(ROOM_CLEAR_QUOTES), true, 'vex');
+      const clearChance = this.player.charId === 'ferris_9000' ? 0.55 : 0.35;
+      if ((r.type === 'combat' || r.type === 'warp_arena') && Math.random() < clearChance) {
+        const barkPool = this.player.charId === 'ferris_9000' ? FERRIS_RUST_BARKS : ROOM_CLEAR_QUOTES;
+        this.addSpeechBubble(this.player.x, this.player.y - 30, this.pickPlayerBark(barkPool), true, 'vex');
       }
 
       // Recharge Active Item (+1, plus chance for +2 with Dual Battery / Rusty Cell!)
@@ -6291,10 +6555,10 @@ export class GameEngine {
           taken: false,
         });
         this.spawnBurst(cx, cy, '#c46bff', 22, 155, 'spark');
-        this.addFloatingText(cx, cy - 28, '+50 HYPE · WARP-BEUTE!', '#ffe03d', 1.2);
+        this.addFloatingText(cx, cy - 28, '+50 ADHS · WARP-BEUTE!', '#ffe03d', 1.2);
         this.callbacks.onToast({
           title: 'WARP-ARENA GEMEISTERT!',
-          subtitle: '+50 Hype & garantiertes Dimensions-Artefakt freigeschaltet!',
+          subtitle: '+50 ADHS & garantiertes Dimensions-Artefakt freigeschaltet!',
           quote: '„Vortex gezähmt — Zeit für den Hauptgewinn!“',
           duration: 2.7,
         });
@@ -6404,6 +6668,13 @@ export class GameEngine {
       );
       if (dir) {
         this.audio.playSecretFound();
+        this.addFloatingText(
+          ROOM_WIDTH * 0.5,
+          ROOM_HEIGHT * 0.24,
+          kind === 'allianz' ? 'ALLIANZ-TRESOR OFFEN!' : 'PAKT-RAUM OFFEN!',
+          kind === 'allianz' ? '#3ad7f2' : '#ff47d1',
+          1.25
+        );
         this.callbacks.onToast({
           title: kind === 'allianz' ? 'ALLIANZ-TRESOR GEÖFFNET!' : 'PAKT-RAUM GEÖFFNET!',
           subtitle:
@@ -6414,6 +6685,17 @@ export class GameEngine {
           duration: 3.4,
         });
       }
+    }
+
+    // Dimension 1 Boss Clear: intercepted [ZENSIERT] ANDRE radio teaser!
+    if (this.floor.dimension === 1) {
+      this.audio.playRadioStatic();
+      this.callbacks.onToast({
+        title: 'ABGEHÖRTER FUNK: ANDRE',
+        subtitle: 'Dimension ANDRE-01 · Sicherheitsstufe [ZENSIERT]',
+        quote: '„Netter Versuch im Keller, Vex — mein [ZENSIERT] wartet oben auf dich!“',
+        duration: 3.8,
+      });
     }
   }
 
@@ -6546,7 +6828,7 @@ export class GameEngine {
             title: mutInfo ? `WARP-ARENA · ${mutInfo.name}` : 'WARP-ARENA!',
             subtitle: mutInfo
               ? `Zentraler Gravity-Vortex aktiv! ${mutInfo.desc}`
-              : 'Zentraler Gravity-Vortex! Überlebe für +50 Hype & ein Bonus-Artefakt!',
+              : 'Zentraler Gravity-Vortex! Überlebe für +50 ADHS & ein Bonus-Artefakt!',
             quote: '„Schwerkraft im Mixer — bloß nicht reinziehen lassen!“',
             duration: 2.9,
           });
@@ -6554,7 +6836,7 @@ export class GameEngine {
         if (Math.random() < 0.55) {
           const barker = nextRoom.enemies[Math.floor(Math.random() * nextRoom.enemies.length)];
           if (barker) {
-            this.addSpeechBubble(barker.x, barker.y - 24, pickRandom(ENEMY_BARK_QUOTES), false, 'enemy');
+            this.addSpeechBubble(barker.x, barker.y - 24, this.pickEnemyBark(ENEMY_BARK_QUOTES), false, 'enemy');
           }
         }
       } else {
@@ -6570,7 +6852,7 @@ export class GameEngine {
         if (nextRoom.type === 'combat' && Math.random() < 0.55) {
           const barker = nextRoom.enemies[Math.floor(Math.random() * nextRoom.enemies.length)];
           if (barker) {
-            this.addSpeechBubble(barker.x, barker.y - 24, pickRandom(ENEMY_BARK_QUOTES), false, 'enemy');
+            this.addSpeechBubble(barker.x, barker.y - 24, this.pickEnemyBark(ENEMY_BARK_QUOTES), false, 'enemy');
           }
         }
       }
@@ -6598,7 +6880,7 @@ export class GameEngine {
         this.shopGreetingShown.add(nextRoom.key);
         this.callbacks.onToast({
           title: 'MUTATIONS-LABOR',
-          subtitle: 'Wähle 1 von 2 VERFLUCHTEN Items — oder zerschmettere die Kapsel für +7◉ & +45 Hype!',
+          subtitle: 'Wähle 1 von 2 VERFLUCHTEN Items — oder zerschmettere die Kapsel für +45 ADHS & +7◉!',
           quote: '„Zweimal überlegen? Pff, erst schlucken, dann mutieren!“',
           duration: 3.0,
         });
@@ -6745,6 +7027,7 @@ export class GameEngine {
       passiveIds: [...this.player.passiveIds],
       charId: this.player.charId,
       killerName: won ? undefined : this.killerName,
+      deathQuote: won ? undefined : this.pickDeathQuote(DEATH_QUOTES),
       newUnlocks,
     };
 

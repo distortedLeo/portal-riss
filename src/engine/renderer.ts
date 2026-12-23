@@ -1138,25 +1138,25 @@ export class CartoonRenderer {
       ctx.restore();
     }
 
-    // Hanging Neon "SCHROTT-SCHMELZE" Sign mounted cleanly on North Wall clear of North Door!
+    // Neon "SCHROTT-SCHMELZE" Sign tucked cleanly beside the furnace (clear of top room-entry toasts!)
     ctx.save();
     ctx.fillStyle = '#180d07';
     ctx.strokeStyle = flicker > 0.6 ? '#ff8a29' : '#8c4412';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.roundRect(252, 40, 114, 17, 4.5);
+    ctx.roundRect(256, 152, 114, 17, 4.5);
     ctx.fill();
     ctx.stroke();
     ctx.font = '800 8px "Chakra Petch", monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = flicker > 0.6 ? '#ffd87a' : '#9c6c3e';
-    ctx.fillText('SCHROTT-SCHMELZE', 309, 51.5);
+    ctx.fillText('SCHROTT-SCHMELZE', 313, 163.5);
     ctx.restore();
 
     ctx.font = '700 9.5px "Chakra Petch", monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(255, 184, 92, 0.56)';
-    ctx.fillText('SCHROTT-SCHMELZE · ALTE ITEMS EINSCHMELZEN!', ROOM_WIDTH * 0.5, ry + rh + 16);
+    ctx.fillText('SCHROTT-SCHMELZE · 6◉ CHAOS-OFEN!', ROOM_WIDTH * 0.5, ry + rh + 16);
     ctx.restore();
   }
 
@@ -1438,7 +1438,7 @@ export class CartoonRenderer {
     }
 
     if (m.kind === 'mutator_pod') {
-      // Glowing Purple-Lime Glass DNA Chamber with Bubbling Helix & "CRUSH!" tag!
+      // Glowing Purple-Lime Glass DNA Chamber with Bubbling Helix & "KAPUTT!" tag!
       // Soft bio-violet ambient glow behind chamber
       if (!m.broken) {
         ctx.save();
@@ -1530,12 +1530,12 @@ export class CartoonRenderer {
       ctx.fill();
       ctx.stroke();
 
-      // Bold "CRUSH!" tag
+      // Bold "KAPUTT!" tag
       ctx.font = '800 8.5px "Chakra Petch", monospace';
       ctx.textAlign = 'center';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 3;
-      const podTag = m.broken ? 'KAPUTT' : 'CRUSH!';
+      const podTag = m.broken ? 'LEER' : 'KAPUTT!';
       ctx.strokeText(podTag, m.x, m.y + 16.5);
       ctx.fillStyle = m.broken ? '#98a6ad' : '#d2ff57';
       ctx.fillText(podTag, m.x, m.y + 16.5);
@@ -5985,6 +5985,21 @@ export class CartoonRenderer {
         }
       }
 
+      // High-contrast pulsing bright white outer danger halo on enemy bullets during SPACE-TRIP!
+      if (!pr.fromPlayer && game.player.spaceTripTimer > 0) {
+        const tripPulse = 0.78 + 0.22 * Math.sin(game.time * 18 + pr.id);
+        const haloRadius =
+          pr.isRing && pr.ringRadius ? Math.max(2, pr.ringRadius + 4) : Math.max(2, pr.radius + 3);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, baseAlpha * tripPulse));
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(pr.x, py, haloRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Homing halo ring for player projectiles (applies to custom visualStyles too!)
       if (pr.fromPlayer && pr.homing && !pr.isRing) {
         ctx.globalAlpha = baseAlpha;
@@ -6061,10 +6076,12 @@ export class CartoonRenderer {
       const rx = Math.max(4, pd.radius);
       const ry = Math.max(3, pd.radius * 0.78);
       const seed = Math.round(pd.x * 0.7 + pd.y * 1.3);
+      const isEnemyHazard = !pd.fromPlayer;
 
-      // Build organic wavy cartoon puddle contour
+      // Build organic wavy cartoon puddle contour (+ slightly expanded outer rim for enemy hazards)
       const segs = 12;
       const pts: Array<{ x: number; y: number }> = [];
+      const outerPts: Array<{ x: number; y: number }> = [];
       for (let i = 0; i < segs; i++) {
         const a = (i * Math.PI * 2) / segs;
         const wob = 1 + Math.sin(a * 3 + seed) * 0.13 + Math.cos(a * 5 - seed + game.time * 1.6) * 0.06;
@@ -6072,6 +6089,12 @@ export class CartoonRenderer {
           x: pd.x + Math.cos(a) * rx * wob,
           y: pd.y + Math.sin(a) * ry * wob,
         });
+        if (isEnemyHazard) {
+          outerPts.push({
+            x: pd.x + Math.cos(a) * (rx * wob + 2.6),
+            y: pd.y + Math.sin(a) * (ry * wob + 2.6),
+          });
+        }
       }
 
       ctx.save();
@@ -6091,7 +6114,7 @@ export class CartoonRenderer {
       ctx.fill();
 
       // Inner contrasting toxic rim
-      ctx.strokeStyle = pd.fromPlayer ? 'rgba(20, 92, 24, 0.42)' : 'rgba(130, 18, 28, 0.42)';
+      ctx.strokeStyle = pd.fromPlayer ? 'rgba(20, 92, 24, 0.42)' : 'rgba(130, 18, 28, 0.48)';
       ctx.lineWidth = 4.2;
       ctx.stroke();
 
@@ -6099,6 +6122,33 @@ export class CartoonRenderer {
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2.8;
       ctx.stroke();
+
+      // Unmistakable pulsing crimson-amber hazard border right outside INK contour for lethal enemy puddles!
+      if (isEnemyHazard) {
+        const blink = Math.floor(game.time * 6.5 + seed * 0.3) % 2 === 0;
+        const hazardCol = blink ? '#ff2e63' : '#ffe03d';
+        ctx.save();
+        ctx.beginPath();
+        const oFirstMidX = (outerPts[segs - 1].x + outerPts[0].x) * 0.5;
+        const oFirstMidY = (outerPts[segs - 1].y + outerPts[0].y) * 0.5;
+        ctx.moveTo(oFirstMidX, oFirstMidY);
+        for (let i = 0; i < segs; i++) {
+          const next = outerPts[(i + 1) % segs];
+          const midX = (outerPts[i].x + next.x) * 0.5;
+          const midY = (outerPts[i].y + next.y) * 0.5;
+          ctx.quadraticCurveTo(outerPts[i].x, outerPts[i].y, midX, midY);
+        }
+        ctx.closePath();
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha * 0.32));
+        ctx.strokeStyle = hazardCol;
+        ctx.lineWidth = 5.2;
+        ctx.stroke();
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha * 1.15));
+        ctx.strokeStyle = hazardCol;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Glossy specular crescent highlight on upper-left surface
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
@@ -6113,19 +6163,32 @@ export class CartoonRenderer {
       ctx.arc(pd.x - rx * 0.18, pd.y - ry * 0.54, Math.max(1.5, Math.min(2.6, rx * 0.08)), 0, Math.PI * 2);
       ctx.fill();
 
-      // Animated rising toxic bubbles (strictly clamped >= 1.5 radius!)
-      const bubbleCount = rx >= 18 ? 4 : 3;
+      // Animated rising toxic bubbles (strictly clamped >= 1.5 radius; extra bright glowing bubbles for enemy hazards!)
+      const bubbleCount = isEnemyHazard ? (rx >= 18 ? 5 : 4) : rx >= 18 ? 4 : 3;
       for (let k = 0; k < bubbleCount; k++) {
         const phase = (game.time * 1.15 + seed * 0.17 + k * 0.31) % 1;
         const ang = seed + k * 2.15;
         const dist = (0.22 + ((k * 0.23) % 0.42)) * rx;
         const bx = pd.x + Math.cos(ang) * dist;
         const by = pd.y + Math.sin(ang) * dist * 0.62 - phase * 6.5;
-        const br = Math.max(1.5, (2.1 + (k % 2) * 1.35) * Math.sin(phase * Math.PI));
-        const bAlpha = Math.max(0, Math.min(1, alpha * (1 - phase * 0.35)));
+        const br = Math.max(
+          1.5,
+          ((isEnemyHazard ? 2.4 : 2.1) + (k % 2) * (isEnemyHazard ? 1.45 : 1.35)) * Math.sin(phase * Math.PI)
+        );
+        const bAlpha = Math.max(
+          0,
+          Math.min(1, alpha * (isEnemyHazard ? 1.18 : 1) * (1 - phase * (isEnemyHazard ? 0.25 : 0.35)))
+        );
         ctx.save();
+        if (isEnemyHazard) {
+          ctx.globalAlpha = Math.max(0, Math.min(1, bAlpha * 0.45));
+          ctx.fillStyle = k % 2 === 0 ? '#ffe03d' : '#ff2e63';
+          ctx.beginPath();
+          ctx.arc(bx, by, Math.max(1.5, br + 2.2), 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.globalAlpha = bAlpha;
-        ctx.fillStyle = pd.fromPlayer ? '#d2ff75' : '#ffc29e';
+        ctx.fillStyle = pd.fromPlayer ? '#d2ff75' : k % 2 === 0 ? '#fff06b' : '#ff8c42';
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.4;
         ctx.beginPath();
@@ -6134,7 +6197,7 @@ export class CartoonRenderer {
         ctx.stroke();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(bx - br * 0.28, by - br * 0.28, Math.max(1, br * 0.32), 0, Math.PI * 2);
+        ctx.arc(bx - br * 0.28, by - br * 0.28, Math.max(1, br * 0.34), 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -6271,13 +6334,75 @@ export class CartoonRenderer {
     }
   }
 
+  private wrapSpeechBubbleLines(ctx: CanvasRenderingContext2D, text: string, maxLineWidth: number): string[] {
+    const trimmed = text.trim();
+    if (!trimmed) return [''];
+    if (ctx.measureText(trimmed).width <= maxLineWidth) return [trimmed];
+
+    const words = trimmed.split(/\s+/).filter(Boolean);
+    if (words.length <= 1) return [trimmed];
+
+    // Prefer a balanced 2-line split where both lines fit cleanly within maxLineWidth
+    let bestPair: [string, string] | null = null;
+    let bestMaxW = Number.POSITIVE_INFINITY;
+    for (let i = 1; i < words.length; i++) {
+      const l1 = words.slice(0, i).join(' ');
+      const l2 = words.slice(i).join(' ');
+      const w1 = ctx.measureText(l1).width;
+      const w2 = ctx.measureText(l2).width;
+      if (w1 <= maxLineWidth && w2 <= maxLineWidth) {
+        const m = Math.max(w1, w2);
+        if (m < bestMaxW) {
+          bestMaxW = m;
+          bestPair = [l1, l2];
+        }
+      }
+    }
+    if (bestPair) return bestPair;
+
+    // Fallback for extra-long barks: pack line 1, then line 2 with clean ellipsis if truncated
+    let line1 = words[0];
+    let idx = 1;
+    while (idx < words.length) {
+      const cand = `${line1} ${words[idx]}`;
+      if (ctx.measureText(cand).width > maxLineWidth) break;
+      line1 = cand;
+      idx++;
+    }
+
+    if (idx >= words.length) return [line1];
+
+    let line2 = words[idx];
+    idx++;
+    let truncated = false;
+    while (idx < words.length) {
+      const cand = `${line2} ${words[idx]}`;
+      if (ctx.measureText(cand).width > maxLineWidth) {
+        truncated = true;
+        break;
+      }
+      line2 = cand;
+      idx++;
+    }
+    if (truncated || ctx.measureText(line2).width > maxLineWidth) {
+      let clipped = line2;
+      while (clipped.length > 1 && ctx.measureText(`${clipped}…`).width > maxLineWidth) {
+        clipped = clipped.slice(0, -1).trimEnd();
+      }
+      line2 = `${clipped}…`;
+    }
+    return [line1, line2];
+  }
+
   private drawSpeechBubbles(ctx: CanvasRenderingContext2D, game: GameEngine): void {
     const minLeft = TILE_SIZE + 8;
     const maxRight = ROOM_WIDTH - TILE_SIZE - 8;
-    const maxBubbleW = maxRight - minLeft;
+    const maxLineWidth = 178;
+    const padX = 18;
+    const maxBubbleW = Math.min(maxRight - minLeft, maxLineWidth + padX);
 
     for (const sb of game.speechBubbles) {
-      const a = Math.max(0, Math.min(1, (sb.ttl / Math.max(0.01, sb.maxTtl)) * 2.2));
+      const alpha = Math.max(0, Math.min(1, sb.ttl < 0.25 ? sb.ttl / 0.25 : 0.96));
       const speaker = sb.speaker ?? 'vex';
       const isAndre = speaker === 'andre';
       const isBlorg = speaker === 'blorg';
@@ -6295,12 +6420,18 @@ export class CartoonRenderer {
       const textCol = isAndre ? '#ffe03d' : INK;
 
       ctx.save();
-      ctx.globalAlpha = a;
+      ctx.globalAlpha = alpha;
       ctx.font = isAndre ? '800 10.5px "Chakra Petch", "Fredoka", sans-serif' : '700 10px "Fredoka", sans-serif';
-      const w = Math.min(maxBubbleW, Math.max(70, ctx.measureText(sb.text).width + 20));
-      const h = 21;
+      const lines = this.wrapSpeechBubbleLines(ctx, sb.text, maxLineWidth);
+      let widest = 0;
+      for (const line of lines) {
+        widest = Math.max(widest, ctx.measureText(line).width);
+      }
+      const w = Math.min(maxBubbleW, Math.max(68, Math.min(maxLineWidth, widest) + padX));
+      const lineHeight = 12.5;
+      const h = lines.length > 1 ? 34 : 22;
       const bx = Math.max(minLeft + w * 0.5, Math.min(maxRight - w * 0.5, sb.x));
-      const by = Math.max(TILE_SIZE + 26, Math.min(ROOM_HEIGHT - TILE_SIZE - 12, sb.y));
+      const by = Math.max(TILE_SIZE + h + 6, Math.min(ROOM_HEIGHT - TILE_SIZE - 12, sb.y));
       const left = bx - w * 0.5;
       const top = by - h - 3;
       const tailX = Math.max(left + 13, Math.min(left + w - 13, sb.x));
@@ -6309,7 +6440,7 @@ export class CartoonRenderer {
       // Outer dark ink halo behind Andre's gold-bordered bubble for ultra readability
       if (isAndre) {
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 4.8;
+        ctx.lineWidth = 5.2;
         ctx.lineJoin = 'round';
         ctx.beginPath();
         ctx.moveTo(tailX - 5, top + h - 1);
@@ -6325,7 +6456,7 @@ export class CartoonRenderer {
       // Pointer tail outline + fill
       ctx.fillStyle = fillCol;
       ctx.strokeStyle = borderCol;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.6;
       ctx.lineJoin = 'round';
       ctx.beginPath();
       ctx.moveTo(tailX - 5, top + h - 1.5);
@@ -6335,7 +6466,7 @@ export class CartoonRenderer {
       ctx.fill();
       ctx.stroke();
 
-      // Main comic bubble body
+      // Main solid high-contrast comic bubble body with crisp 2.6px INK border
       ctx.beginPath();
       ctx.roundRect(left, top, w, h, 8);
       ctx.fill();
@@ -6346,7 +6477,7 @@ export class CartoonRenderer {
         ctx.strokeStyle = innerAccent;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.roundRect(left + 2.2, top + 2.2, Math.max(8, w - 4.4), h - 4.4, 6);
+        ctx.roundRect(left + 2.3, top + 2.3, Math.max(8, w - 4.6), h - 4.6, 6);
         ctx.stroke();
       }
 
@@ -6359,10 +6490,16 @@ export class CartoonRenderer {
       ctx.closePath();
       ctx.fill();
 
-      // Crisp centered speaker text clamped inside bubble width
+      // Crisp centered 1- or 2-line speaker text clamped inside bubble width
       ctx.fillStyle = textCol;
       ctx.textAlign = 'center';
-      ctx.fillText(sb.text, bx, top + 14, Math.max(20, w - 12));
+      const maxTextW = Math.max(20, w - 12);
+      if (lines.length === 1) {
+        ctx.fillText(lines[0], bx, top + 14.5, maxTextW);
+      } else {
+        ctx.fillText(lines[0], bx, top + 13.5, maxTextW);
+        ctx.fillText(lines[1], bx, top + 13.5 + lineHeight, maxTextW);
+      }
       ctx.restore();
     }
   }
@@ -6460,14 +6597,15 @@ export class CartoonRenderer {
       ctx.restore();
     }
 
-    // Tier-2 SPACE-TRIP 9000! / LSD Prism / Mirror Brain Psychedelic Rainbow Warp-Tunnel!
+    // Tier-2 SPACE-TRIP 9000! / LSD Prism / Mirror Brain Rim-Constrained Psychedelic Rainbow Warp!
     const isSpaceTrip = game.player.spaceTripTimer > 0;
     const isTrippy = isSpaceTrip || mut === 'lsd_prism' || Boolean(game.player.synergy.mirrorBrain);
     if (isTrippy) {
-      const tripPower = isSpaceTrip ? 1.0 : mut === 'lsd_prism' ? 0.68 : 0.46;
+      const tripPower = isSpaceTrip ? 1.0 : mut === 'lsd_prism' ? 0.85 : 0.56;
       const cx = ROOM_WIDTH * 0.5;
       const cy = ROOM_HEIGHT * 0.5;
       const rot = game.time * (isSpaceTrip ? 2.1 : 0.95);
+      const tick = Math.max(0, Math.floor(game.time * 18));
       const count = 28;
 
       ctx.save();
@@ -6475,34 +6613,34 @@ export class CartoonRenderer {
       for (let i = 0; i < count; i++) {
         const ang = (i * Math.PI * 2) / count + rot;
         const hue = (game.time * (isSpaceTrip ? 280 : 130) + i * (360 / count)) % 360;
-        const wave = Math.sin(game.time * 9 + i * 1.3) * 16;
-        const innerR = Math.max(185, (isSpaceTrip ? 202 : 218) + wave);
-        const outerR = 365;
-        const midAng = ang + (isSpaceTrip ? 0.14 : 0.08);
+        const innerR = 252 + ((i * 37 + tick * 19) % 24);
+        const outerR = 370;
+        const midAng = ang + (isSpaceTrip ? 0.1 : 0.06);
         const midR = (innerR + outerR) * 0.52;
 
-        // Rotating HSV neon warp-ribbon
-        ctx.globalAlpha = clampAlpha((i % 2 === 0 ? 0.48 : 0.34) * tripPower);
+        // Rim-constrained HSV neon warp-ribbon (outer 14% rim only, opacity 0.34..0.44!)
+        const rayAlpha = i % 3 === 0 ? 0.44 : i % 2 === 0 ? 0.39 : 0.34;
+        ctx.globalAlpha = clampAlpha(rayAlpha * tripPower);
         ctx.strokeStyle = `hsl(${hue}, 96%, 60%)`;
-        ctx.lineWidth = i % 3 === 0 ? 4.2 : 2.2;
+        ctx.lineWidth = i % 3 === 0 ? 3.8 : 2.1;
         ctx.beginPath();
         ctx.moveTo(cx + Math.cos(ang) * innerR, cy + Math.sin(ang) * innerR);
         ctx.quadraticCurveTo(
           cx + Math.cos(midAng) * midR,
           cy + Math.sin(midAng) * midR,
-          cx + Math.cos(ang + 0.2) * outerR,
-          cy + Math.sin(ang + 0.2) * outerR
+          cx + Math.cos(ang + 0.16) * outerR,
+          cy + Math.sin(ang + 0.16) * outerR
         );
         ctx.stroke();
 
-        // Crisp white-core star-streak every 4th ribbon
+        // Subtle rim-only star-streak every 4th ribbon (never competes with enemy bullet halos!)
         if (i % 4 === 0) {
-          const streakShift = ((game.time * 1.8 + i * 0.17) % 1);
-          const sR1 = innerR + streakShift * 65;
-          const sR2 = sR1 + 26;
-          ctx.globalAlpha = clampAlpha(0.62 * tripPower);
+          const streakShift = (game.time * 1.8 + i * 0.17) % 1;
+          const sR1 = innerR + streakShift * 54;
+          const sR2 = Math.min(outerR, sR1 + 22);
+          ctx.globalAlpha = clampAlpha(0.42 * tripPower);
           ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1.6;
+          ctx.lineWidth = 1.4;
           ctx.beginPath();
           ctx.moveTo(cx + Math.cos(ang) * sR1, cy + Math.sin(ang) * sR1);
           ctx.lineTo(cx + Math.cos(ang) * sR2, cy + Math.sin(ang) * sR2);
@@ -6510,22 +6648,22 @@ export class CartoonRenderer {
         }
       }
 
-      // Rotating prismatic tunnel edge rings (well outside center playfield!)
+      // Rotating prismatic tunnel edge rings pushed cleanly to outer rim!
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(-rot * 1.2);
       ctx.setLineDash([20, 14]);
-      ctx.globalAlpha = clampAlpha(0.32 * tripPower);
+      ctx.globalAlpha = clampAlpha(0.24 * tripPower);
       ctx.strokeStyle = `hsl(${(game.time * 240) % 360}, 95%, 62%)`;
-      ctx.lineWidth = 3.2;
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
-      ctx.arc(0, 0, Math.max(10, 232), 0, Math.PI * 2);
+      ctx.arc(0, 0, Math.max(10, 264), 0, Math.PI * 2);
       ctx.stroke();
       ctx.rotate(rot * 2.1);
       ctx.strokeStyle = `hsl(${(game.time * 240 + 180) % 360}, 95%, 64%)`;
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(0, 0, Math.max(10, 254), 0, Math.PI * 2);
+      ctx.arc(0, 0, Math.max(10, 286), 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
@@ -6544,23 +6682,23 @@ export class CartoonRenderer {
       ctx.lineWidth = isSpaceTrip ? 5 : 3.5;
       ctx.strokeRect(0, splitOff, ROOM_WIDTH, ROOM_HEIGHT);
 
-      // Subtle trippy starfield sparkles around the outer border band!
+      // Subtle trippy starfield sparkles strictly in outer 14% border band!
       for (let i = 0; i < 16; i++) {
         const sAng = i * 2.39996 + game.time * 0.35;
-        const bandR = 178 + (i % 4) * 26;
+        const bandR = 258 + (i % 4) * 18;
         const sx = cx + Math.cos(sAng) * bandR;
-        const sy = cy + Math.sin(sAng) * bandR * 1.15;
+        const sy = cy + Math.sin(sAng) * bandR;
         const tw = Math.max(0, Math.sin(game.time * 7.5 + i * 1.9));
         if (tw < 0.2) continue;
-        const sr = Math.max(1, (2.2 + (i % 3) * 1.1) * tw);
-        ctx.globalAlpha = clampAlpha(tw * 0.72 * tripPower);
+        const sr = Math.max(1, (2.0 + (i % 3) * 0.9) * tw);
+        ctx.globalAlpha = clampAlpha(tw * 0.52 * tripPower);
         ctx.strokeStyle = i % 2 === 0 ? '#ffffff' : `hsl(${(game.time * 300 + i * 55) % 360}, 95%, 72%)`;
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.moveTo(sx - sr * 1.6, sy);
-        ctx.lineTo(sx + sr * 1.6, sy);
-        ctx.moveTo(sx, sy - sr * 1.6);
-        ctx.lineTo(sx, sy + sr * 1.6);
+        ctx.moveTo(sx - sr * 1.5, sy);
+        ctx.lineTo(sx + sr * 1.5, sy);
+        ctx.moveTo(sx, sy - sr * 1.5);
+        ctx.lineTo(sx, sy + sr * 1.5);
         ctx.stroke();
       }
 

@@ -2,13 +2,19 @@ import { CHARACTERS } from '../content/characters';
 import { MUTATOR_INFO } from '../content/dialogue';
 import { ENEMY_DEFS } from '../content/enemies';
 import type { GameEngine } from '../engine/game';
-import type { CharacterId, EnemyKind, InspectPrompt, RoomData, ToastPayload } from '../engine/types';
+import { escapeHtml } from '../engine/storage';
+import type { CharacterId, EnemyKind, InspectPrompt, RoomData, RoomMutator, ToastPayload } from '../engine/types';
 import { characterPortraitSvg, enemyPortraitSvg, svgIcon } from './icons';
 
 const HEART_FULL_PATH =
   'M12 21s-7.5-4.7-9.6-9.1C.7 8.4 2.4 4.5 6 4.5c2 0 3.5 1.1 4.5 2.5L12 9l1.5-2c1-1.4 2.5-2.5 4.5-2.5 3.6 0 5.3 3.9 3.6 7.4C19.5 16.3 12 21 12 21z';
 const HEART_LEFT_PATH =
   'M12 21s-7.5-4.7-9.6-9.1C.7 8.4 2.4 4.5 6 4.5c2 0 3.5 1.1 4.5 2.5L12 9V21z';
+
+const OVERDRIVE_ICO_SVG =
+  '<svg class="hype-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 1L3 9.2h4.2L6.2 15 13 6.8H8.8z" fill="#ffe03d" stroke="#0c1012" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+const SPACE_TRIP_ICO_SVG =
+  '<svg class="hype-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="#180a29" stroke="#3ad7f2" stroke-width="1.4"/><path d="M8 3.2c2.8 0 4.8 2 4.8 4.6 0 2.3-1.8 4-4.1 4-1.9 0-3.3-1.3-3.3-3 0-1.4 1.1-2.4 2.4-2.4 1 0 1.7.7 1.7 1.6" fill="none" stroke="#ffe03d" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="8" r="1.4" fill="#3ad7f2"/></svg>';
 
 function heartSvg(type: 'red_full' | 'red_half' | 'red_empty' | 'shield_full' | 'shield_half'): string {
   if (type === 'red_full') {
@@ -52,11 +58,12 @@ export class HudController {
   private hudBar = document.getElementById('hud-bar')!;
   private subHud = document.getElementById('sub-hud')!;
   private liveStatsBar = document.getElementById('live-stats-bar')!;
-  private mutatorPill = document.getElementById('mutator-pill')!;
+  private mutatorPill = document.getElementById('mutator-pill') as HTMLButtonElement;
   private hypePill = document.getElementById('hype-pill')!;
   private hypeLabel = document.getElementById('hype-label')!;
   private hypeFill = document.getElementById('hype-fill')!;
   private rivalBar = document.getElementById('rival-bar')!;
+  private comboPill = document.getElementById('combo-pill')!;
 
   private portraitEl = document.getElementById('hud-portrait')!;
   private charBadge = document.getElementById('hud-char-badge')!;
@@ -107,6 +114,9 @@ export class HudController {
   private lastHeartSig = '';
   private lastStatsSig = '';
   private lastMutatorKey = '';
+  private activeMutator: RoomMutator | null = null;
+  private lastComboCount = -1;
+  private lastHypeLabelKey = '';
   private lastPortraitChar: CharacterId | null = null;
   private fullmapOpen = false;
   private cb: HudCallbacks;
@@ -122,6 +132,16 @@ export class HudController {
     document.getElementById('btn-pause')?.addEventListener('click', () => this.cb.onPause());
     document.getElementById('btn-minimap')?.addEventListener('click', () => this.setFullmapOpen(!this.fullmapOpen));
     document.getElementById('btn-close-fullmap')?.addEventListener('click', () => this.setFullmapOpen(false));
+    this.mutatorPill.addEventListener('click', () => {
+      if (!this.activeMutator) return;
+      const info = MUTATOR_INFO[this.activeMutator];
+      if (!info) return;
+      this.showToast({
+        title: `RAUM-MUTATOR: ${info.name}`,
+        subtitle: info.desc,
+        duration: 3.4,
+      });
+    });
     this.fullOverlay.addEventListener('click', (e) => {
       if (e.target === this.fullOverlay) this.setFullmapOpen(false);
     });
@@ -153,11 +173,18 @@ export class HudController {
       this.subHud.classList.add('hidden');
       this.mutatorPill.classList.add('hidden');
       this.lastMutatorKey = '';
+      this.activeMutator = null;
+      this.comboPill.classList.add('hidden');
+      this.comboPill.classList.remove('hot', 'pop');
+      this.lastComboCount = -1;
+      this.lastHypeLabelKey = '';
+      this.hypePill.classList.remove('hype-drain', 'overdrive', 'space-trip');
       this.bossBar.classList.add('hidden');
       this.bossIntro.classList.add('hidden');
       this.inspectCard.classList.add('hidden');
       this.inspectCard.classList.remove('cursed-card');
       this.inspectCursedBadge.classList.add('hidden');
+      this.inspectSub.classList.remove('hidden');
       this.inspectTradeoff.classList.add('hidden');
       this.toastBanner.classList.add('hidden');
       if (this.toastTimeout !== null) {
@@ -208,6 +235,7 @@ export class HudController {
       this.inspectCard.classList.add('hidden');
       this.inspectCard.classList.remove('cursed-card');
       this.inspectCursedBadge.classList.add('hidden');
+      this.inspectSub.classList.remove('hidden');
       this.inspectTradeoff.classList.add('hidden');
       return;
     }
@@ -220,18 +248,37 @@ export class HudController {
 
     const proRaw = prompt.proText?.trim() ?? '';
     const conRaw = prompt.conText?.trim() ?? '';
+    const hasCursedTradeoff = Boolean(isCursed && proRaw && conRaw);
     const hasTradeoff = Boolean(proRaw || conRaw);
     this.inspectTradeoff.classList.toggle('hidden', !hasTradeoff);
     if (hasTradeoff) {
-      this.inspectPro.textContent = proRaw ? (proRaw.startsWith('+') ? proRaw : `+ ${proRaw}`) : '';
-      this.inspectPro.classList.toggle('hidden', !proRaw);
-      this.inspectCon.textContent = conRaw ? (conRaw.startsWith('-') ? conRaw : `- ${conRaw}`) : '';
-      this.inspectCon.classList.toggle('hidden', !conRaw);
+      if (proRaw) {
+        this.inspectPro.innerHTML = `<span class="tradeoff-tag pro">+ PRO</span><span class="tradeoff-txt">${escapeHtml(proRaw)}</span>`;
+        this.inspectPro.classList.remove('hidden');
+      } else {
+        this.inspectPro.textContent = '';
+        this.inspectPro.classList.add('hidden');
+      }
+      if (conRaw) {
+        this.inspectCon.innerHTML = `<span class="tradeoff-tag con">- CONTRA</span><span class="tradeoff-txt">${escapeHtml(conRaw)}</span>`;
+        this.inspectCon.classList.remove('hidden');
+      } else {
+        this.inspectCon.textContent = '';
+        this.inspectCon.classList.add('hidden');
+      }
     }
 
-    const subParts = [prompt.subtitle];
-    if (prompt.statHint) subParts.push(prompt.statHint);
-    this.inspectSub.textContent = subParts.join(' · ');
+    if (hasCursedTradeoff) {
+      this.inspectSub.textContent = '';
+      this.inspectSub.classList.add('hidden');
+    } else {
+      const subParts = [prompt.subtitle];
+      if (prompt.statHint) subParts.push(prompt.statHint);
+      const subText = subParts.filter(Boolean).join(' · ');
+      this.inspectSub.textContent = subText;
+      this.inspectSub.classList.toggle('hidden', !subText);
+    }
+
     const hasEmbeddedPrice =
       prompt.actionLabel.includes('◉') ||
       prompt.actionLabel.includes('❤') ||
@@ -256,6 +303,7 @@ export class HudController {
   sync(game: GameEngine): void {
     if (!this.visible) {
       this.subHud.classList.add('hidden');
+      this.comboPill.classList.add('hidden');
       return;
     }
     if (!game.player || !game.floor) return;
@@ -306,7 +354,7 @@ export class HudController {
     this.keysEl.textContent = String(p.keys);
     this.scorePill.textContent = `${game.score} PKT`;
 
-    // Compact Live Found-HUD Stat Bar + Room Mutator Pill + ADHS/Space-Trip Hype Meter + Rival Target
+    // Strict Single-Row Sub-HUD: Live Found-HUD Stats + Tappable Mutator Pill + High-Contrast Hype Meter
     const showStats = game.meta.settings.showLiveStats;
     if (this.visible) {
       this.subHud.classList.remove('hidden');
@@ -317,31 +365,44 @@ export class HudController {
       const fr = game.effectiveFireRate().toFixed(1);
       const spd = Math.round(game.effectiveMoveSpeed());
       const lck = game.effectiveLuck();
-      const boosted = p.flaskBuffTimer > 0 || p.roomDamageBoost > 0 || p.blinkBuffTimer > 0 || isOver || isSpaceTrip;
-      const sig = `${dmg}|${fr}|${spd}|${lck}|${boosted ? 1 : 0}|${isOver || isSpaceTrip ? 1 : 0}|${p.transformations.length}|${game.comboCount}`;
+      const dmgBoosted = p.flaskBuffTimer > 0 || p.roomDamageBoost > 0 || p.blinkBuffTimer > 0 || isOver || isSpaceTrip;
+      const fireBoosted = p.flaskBuffTimer > 0 || p.blinkBuffTimer > 0 || isOver || isSpaceTrip;
+      const sig = `${dmg}|${fr}|${spd}|${lck}|${dmgBoosted ? 1 : 0}|${fireBoosted ? 1 : 0}|${p.transformations.length}`;
       if (sig !== this.lastStatsSig) {
         this.lastStatsSig = sig;
-        const comboHtml =
-          game.comboCount >= 3
-            ? `<span class="ls-stat boost">KOMBO <b>×${game.comboCount}</b></span>`
-            : '';
         const mutHtml =
           p.transformations.length > 0
             ? `<span class="ls-stat boost">MUT <b>${p.transformations.length}</b></span>`
             : '';
         this.liveStatsBar.innerHTML = `
-          <span class="ls-stat ${boosted ? 'boost' : ''}">DMG <b>${dmg}</b></span>
-          <span class="ls-stat ${isOver || isSpaceTrip ? 'boost' : ''}">FEUER <b>${fr}/s</b></span>
+          <span class="ls-stat ${dmgBoosted ? 'boost' : ''}">DMG <b>${dmg}</b></span>
+          <span class="ls-stat ${fireBoosted ? 'boost' : ''}">FEUER <b>${fr}/s</b></span>
           <span class="ls-stat">SPD <b>${spd}</b></span>
           <span class="ls-stat">GLÜCK <b>${lck}</b></span>
           ${mutHtml}
-          ${comboHtml}
         `;
       }
     }
 
-    // Active Space-Chaos Room Mutator Badge (#mutator-pill)
-    const mut = game.room.mutator;
+    // Floating Arena KOMBO Pill (top-right inside #arena-frame, hidden when comboCount < 3)
+    const combo = game.comboCount;
+    if (combo !== this.lastComboCount) {
+      this.lastComboCount = combo;
+      if (combo >= 3) {
+        this.comboPill.innerHTML = `KOMBO <b>×${combo}</b>`;
+        this.comboPill.classList.toggle('hot', combo >= 8);
+        this.comboPill.classList.remove('hidden', 'pop');
+        void this.comboPill.offsetWidth;
+        this.comboPill.classList.add('pop');
+      } else {
+        this.comboPill.classList.add('hidden');
+        this.comboPill.classList.remove('hot', 'pop');
+      }
+    }
+
+    // Active Space-Chaos Room Mutator Button (#mutator-pill — tappable for full Mutator toast!)
+    const mut = game.room.mutator ?? null;
+    this.activeMutator = mut;
     const mutKey = mut ?? '';
     if (mutKey !== this.lastMutatorKey) {
       this.lastMutatorKey = mutKey;
@@ -352,21 +413,31 @@ export class HudController {
         this.mutatorPill.style.color = info.color;
         this.mutatorPill.style.boxShadow = `0 0 8px ${info.color}66`;
         this.mutatorPill.title = `${info.name}: ${info.desc}`;
+        this.mutatorPill.setAttribute('aria-label', `${info.name}: ${info.desc}`);
         this.mutatorPill.classList.remove('hidden');
       } else {
         this.mutatorPill.classList.add('hidden');
       }
     }
 
-    // ADHS-Overdrive & Tier-2 🌀 SPACE-TRIP 9000! Hype Bar
+    // ADHS-Overdrive & Tier-2 SPACE-TRIP 9000! Hype Bar with crisp SVGs + drain flash feedback
     const hypePct = isSpaceTrip ? 100 : Math.max(0, Math.min(100, p.hypeMeter));
+    const hypeDrainFlash = (game as { hypeDrainFlashTimer?: number }).hypeDrainFlashTimer ?? 0;
     this.hypePill.classList.toggle('space-trip', isSpaceTrip);
     this.hypePill.classList.toggle('overdrive', isOver && !isSpaceTrip);
-    this.hypeLabel.textContent = isSpaceTrip
-      ? '🌀 SPACE-TRIP!'
-      : isOver
-        ? '⚡ OVERDRIVE!'
-        : `ADHS ${Math.round(hypePct)}%`;
+    this.hypePill.classList.toggle('hype-drain', hypeDrainFlash > 0);
+    const hypeRounded = Math.round(hypePct);
+    const hypeLabelKey = isSpaceTrip ? 'space' : isOver ? 'over' : `adhs:${hypeRounded}`;
+    if (hypeLabelKey !== this.lastHypeLabelKey) {
+      this.lastHypeLabelKey = hypeLabelKey;
+      if (isSpaceTrip) {
+        this.hypeLabel.innerHTML = `${SPACE_TRIP_ICO_SVG}<span>SPACE-TRIP!</span>`;
+      } else if (isOver) {
+        this.hypeLabel.innerHTML = `${OVERDRIVE_ICO_SVG}<span>OVERDRIVE!</span>`;
+      } else {
+        this.hypeLabel.textContent = `ADHS ${hypeRounded}%`;
+      }
+    }
     this.hypeFill.style.width = `${hypePct}%`;
 
     if (game.rival) {

@@ -405,7 +405,7 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     name: 'ANDRE',
     desc: 'DER ABSOLUTE ENDBOSS DES MULTIVERSUMS! 3 Chaos-Phasen: Doppel-Spiralen, 4 Wand-Portale, 8-Wege-Stern-Laser, Blitz-Dash, Klon-Armee & sein absurder [ZENSIERT]-Balken-Mega-Slam!',
     teaserDesc:
-      'Der selbsternannte Herrscher über Dimension ANDRE-01. Alle vorherigen Forscher kamen als radioaktive Pfützen zurück. Besiege ihn in seiner Zitadelle, um sein volles Boss-Dossier freizuschalten!',
+      'Gefahrenstufe: [ZENSIERT] · Spezialwaffe: [ZENSIERT] (FSK 99) · Alle bisherigen Forscher kamen als Pfützen zurück. Besiege ihn in Dimension ANDRE-01 für die unzensierte Akte!',
     hp: 720,
     speed: 94,
     radius: 31,
