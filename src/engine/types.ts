@@ -30,10 +30,17 @@ export type RoomType =
   | 'arcade'
   | 'boss'
   | 'pact'
-  | 'allianz';
+  | 'allianz'
+  | 'mutation_lab'
+  | 'warp_arena'
+  | 'flea_market';
+
+export type RoomMutator = 'low_grav' | 'hyper_speed' | 'lsd_prism' | 'puke_monsoon' | 'blood_chaos';
+
+export type ProjectileVisualStyle = 'plasma' | 'vomit' | 'poop' | 'lsd_orb' | 'rainbow' | 'claw';
 
 export type DimensionId = 1 | 2 | 3;
-export type CharacterId = 'vex' | 'milo' | 'drone09' | 'gurkvex';
+export type CharacterId = 'vex' | 'cosmo_klaus' | 'ferris_9000' | 'milo' | 'drone09' | 'gurkvex';
 export type DifficultyMode = 'normal' | 'chaos';
 export type WeaponOverride = 'beam' | 'ring' | 'saw';
 export type ItemQuality = 1 | 2 | 3 | 4;
@@ -92,6 +99,9 @@ export interface PassiveItemDef {
   synergy?: Partial<SynergyFlags>;
   pactCostHearts?: number; // 1 or 2 full containers
   unlockAchievementId?: string;
+  cursedTradeoff?: boolean; // "2x überlegen" high-risk / high-reward item!
+  proText?: string;
+  conText?: string;
 }
 
 export interface ActiveItemDef {
@@ -169,6 +179,22 @@ export interface SynergyFlags {
   phdSyringes: boolean; // identifies all syringes & converts bad -> good!
   doubleBattery: boolean; // chance for +1 extra active charge!
   shopDiscount: boolean; // 30% off shop items
+  // v4.0 Cursed Tradeoffs & Hyper Synergies
+  glassGod?: boolean;
+  adhsDrip?: boolean;
+  blackHoleGut?: boolean;
+  bloodTax?: boolean;
+  mirrorBrain?: boolean;
+  vomitCannon?: boolean;
+  greedCrown?: boolean;
+  rustBorrow?: boolean;
+  discoOrbital?: boolean;
+  poopMortar?: boolean;
+  quantumClone?: boolean;
+  warpBoots?: boolean;
+  sineLsd?: boolean;
+  twinClaws?: boolean;
+  blinkShockRing?: boolean;
 }
 
 export interface CharacterDef {
@@ -221,6 +247,10 @@ export type EnemyKind =
   | 'shield_guard'
   | 'boom_blob'
   | 'shredder_bot'
+  | 'puke_hydra'
+  | 'poop_golem'
+  | 'lsd_eyeball'
+  | 'sarcasm_bot'
   | 'boss_glibber'
   | 'boss_glibber_half'
   | 'boss_kraken'
@@ -292,7 +322,7 @@ export interface PedestalEntity {
 
 export interface RoomMachine {
   id: number;
-  kind: 'reroll' | 'blood' | 'slot';
+  kind: 'reroll' | 'blood' | 'slot' | 'smelter' | 'mutator_pod';
   x: number;
   y: number;
   cost: number;
@@ -342,7 +372,18 @@ export interface EnemyEntity {
   stateTimer: number;
   attackCooldown: number;
   telegraphTimer: number;
-  telegraphType?: 'shot' | 'jump' | 'laser' | 'burrow' | 'portal' | 'charge' | 'lob' | 'grid' | 'andre_cross';
+  telegraphType?:
+    | 'shot'
+    | 'jump'
+    | 'laser'
+    | 'burrow'
+    | 'portal'
+    | 'charge'
+    | 'lob'
+    | 'grid'
+    | 'andre_cross'
+    | 'andre_slam'
+    | 'vomit_fan';
   telegraphX?: number;
   telegraphY?: number;
   portalSpots?: Array<{ x: number; y: number }>;
@@ -360,6 +401,9 @@ export interface EnemyEntity {
   shieldBlockHits?: number;
   healTargetId?: number;
   recentDamage?: number; // for Soft-Boss-Armor
+  slamAngle?: number; // ANDRE [ZENSIERT] mega-bar sweep angle
+  slamSweepTimer?: number; // active sweep animation duration
+  vomitMouthTimer?: number; // gaping gross-out vomit mouth animation!
   animSeed: number;
 }
 
@@ -379,6 +423,10 @@ export interface ProjectileEntity {
   initialRange: number;
   color: string;
   coreColor: string;
+  visualStyle?: ProjectileVisualStyle;
+  sineWave?: boolean;
+  sinePhase?: number;
+  gravityPull?: boolean;
   homing?: boolean;
   bouncesLeft?: number;
   piercing?: boolean;
@@ -393,7 +441,7 @@ export interface ProjectileEntity {
   isRing?: boolean;
   isBeamRing?: boolean; // Beam + Ring mega combo!
   ringRadius?: number;
-  isLob?: boolean; // arc potion/beaker
+  isLob?: boolean; // arc potion/poop
   lobTargetX?: number;
   lobTargetY?: number;
   hitIds?: number[];
@@ -518,6 +566,8 @@ export interface RoomData {
   gx: number;
   gy: number;
   type: RoomType;
+  mutator?: RoomMutator; // v4.0 active interdimensional room chaos modifier!
+  vortexCenter?: { x: number; y: number; radius: number }; // warp_arena gravity well!
   tiles: TileType[][];
   propHp: Record<string, number>; // barrels, crates, slime_piles
   doors: Partial<Record<Dir, DoorState>>;
@@ -620,7 +670,8 @@ export interface PlayerState {
   blinkBuffTimer: number;
   flaskBuffTimer: number;
   hypeMeter: number; // 0..100 ADHS-Overdrive gauge!
-  overdriveTimer: number; // active hyper-chaos duration
+  overdriveTimer: number; // Tier 1 active hyper-chaos duration
+  spaceTripTimer: number; // Tier 2 LSD SPACE-TRIP 9000! hyperspace duration!
   roomDamageBoost: number;
   hitSpeedBoost: number;
   shopVoucherActive: boolean;
@@ -629,6 +680,8 @@ export interface PlayerState {
   sawY: number;
   orbitalAngle: number;
   droneFireTimer: number;
+  cloneX?: number;
+  cloneY?: number;
   recoilTimer: number;
   muzzleFlashTimer: number;
   squashX: number;
@@ -737,6 +790,9 @@ export interface InspectPrompt {
   canAfford: boolean;
   actionLabel: string;
   accentColor: string;
+  isCursed?: boolean;
+  proText?: string;
+  conText?: string;
   holdProgress?: number; // 0..1 when standing near to auto-confirm or tap button
   targetId: number;
   targetKind: 'pedestal' | 'pickup' | 'machine';

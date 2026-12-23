@@ -18,6 +18,7 @@ export class AudioEngine {
   private bossPhase2 = false;
   private overdrive = false;
   private isAndreBoss = false;
+  private spaceTrip = false;
   private settings: GameSettings;
   private lastPlayedAt = new Map<string, number>();
 
@@ -121,13 +122,15 @@ export class AudioEngine {
     dimension: DimensionId = 1,
     bossPhase2 = false,
     overdrive = false,
-    isAndreBoss = false
+    isAndreBoss = false,
+    spaceTrip = false
   ): void {
     this.mode = mode;
     this.dimension = dimension;
     this.bossPhase2 = bossPhase2;
     this.overdrive = overdrive;
     this.isAndreBoss = isAndreBoss;
+    this.spaceTrip = spaceTrip;
     if (mode === 'off' || !this.settings.musicEnabled) {
       this.stopScheduler();
     } else if (this.ctx && this.seqTimer === null) {
@@ -165,6 +168,7 @@ export class AudioEngine {
   }
 
   private stepDurationSec(): number {
+    if (this.spaceTrip && this.mode !== 'title') return 0.081; // 185 BPM LSD Acid-Rave!
     if (this.mode === 'boss' && this.isAndreBoss) return this.bossPhase2 ? 0.088 : 0.098;
     if (this.mode === 'boss') return this.bossPhase2 ? 0.096 : 0.106;
     if (this.overdrive && this.mode === 'combat') return 0.094;
@@ -178,6 +182,44 @@ export class AudioEngine {
 
   private scheduleMusicStep(step: number, t: number): void {
     if (!this.ctx || !this.musicGain) return;
+
+    // 185 BPM LSD Acid-Rave Mode (Tier-2 SPACE-TRIP 9000!): resonant 303 squelch arpeggio + 4-on-the-floor rave kick!
+    if (this.spaceTrip && this.mode !== 'title') {
+      const acidSeq = [
+        110, 220, 130.81, 440, 146.83, 293.66, 164.81, 659.25,
+        110, 440, 116.54, 233.08, 130.81, 523.25, 164.81, 329.63,
+        110, 220, 440, 880, 164.81, 329.63, 659.25, 329.63,
+        146.83, 293.66, 587.33, 293.66, 130.81, 261.63, 523.25, 659.25,
+      ];
+      const sparkleSeq = [
+        880, 0, 1046.5, 1318.51, 0, 1174.66, 1318.51, 1760,
+        987.77, 0, 1318.51, 1567.98, 0, 1760, 1567.98, 2093,
+      ];
+      const freq = acidSeq[step % 32];
+      const accent = step % 3 === 0 || step % 7 === 0 || step === 19 || step === 31;
+      this.mAcid303(t, freq, accent ? 0.088 : 0.072, accent ? 0.115 : 0.082, accent);
+
+      const hi = sparkleSeq[step % 16];
+      if (hi > 0 && (step >= 16 || step % 2 === 1)) {
+        this.mTone(t, hi, hi * 1.014, 0.068, 'triangle', 0.042, 3600);
+      }
+
+      // Punchy four-on-the-floor rave kick!
+      if (step % 4 === 0) {
+        this.mTone(t, 168, 36, 0.082, 'sine', 0.15);
+        this.mTone(t, 96, 38, 0.04, 'triangle', 0.075, 420);
+      }
+      if (step % 8 === 4) {
+        this.mNoise(t, 0.052, 0.052, 2100);
+      }
+      if (step % 4 === 2) {
+        this.mNoise(t, 0.048, 0.042, 5800);
+      } else if (step % 2 === 1) {
+        this.mNoise(t, 0.018, 0.022, 8200);
+      }
+      return;
+    }
+
     const isCombat = this.mode === 'combat' || this.mode === 'boss';
 
     // 32-step distinct themes per context & dimension!
@@ -292,6 +334,35 @@ export class AudioEngine {
     } else {
       osc.connect(gain);
     }
+    gain.connect(this.musicGain);
+    osc.start(when);
+    osc.stop(when + dur + 0.015);
+  }
+
+  private mAcid303(when: number, freq: number, dur: number, vol: number, accent: boolean): void {
+    if (!this.ctx || !this.musicGain) return;
+    const osc = this.ctx.createOscillator();
+    const filt = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(Math.max(20, freq), when);
+    if (accent) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freq * 1.028), when + dur * 0.55);
+    }
+
+    filt.type = 'lowpass';
+    filt.Q.value = accent ? 13.5 : 9.5;
+    filt.frequency.setValueAtTime(accent ? 420 : 340, when);
+    filt.frequency.exponentialRampToValueAtTime(accent ? 3600 : 1850, when + 0.014);
+    filt.frequency.exponentialRampToValueAtTime(accent ? 540 : 420, when + dur);
+
+    gain.gain.setValueAtTime(0.001, when);
+    gain.gain.linearRampToValueAtTime(vol, when + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0008, when + dur);
+
+    osc.connect(filt);
+    filt.connect(gain);
     gain.connect(this.musicGain);
     osc.start(when);
     osc.stop(when + dur + 0.015);
@@ -679,5 +750,143 @@ export class AudioEngine {
     this.sTone(320, 480, 0.09, 'sawtooth', 0.04, 1100, 0.06);
     this.sTone(480, 480, 0.055, 'sine', 0.065, undefined, 0.165);
     this.vibrate([12, 22, 16]);
+  }
+
+  /**
+   * Wet bubbly descending cartoon retch-splat for Vomit Cannon & Puke Hydra!
+   */
+  playVomit(): void {
+    if (!this.throttle('vomit', 90)) return;
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running' || !this.settings.sfxEnabled) return;
+    const now = this.ctx.currentTime;
+    const jitter = 0.92 + Math.random() * 0.16;
+
+    // Descending wobbly sawtooth retch carrier modulated by a wet gurgle LFO
+    const carrier = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    const band = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    carrier.type = 'sawtooth';
+    carrier.frequency.setValueAtTime(215 * jitter, now);
+    carrier.frequency.exponentialRampToValueAtTime(72 * jitter, now + 0.27);
+
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(21, now);
+    lfoGain.gain.setValueAtTime(34, now);
+
+    band.type = 'bandpass';
+    band.Q.value = 5.2;
+    band.frequency.setValueAtTime(980 * jitter, now);
+    band.frequency.exponentialRampToValueAtTime(320 * jitter, now + 0.11);
+    band.frequency.exponentialRampToValueAtTime(680 * jitter, now + 0.19);
+    band.frequency.exponentialRampToValueAtTime(250 * jitter, now + 0.27);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+    lfo.connect(lfoGain);
+    lfoGain.connect(carrier.frequency);
+    carrier.connect(band);
+    band.connect(gain);
+    gain.connect(this.sfxGain);
+
+    carrier.start(now);
+    lfo.start(now);
+    carrier.stop(now + 0.3);
+    lfo.stop(now + 0.3);
+
+    // Wet bubbly bandpass noise bursts + quick gurgle pops
+    this.sNoise(0.15, 0.115, 760, 'bandpass', 0.018);
+    this.sNoise(0.12, 0.095, 490, 'bandpass', 0.115);
+    this.sTone(340 * jitter, 620 * jitter, 0.042, 'sine', 0.07, undefined, 0.055);
+    this.sTone(260 * jitter, 490 * jitter, 0.045, 'sine', 0.06, undefined, 0.14);
+  }
+
+  /**
+   * Juicy comedic low-mid cartoon splortch (triangle 190Hz -> 55Hz + crisp squelch noise)!
+   */
+  playPoopSplat(): void {
+    if (!this.throttle('poop', 65)) return;
+    const j = 0.92 + Math.random() * 0.16;
+    this.sTone(190 * j, 55 * j, 0.165, 'triangle', 0.195, 980);
+    this.sTone(138 * j, 48 * j, 0.13, 'sawtooth', 0.095, 460, 0.01);
+    this.sNoise(0.088, 0.135, 960, 'bandpass', 0.012);
+    this.sNoise(0.055, 0.09, 1780, 'bandpass', 0.045);
+    this.vibrate(14);
+  }
+
+  /**
+   * Iconic sharp TV [ZENSIERT] 1000Hz sine bleep (260ms) layered over a heavy ANDRE bass slam!
+   */
+  playCensorBleep(): void {
+    if (!this.throttle('censor', 120)) return;
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running' || !this.settings.sfxEnabled) return;
+    const now = this.ctx.currentTime;
+
+    // Flat-top broadcast 1000Hz TV censor bleep (exact 260ms hold with crisp edges)
+    const bleep = this.ctx.createOscillator();
+    const bleepGain = this.ctx.createGain();
+    bleep.type = 'sine';
+    bleep.frequency.setValueAtTime(1000, now);
+    bleepGain.gain.setValueAtTime(0.0008, now);
+    bleepGain.gain.linearRampToValueAtTime(0.16, now + 0.004);
+    bleepGain.gain.setValueAtTime(0.16, now + 0.25);
+    bleepGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.26);
+    bleep.connect(bleepGain);
+    bleepGain.connect(this.sfxGain);
+    bleep.start(now);
+    bleep.stop(now + 0.275);
+
+    // Heavy cinematic censor-bar bass slam underneath
+    this.sTone(158, 36, 0.28, 'sawtooth', 0.2, 540);
+    this.sTone(104, 32, 0.25, 'sine', 0.21);
+    this.sNoise(0.115, 0.14, 920, 'lowpass');
+    this.vibrate([35, 16, 55]);
+  }
+
+  /**
+   * Dazzling psychedelic rising hyperspace chord sweep + sparkling arpeggio for Tier-2 SPACE-TRIP 9000!
+   */
+  playSpaceTrip(): void {
+    if (!this.throttle('spacetrip', 300)) return;
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running' || !this.settings.sfxEnabled) return;
+    const now = this.ctx.currentTime;
+
+    // Rising psychedelic hyperspace chord sweep (A major9 shimmer through resonant filter)
+    const sweepFilt = this.ctx.createBiquadFilter();
+    sweepFilt.type = 'lowpass';
+    sweepFilt.Q.value = 6.5;
+    sweepFilt.frequency.setValueAtTime(420, now);
+    sweepFilt.frequency.exponentialRampToValueAtTime(4600, now + 0.48);
+
+    const sweepBus = this.ctx.createGain();
+    sweepBus.gain.setValueAtTime(0.001, now);
+    sweepBus.gain.linearRampToValueAtTime(0.13, now + 0.05);
+    sweepBus.gain.exponentialRampToValueAtTime(0.0008, now + 0.56);
+    sweepFilt.connect(sweepBus);
+    sweepBus.connect(this.sfxGain);
+
+    const chordBase = [220, 277.18, 329.63, 440];
+    for (const f of chordBase) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 2.02, now + 0.52);
+      osc.connect(sweepFilt);
+      osc.start(now);
+      osc.stop(now + 0.58);
+    }
+
+    // Sparkling psychedelic hyperspace arpeggio + sub ignition punch
+    const arp = [523.25, 659.25, 783.99, 1046.5, 1174.66, 1318.51, 1567.98, 2093];
+    arp.forEach((n, i) => {
+      this.sTone(n, n * 1.03, i === arp.length - 1 ? 0.24 : 0.11, i % 2 === 0 ? 'triangle' : 'sine', 0.095, 4200, 0.04 + i * 0.036);
+    });
+    this.sTone(130, 42, 0.3, 'sine', 0.18);
+    this.sNoise(0.36, 0.085, 2200, 'bandpass', 0.04);
+    this.vibrate([25, 15, 35, 15, 55, 15, 75]);
   }
 }

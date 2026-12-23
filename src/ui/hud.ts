@@ -1,4 +1,5 @@
 import { CHARACTERS } from '../content/characters';
+import { MUTATOR_INFO } from '../content/dialogue';
 import { ENEMY_DEFS } from '../content/enemies';
 import type { GameEngine } from '../engine/game';
 import type { CharacterId, EnemyKind, InspectPrompt, RoomData, ToastPayload } from '../engine/types';
@@ -34,6 +35,9 @@ const SPECIAL_ROOM_GLYPHS: Partial<Record<RoomData['type'], string>> = {
   secret: '?',
   pact: '♦',
   allianz: '✚',
+  mutation_lab: '☢',
+  warp_arena: '🌀',
+  flea_market: '♻',
 };
 
 export interface HudCallbacks {
@@ -48,6 +52,7 @@ export class HudController {
   private hudBar = document.getElementById('hud-bar')!;
   private subHud = document.getElementById('sub-hud')!;
   private liveStatsBar = document.getElementById('live-stats-bar')!;
+  private mutatorPill = document.getElementById('mutator-pill')!;
   private hypePill = document.getElementById('hype-pill')!;
   private hypeLabel = document.getElementById('hype-label')!;
   private hypeFill = document.getElementById('hype-fill')!;
@@ -80,7 +85,11 @@ export class HudController {
   private inspectCard = document.getElementById('inspect-card')!;
   private inspectTag = document.getElementById('inspect-tag')!;
   private inspectTitle = document.getElementById('inspect-title')!;
+  private inspectCursedBadge = document.getElementById('inspect-cursed-badge')!;
   private inspectSub = document.getElementById('inspect-sub')!;
+  private inspectTradeoff = document.getElementById('inspect-tradeoff')!;
+  private inspectPro = document.getElementById('inspect-pro')!;
+  private inspectCon = document.getElementById('inspect-con')!;
   private inspectBtn = document.getElementById('btn-inspect-confirm') as HTMLButtonElement;
 
   private bossBar = document.getElementById('boss-bar')!;
@@ -97,6 +106,7 @@ export class HudController {
   private toastTimeout: number | null = null;
   private lastHeartSig = '';
   private lastStatsSig = '';
+  private lastMutatorKey = '';
   private lastPortraitChar: CharacterId | null = null;
   private fullmapOpen = false;
   private cb: HudCallbacks;
@@ -141,9 +151,14 @@ export class HudController {
       this.setFullmapOpen(false, false);
       this.appEl?.classList.remove('fullmap-open');
       this.subHud.classList.add('hidden');
+      this.mutatorPill.classList.add('hidden');
+      this.lastMutatorKey = '';
       this.bossBar.classList.add('hidden');
       this.bossIntro.classList.add('hidden');
       this.inspectCard.classList.add('hidden');
+      this.inspectCard.classList.remove('cursed-card');
+      this.inspectCursedBadge.classList.add('hidden');
+      this.inspectTradeoff.classList.add('hidden');
       this.toastBanner.classList.add('hidden');
       if (this.toastTimeout !== null) {
         window.clearTimeout(this.toastTimeout);
@@ -191,11 +206,29 @@ export class HudController {
   setInspect(prompt: InspectPrompt | null): void {
     if (!prompt) {
       this.inspectCard.classList.add('hidden');
+      this.inspectCard.classList.remove('cursed-card');
+      this.inspectCursedBadge.classList.add('hidden');
+      this.inspectTradeoff.classList.add('hidden');
       return;
     }
+    const isCursed = Boolean(prompt.isCursed);
+    this.inspectCard.classList.toggle('cursed-card', isCursed);
+    this.inspectCursedBadge.classList.toggle('hidden', !isCursed);
     this.inspectTag.textContent = prompt.tag;
     this.inspectTag.style.background = prompt.accentColor;
     this.inspectTitle.textContent = prompt.title;
+
+    const proRaw = prompt.proText?.trim() ?? '';
+    const conRaw = prompt.conText?.trim() ?? '';
+    const hasTradeoff = Boolean(proRaw || conRaw);
+    this.inspectTradeoff.classList.toggle('hidden', !hasTradeoff);
+    if (hasTradeoff) {
+      this.inspectPro.textContent = proRaw ? (proRaw.startsWith('+') ? proRaw : `+ ${proRaw}`) : '';
+      this.inspectPro.classList.toggle('hidden', !proRaw);
+      this.inspectCon.textContent = conRaw ? (conRaw.startsWith('-') ? conRaw : `- ${conRaw}`) : '';
+      this.inspectCon.classList.toggle('hidden', !conRaw);
+    }
+
     const subParts = [prompt.subtitle];
     if (prompt.statHint) subParts.push(prompt.statHint);
     this.inspectSub.textContent = subParts.join(' · ');
@@ -239,8 +272,10 @@ export class HudController {
     }
     const totalHp = p.redHearts + p.shieldHearts;
     const lowHp = totalHp <= 2;
+    const isSpaceTrip = p.spaceTripTimer > 0;
+    const isOver = p.overdriveTimer > 0;
     this.portraitEl.classList.toggle('low-hp', lowHp);
-    this.portraitEl.classList.toggle('flask-buff', p.flaskBuffTimer > 0 || p.overdriveTimer > 0);
+    this.portraitEl.classList.toggle('flask-buff', p.flaskBuffTimer > 0 || isOver || isSpaceTrip);
     this.heartsEl.classList.toggle('low-hp', lowHp);
 
     // Dirty-checked Hearts (zero SVG DOM thrash & zero duplicate clipPath IDs!)
@@ -271,7 +306,7 @@ export class HudController {
     this.keysEl.textContent = String(p.keys);
     this.scorePill.textContent = `${game.score} PKT`;
 
-    // Compact Live Found-HUD Stat Bar + Always-On ADHS-Overdrive Hype Pill + Rival Target
+    // Compact Live Found-HUD Stat Bar + Room Mutator Pill + ADHS/Space-Trip Hype Meter + Rival Target
     const showStats = game.meta.settings.showLiveStats;
     if (this.visible) {
       this.subHud.classList.remove('hidden');
@@ -282,8 +317,8 @@ export class HudController {
       const fr = game.effectiveFireRate().toFixed(1);
       const spd = Math.round(game.effectiveMoveSpeed());
       const lck = game.effectiveLuck();
-      const boosted = p.flaskBuffTimer > 0 || p.roomDamageBoost > 0 || p.blinkBuffTimer > 0 || p.overdriveTimer > 0;
-      const sig = `${dmg}|${fr}|${spd}|${lck}|${boosted ? 1 : 0}|${p.transformations.length}|${game.comboCount}`;
+      const boosted = p.flaskBuffTimer > 0 || p.roomDamageBoost > 0 || p.blinkBuffTimer > 0 || isOver || isSpaceTrip;
+      const sig = `${dmg}|${fr}|${spd}|${lck}|${boosted ? 1 : 0}|${isOver || isSpaceTrip ? 1 : 0}|${p.transformations.length}|${game.comboCount}`;
       if (sig !== this.lastStatsSig) {
         this.lastStatsSig = sig;
         const comboHtml =
@@ -296,7 +331,7 @@ export class HudController {
             : '';
         this.liveStatsBar.innerHTML = `
           <span class="ls-stat ${boosted ? 'boost' : ''}">DMG <b>${dmg}</b></span>
-          <span class="ls-stat ${p.overdriveTimer > 0 ? 'boost' : ''}">FEUER <b>${fr}/s</b></span>
+          <span class="ls-stat ${isOver || isSpaceTrip ? 'boost' : ''}">FEUER <b>${fr}/s</b></span>
           <span class="ls-stat">SPD <b>${spd}</b></span>
           <span class="ls-stat">GLÜCK <b>${lck}</b></span>
           ${mutHtml}
@@ -305,11 +340,33 @@ export class HudController {
       }
     }
 
-    // ADHS-Overdrive Hype Bar
-    const isOver = p.overdriveTimer > 0;
-    const hypePct = Math.max(0, Math.min(100, p.hypeMeter));
-    this.hypePill.classList.toggle('overdrive', isOver);
-    this.hypeLabel.textContent = isOver ? '⚡ OVERDRIVE!' : `ADHS ${Math.round(hypePct)}%`;
+    // Active Space-Chaos Room Mutator Badge (#mutator-pill)
+    const mut = game.room.mutator;
+    const mutKey = mut ?? '';
+    if (mutKey !== this.lastMutatorKey) {
+      this.lastMutatorKey = mutKey;
+      if (mut && MUTATOR_INFO[mut]) {
+        const info = MUTATOR_INFO[mut];
+        this.mutatorPill.textContent = info.shortTag;
+        this.mutatorPill.style.borderColor = info.color;
+        this.mutatorPill.style.color = info.color;
+        this.mutatorPill.style.boxShadow = `0 0 8px ${info.color}66`;
+        this.mutatorPill.title = `${info.name}: ${info.desc}`;
+        this.mutatorPill.classList.remove('hidden');
+      } else {
+        this.mutatorPill.classList.add('hidden');
+      }
+    }
+
+    // ADHS-Overdrive & Tier-2 🌀 SPACE-TRIP 9000! Hype Bar
+    const hypePct = isSpaceTrip ? 100 : Math.max(0, Math.min(100, p.hypeMeter));
+    this.hypePill.classList.toggle('space-trip', isSpaceTrip);
+    this.hypePill.classList.toggle('overdrive', isOver && !isSpaceTrip);
+    this.hypeLabel.textContent = isSpaceTrip
+      ? '🌀 SPACE-TRIP!'
+      : isOver
+        ? '⚡ OVERDRIVE!'
+        : `ADHS ${Math.round(hypePct)}%`;
     this.hypeFill.style.width = `${hypePct}%`;
 
     if (game.rival) {
@@ -462,6 +519,9 @@ export class HudController {
       else if (r.type === 'secret') fill = '#9eb5bd';
       else if (r.type === 'pact') fill = '#b8225c';
       else if (r.type === 'allianz') fill = '#fff199';
+      else if (r.type === 'mutation_lab') fill = '#b85cff';
+      else if (r.type === 'warp_arena') fill = '#ff47d1';
+      else if (r.type === 'flea_market') fill = '#ff8a29';
       if (isCur) fill = '#46e83a';
 
       ctx.save();
@@ -475,7 +535,10 @@ export class HudController {
 
       const sym = SPECIAL_ROOM_GLYPHS[r.type];
       if (sym) {
-        const glyphColor = !isCur && (r.type === 'boss' || r.type === 'pact') ? '#ffffff' : '#0c1012';
+        const glyphColor =
+          !isCur && (r.type === 'boss' || r.type === 'pact' || r.type === 'mutation_lab' || r.type === 'warp_arena')
+            ? '#ffffff'
+            : '#0c1012';
         ctx.save();
         if (!r.visited && !isCur) ctx.globalAlpha = 0.92;
         ctx.fillStyle = glyphColor;

@@ -178,7 +178,8 @@ export class ControlDeckUI {
           .map((id) => {
             const item = PASSIVE_BY_ID[id];
             if (!item) return '';
-            return `<button class="passive-pip" type="button" data-pid="${item.id}" title="${item.name}" aria-label="${item.name}">${svgIcon(item.iconKey, 17, item.color)}</button>`;
+            const cursedCls = item.cursedTradeoff ? ' cursed-pip' : '';
+            return `<button class="passive-pip${cursedCls}" type="button" data-pid="${item.id}" title="${item.name}" aria-label="${item.name}">${svgIcon(item.iconKey, 17, item.color)}</button>`;
           })
           .join('');
       }

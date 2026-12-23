@@ -296,6 +296,12 @@ export class CartoonRenderer {
       this.drawPactAltar(ctx, game);
     } else if (room.type === 'allianz') {
       this.drawAllianzSanctum(ctx, game);
+    } else if (room.type === 'mutation_lab') {
+      this.drawMutationLabScene(ctx, game, room);
+    } else if (room.type === 'warp_arena') {
+      this.drawWarpArenaVortex(ctx, game, room);
+    } else if (room.type === 'flea_market') {
+      this.drawFleaMarketScene(ctx, game);
     } else if (room.type === 'glitch') {
       ctx.save();
       ctx.strokeStyle = 'rgba(255, 126, 41, 0.4)';
@@ -313,6 +319,9 @@ export class CartoonRenderer {
       ctx.stroke();
       ctx.restore();
     }
+
+    // Active Room Mutator & Psychedelic Floor Ambiance!
+    this.drawRoomMutatorFloor(ctx, game, room);
 
     // Interior Solid / Destructible / Hazard Tiles
     for (let r = 1; r < ROOM_ROWS - 1; r++) {
@@ -890,6 +899,383 @@ export class CartoonRenderer {
     ctx.restore();
   }
 
+  private drawMutationLabScene(ctx: CanvasRenderingContext2D, game: GameEngine, room: RoomData): void {
+    ctx.save();
+    const pulse = 0.5 + 0.5 * Math.sin(game.time * 4.2);
+
+    // Glowing Bio-Violet & Hazard Lab Warning Stripes along top & bottom interior margins!
+    const drawWarningBand = (by: number) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(TILE_SIZE + 8, by, ROOM_WIDTH - TILE_SIZE * 2 - 16, 10);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(196, 107, 255, 0.22)';
+      ctx.fillRect(TILE_SIZE + 8, by, ROOM_WIDTH - TILE_SIZE * 2 - 16, 10);
+      ctx.fillStyle = `rgba(255, 224, 61, ${Math.max(0, Math.min(1, 0.34 + pulse * 0.18))})`;
+      for (let sx = TILE_SIZE; sx < ROOM_WIDTH - TILE_SIZE; sx += 22) {
+        ctx.beginPath();
+        ctx.moveTo(sx, by + 10);
+        ctx.lineTo(sx + 9, by + 10);
+        ctx.lineTo(sx + 17, by);
+        ctx.lineTo(sx + 8, by);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(196, 107, 255, 0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(TILE_SIZE + 8, by, ROOM_WIDTH - TILE_SIZE * 2 - 16, 10);
+    };
+    drawWarningBand(TILE_SIZE + 8);
+    drawWarningBand(ROOM_HEIGHT - TILE_SIZE - 18);
+
+    // Glowing Bio-Violet Floor Containment Rings under both pedestals!
+    const spots =
+      room.pedestals.length > 0
+        ? room.pedestals.map((p) => ({ x: p.x, y: p.y + 4 }))
+        : [
+            { x: ROOM_WIDTH * 0.32, y: ROOM_HEIGHT * 0.52 },
+            { x: ROOM_WIDTH * 0.68, y: ROOM_HEIGHT * 0.52 },
+          ];
+
+    // Power conduit line linking pedestals
+    if (spots.length >= 2) {
+      ctx.strokeStyle = `rgba(196, 107, 255, ${Math.max(0, Math.min(1, 0.32 + pulse * 0.2))})`;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(spots[0].x, spots[0].y);
+      ctx.lineTo(spots[1].x, spots[1].y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    for (let i = 0; i < spots.length; i++) {
+      const sp = spots[i];
+      const glow = ctx.createRadialGradient(sp.x, sp.y, 6, sp.x, sp.y, 50);
+      glow.addColorStop(0, `rgba(196, 107, 255, ${Math.max(0, Math.min(1, 0.34 + pulse * 0.12))})`);
+      glow.addColorStop(0.65, 'rgba(136, 240, 38, 0.14)');
+      glow.addColorStop(1, 'rgba(196, 107, 255, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, 50, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(sp.x, sp.y);
+      ctx.rotate(game.time * (i % 2 === 0 ? 1.1 : -1.1));
+      ctx.strokeStyle = 'rgba(196, 107, 255, 0.72)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([9, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(8, 36 + Math.sin(game.time * 4 + i) * 2), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(184, 255, 71, 0.52)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Crisp "RISIKO-LABOR · 2× ÜBERLEGEN!" Floor Stencil!
+    ctx.font = '800 11px "Chakra Petch", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(232, 185, 255, 0.62)';
+    ctx.fillText('RISIKO-LABOR · 2× ÜBERLEGEN!', ROOM_WIDTH * 0.5, 3.1 * TILE_SIZE);
+    ctx.font = '700 9px "Chakra Petch", monospace';
+    ctx.fillStyle = 'rgba(255, 224, 61, 0.5)';
+    ctx.fillText('MUTATIONS-ROULETTE · NUR EIN PODEST WÄHLBAR', ROOM_WIDTH * 0.5, 9.65 * TILE_SIZE);
+    ctx.restore();
+  }
+
+  private drawWarpArenaVortex(ctx: CanvasRenderingContext2D, game: GameEngine, room: RoomData): void {
+    const vc = room.vortexCenter ?? { x: ROOM_WIDTH * 0.5, y: ROOM_HEIGHT * 0.5, radius: 52 };
+    const cx = vc.x;
+    const cy = vc.y;
+    const baseR = Math.max(24, vc.radius);
+
+    ctx.save();
+    // Outer cosmic gravity distortion glow
+    const haloR = Math.max(30, baseR * 1.95);
+    const halo = ctx.createRadialGradient(cx, cy, baseR * 0.2, cx, cy, haloR);
+    halo.addColorStop(0, 'rgba(6, 3, 14, 0.92)');
+    halo.addColorStop(0.36, 'rgba(130, 38, 214, 0.44)');
+    halo.addColorStop(0.66, 'rgba(58, 215, 242, 0.22)');
+    halo.addColorStop(1, 'rgba(196, 107, 255, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating spiral accretion disk in violet, cyan & gold!
+    ctx.save();
+    ctx.translate(cx, cy);
+    const armCols = ['#c46bff', '#3ad7f2', '#ffe03d', '#ff47d1', '#3ad7f2', '#c46bff'];
+    ctx.lineCap = 'round';
+    for (let arm = 0; arm < 6; arm++) {
+      const startA = game.time * 2.4 + (arm * Math.PI * 2) / 6;
+      ctx.strokeStyle = armCols[arm];
+      ctx.lineWidth = arm % 2 === 0 ? 3.2 : 2.2;
+      ctx.globalAlpha = arm % 2 === 0 ? 0.72 : 0.55;
+      ctx.beginPath();
+      for (let step = 0; step <= 14; step++) {
+        const f = step / 14;
+        const rr = baseR * 0.34 + f * (baseR * 1.25);
+        const aa = startA + f * 2.15;
+        const px = Math.cos(aa) * rr;
+        const py = Math.sin(aa) * rr * 0.86;
+        if (step === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    // Tilted pulsing golden-cyan accretion ring ellipses
+    ctx.globalAlpha = 0.65;
+    ctx.strokeStyle = '#ffe03d';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, Math.max(6, baseR * 0.96), Math.max(4, baseR * 0.48), game.time * 0.6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#3ad7f2';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, Math.max(6, baseR * 0.78), Math.max(4, baseR * 0.42), -game.time * 0.85, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Twinkling stars sucked inward along spiral trajectories!
+    for (let s = 0; s < 16; s++) {
+      const ph = (game.time * 0.55 + s * 0.173) % 1;
+      const rr = Math.max(4, (1 - ph) * (baseR * 1.72) + baseR * 0.22);
+      const aa = s * 2.39996 + ph * 4.4 + game.time * 0.9;
+      const sx = Math.cos(aa) * rr;
+      const sy = Math.sin(aa) * rr * 0.88;
+      const sr = Math.max(1, (1 - ph * 0.55) * (s % 3 === 0 ? 2.4 : 1.5));
+      ctx.globalAlpha = Math.max(0, Math.min(1, Math.sin(ph * Math.PI) * 0.95));
+      ctx.fillStyle = s % 3 === 0 ? '#ffe03d' : s % 3 === 1 ? '#8ef5ff' : '#ffffff';
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Deep pitch-black Space Black Hole Event Horizon core!
+    ctx.globalAlpha = 1;
+    const coreR = Math.max(8, baseR * 0.4 + Math.sin(game.time * 6) * 1.4);
+    ctx.fillStyle = '#05030b';
+    ctx.strokeStyle = '#3ad7f2';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, coreR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#c46bff';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(4, coreR + 3.5), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = '800 10px "Chakra Petch", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(218, 150, 255, 0.5)';
+    ctx.fillText('CHAOS-KARUSSELL · GRAVITATIONS-STRUDEL', ROOM_WIDTH * 0.5, 2.05 * TILE_SIZE);
+    ctx.restore();
+  }
+
+  private drawFleaMarketScene(ctx: CanvasRenderingContext2D, game: GameEngine): void {
+    ctx.save();
+    const flicker = Math.sin(game.time * 19) > -0.88 ? 1 : 0.42;
+
+    // Warm molten furnace ambient floor wash
+    const wash = ctx.createRadialGradient(ROOM_WIDTH * 0.5, 6.2 * TILE_SIZE, 18, ROOM_WIDTH * 0.5, 6.2 * TILE_SIZE, 148);
+    wash.addColorStop(0, `rgba(255, 138, 41, ${Math.max(0, Math.min(1, 0.24 * flicker))})`);
+    wash.addColorStop(1, 'rgba(255, 138, 41, 0)');
+    ctx.fillStyle = wash;
+    ctx.beginPath();
+    ctx.arc(ROOM_WIDTH * 0.5, 6.2 * TILE_SIZE, 148, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Gritty Neon-Orange Scrapyard Rug!
+    const rx = 2.0 * TILE_SIZE;
+    const ry = 4.9 * TILE_SIZE;
+    const rw = 7.0 * TILE_SIZE;
+    const rh = 3.2 * TILE_SIZE;
+    ctx.fillStyle = 'rgba(66, 33, 14, 0.62)';
+    ctx.strokeStyle = '#ff8a29';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, rw, rh, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Corrugated gritty metallic patches & hazard stitching inside rug
+    ctx.strokeStyle = 'rgba(255, 224, 61, 0.42)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.roundRect(rx + 6, ry + 6, rw - 12, rh - 12, 7);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = 'rgba(255, 138, 41, 0.14)';
+    ctx.fillRect(rx + 18, ry + 18, 44, 24);
+    ctx.fillRect(rx + rw - 68, ry + rh - 42, 48, 22);
+
+    // Floating Molten Scrapyard Sparks drifting upward around the rug!
+    for (let s = 0; s < 12; s++) {
+      const ph = (game.time * (0.75 + (s % 3) * 0.22) + s * 0.29) % 1;
+      const sx = rx + 14 + ((s * 43) % (rw - 28)) + Math.sin(game.time * 7 + s * 2) * 5;
+      const sy = ry + rh - ph * (rh + 24);
+      const sr = Math.max(1, (2.3 - ph * 1.1));
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, Math.sin(ph * Math.PI) * 0.92));
+      ctx.fillStyle = s % 2 === 0 ? '#ffe03d' : '#ff6b21';
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Hanging Neon "SCHROTT-SCHMELZE" Sign mounted cleanly on North Wall clear of North Door!
+    ctx.save();
+    ctx.fillStyle = '#180d07';
+    ctx.strokeStyle = flicker > 0.6 ? '#ff8a29' : '#8c4412';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.roundRect(252, 40, 114, 17, 4.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '800 8px "Chakra Petch", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = flicker > 0.6 ? '#ffd87a' : '#9c6c3e';
+    ctx.fillText('SCHROTT-SCHMELZE', 309, 51.5);
+    ctx.restore();
+
+    ctx.font = '700 9.5px "Chakra Petch", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255, 184, 92, 0.56)';
+    ctx.fillText('SCHROTT-SCHMELZE · ALTE ITEMS EINSCHMELZEN!', ROOM_WIDTH * 0.5, ry + rh + 16);
+    ctx.restore();
+  }
+
+  private drawRoomMutatorFloor(ctx: CanvasRenderingContext2D, game: GameEngine, room: RoomData): void {
+    const isTrippy =
+      game.player.spaceTripTimer > 0 ||
+      room.mutator === 'lsd_prism' ||
+      Boolean(game.player.synergy.mirrorBrain);
+
+    // Subtle psychedelic floor edge glow when Space-Trip / LSD Prism / Mirror Brain is active!
+    if (isTrippy) {
+      ctx.save();
+      const hue = (game.time * 160) % 360;
+      const cx = ROOM_WIDTH * 0.5;
+      const cy = ROOM_HEIGHT * 0.5;
+      const glow = ctx.createRadialGradient(cx, cy, 85, cx, cy, 245);
+      glow.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      glow.addColorStop(0.72, `hsla(${hue}, 95%, 56%, 0.08)`);
+      glow.addColorStop(1, `hsla(${(hue + 120) % 360}, 95%, 58%, 0.2)`);
+      ctx.fillStyle = glow;
+      ctx.fillRect(TILE_SIZE, TILE_SIZE, ROOM_WIDTH - TILE_SIZE * 2, ROOM_HEIGHT - TILE_SIZE * 2);
+
+      // Faint rotating prismatic floor mandala ring
+      ctx.translate(cx, cy);
+      ctx.rotate(game.time * 0.55);
+      ctx.strokeStyle = `hsla(${(hue + 60) % 360}, 95%, 64%, 0.18)`;
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 106, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    const mut = room.mutator;
+    if (!mut) return;
+
+    ctx.save();
+    const cx = ROOM_WIDTH * 0.5;
+    const cy = ROOM_HEIGHT * 0.5;
+
+    if (mut === 'low_grav') {
+      // Soft pulsing violet anti-gravity rings etched on the arena floor!
+      for (let i = 0; i < 3; i++) {
+        const ph = (game.time * 0.45 + i * 0.333) % 1;
+        const rr = Math.max(12, 26 + ph * 115);
+        ctx.globalAlpha = Math.max(0, Math.min(1, (1 - ph) * 0.28));
+        ctx.strokeStyle = i % 2 === 0 ? '#c46bff' : '#78e8ff';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (mut === 'hyper_speed') {
+      // Electric cyan warp chevron marks pulsing along floor lanes!
+      const lanes = [TILE_SIZE * 2.5, ROOM_WIDTH - TILE_SIZE * 2.5];
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 2.8;
+      for (const lx of lanes) {
+        for (let row = 0; row < 5; row++) {
+          const ly = TILE_SIZE * 2.5 + row * 72;
+          const wave = 0.5 + 0.5 * Math.sin(game.time * 9 - row * 0.9);
+          ctx.globalAlpha = Math.max(0, Math.min(1, 0.16 + wave * 0.24));
+          ctx.strokeStyle = wave > 0.6 ? '#9ff6ff' : '#3ad7f2';
+          ctx.beginPath();
+          ctx.moveTo(lx - 10, ly + 6);
+          ctx.lineTo(lx, ly - 5);
+          ctx.lineTo(lx + 10, ly + 6);
+          ctx.stroke();
+        }
+      }
+    } else if (mut === 'puke_monsoon') {
+      // Tiny rippling neon-green raindrop floor splashes!
+      for (let i = 0; i < 6; i++) {
+        const ph = (game.time * 1.45 + i * 0.27) % 1;
+        const rx = TILE_SIZE + 26 + ((i * 71 + room.decorSeed * 13) % (ROOM_WIDTH - TILE_SIZE * 2 - 52));
+        const ry = TILE_SIZE + 26 + ((i * 97 + room.decorSeed * 19) % (ROOM_HEIGHT - TILE_SIZE * 2 - 52));
+        ctx.globalAlpha = Math.max(0, Math.min(1, (1 - ph) * 0.34));
+        ctx.strokeStyle = '#88f026';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(rx, ry, Math.max(1.5, 3 + ph * 12), Math.max(1, 1.5 + ph * 6), 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (mut === 'blood_chaos') {
+      // Glowing crimson chaos pentagram & arcane double-ring on floor!
+      const pulse = 0.22 + Math.abs(Math.sin(game.time * 4.2)) * 0.18;
+      ctx.translate(cx, cy);
+      ctx.rotate(Math.sin(game.time * 0.6) * 0.08);
+      ctx.globalAlpha = Math.max(0, Math.min(1, pulse));
+      ctx.strokeStyle = '#ef3f51';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 92, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 82, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 5-point chaos pentagram star inside ring!
+      const order = [0, 2, 4, 1, 3];
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let i = 0; i <= 5; i++) {
+        const idx = order[i % 5];
+        const a = -Math.PI * 0.5 + (idx * Math.PI * 2) / 5;
+        const px = Math.cos(a) * 80;
+        const py = Math.sin(a) * 80;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   private drawDecals(ctx: CanvasRenderingContext2D, room: RoomData): void {
     for (const d of room.decals) {
       ctx.save();
@@ -953,10 +1339,209 @@ export class CartoonRenderer {
     }
   }
 
-  private drawSingleMachine(ctx: CanvasRenderingContext2D, _game: GameEngine, m: RoomMachine): void {
+  private drawSingleMachine(ctx: CanvasRenderingContext2D, game: GameEngine, m: RoomMachine): void {
     ctx.save();
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2.6;
+
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.34)';
+    ctx.beginPath();
+    ctx.ellipse(m.x, m.y + 18, 19, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (m.kind === 'smelter') {
+      // Chunky Cartoon Furnace / Junk-Crusher with glowing molten lava slit, chimney puffs & "6◉ SCHMELZE" tag!
+      const lavaPulse = 0.5 + 0.5 * Math.sin(game.time * 7 + m.id);
+
+      // Chimney stack on upper-right + rising animated smoke puffs!
+      ctx.fillStyle = m.broken ? '#333b40' : '#4a5259';
+      ctx.beginPath();
+      ctx.roundRect(m.x + 7, m.y - 31, 9, 15, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#6b757d';
+      ctx.fillRect(m.x + 5.5, m.y - 32.5, 12, 4);
+      ctx.strokeRect(m.x + 5.5, m.y - 32.5, 12, 4);
+
+      if (!m.broken) {
+        for (let p = 0; p < 3; p++) {
+          const ph = (game.time * 0.85 + p * 0.34 + m.id * 0.2) % 1;
+          const px = m.x + 11.5 + Math.sin(game.time * 4 + p * 2) * 3.5 + ph * 4;
+          const py = m.y - 35 - ph * 18;
+          const pr = Math.max(1.8, 3.2 + ph * 4.2);
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, (1 - ph) * 0.72));
+          ctx.fillStyle = p === 0 ? '#ffc985' : '#9aa6ad';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(px, py, pr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Top angled scrap hopper funnel
+      ctx.fillStyle = m.broken ? '#384045' : '#5e666e';
+      ctx.beginPath();
+      ctx.moveTo(m.x - 16, m.y - 24);
+      ctx.lineTo(m.x + 6, m.y - 24);
+      ctx.lineTo(m.x + 3, m.y - 17);
+      ctx.lineTo(m.x - 13, m.y - 17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Chunky cast-iron furnace body
+      ctx.fillStyle = m.broken ? '#414b4f' : '#504749';
+      ctx.beginPath();
+      ctx.roundRect(m.x - 21, m.y - 18, 42, 35, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Side industrial orange hazard strips
+      if (!m.broken) {
+        ctx.fillStyle = '#ff8a29';
+        ctx.fillRect(m.x - 19, m.y - 14, 4, 24);
+        ctx.fillRect(m.x + 15, m.y - 14, 4, 24);
+      }
+
+      // Glowing Molten Lava Slit across belly + crusher iron grate teeth!
+      ctx.fillStyle = m.broken ? '#1d2226' : '#ff5514';
+      ctx.beginPath();
+      ctx.roundRect(m.x - 13, m.y - 8, 26, 12, 3.5);
+      ctx.fill();
+      ctx.stroke();
+      if (!m.broken) {
+        ctx.fillStyle = lavaPulse > 0.5 ? '#ffe04d' : '#ff9f29';
+        ctx.fillRect(m.x - 10, m.y - 4.5, 20, 5.5);
+        // Iron furnace grate bars
+        ctx.fillStyle = INK;
+        for (const gx of [-6, 0, 6]) {
+          ctx.fillRect(m.x + gx - 1, m.y - 8, 2, 12);
+        }
+      }
+
+      // Crisp tag below / on front plate: "6◉ SCHMELZE"
+      const smelterLabel = m.broken ? 'KAPUTT' : `${m.cost > 0 ? m.cost : 6}◉ SCHMELZE`;
+      ctx.font = '700 8.5px "Chakra Petch", monospace';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.strokeText(smelterLabel, m.x, m.y + 15.5);
+      ctx.fillStyle = m.broken ? '#98a6ad' : '#ffe07a';
+      ctx.fillText(smelterLabel, m.x, m.y + 15.5);
+      ctx.restore();
+      return;
+    }
+
+    if (m.kind === 'mutator_pod') {
+      // Glowing Purple-Lime Glass DNA Chamber with Bubbling Helix & "CRUSH!" tag!
+      // Soft bio-violet ambient glow behind chamber
+      if (!m.broken) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, 0.28 + Math.sin(game.time * 5 + m.id) * 0.08));
+        ctx.fillStyle = '#c46bff';
+        ctx.beginPath();
+        ctx.arc(m.x, m.y - 2, 26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Glass DNA cylinder core
+      ctx.fillStyle = m.broken ? '#21262b' : '#3a1163';
+      ctx.beginPath();
+      ctx.roundRect(m.x - 16, m.y - 19, 32, 34, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      if (!m.broken) {
+        // Glowing purple-lime fluid gradient inside chamber
+        const dnaGrad = ctx.createLinearGradient(m.x, m.y - 16, m.x, m.y + 13);
+        dnaGrad.addColorStop(0, '#c46bff');
+        dnaGrad.addColorStop(0.55, '#6228a8');
+        dnaGrad.addColorStop(1, '#76eb34');
+        ctx.fillStyle = dnaGrad;
+        ctx.fillRect(m.x - 13, m.y - 14, 26, 25);
+
+        // Animated twisting DNA double helix inside!
+        ctx.lineCap = 'round';
+        for (let step = 0; step <= 18; step += 3) {
+          const hy = m.y - 12 + step;
+          const x1 = m.x + Math.sin(game.time * 4.6 + step * 0.38 + m.id) * 8.5;
+          const x2 = m.x - Math.sin(game.time * 4.6 + step * 0.38 + m.id) * 8.5;
+          ctx.strokeStyle = 'rgba(255, 240, 140, 0.72)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(x1, hy);
+          ctx.lineTo(x2, hy);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = '#d2ff57';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let step = 0; step <= 18; step += 2) {
+          const hy = m.y - 12 + step;
+          const hx = m.x + Math.sin(game.time * 4.6 + step * 0.38 + m.id) * 8.5;
+          if (step === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.stroke();
+        ctx.strokeStyle = '#f2c4ff';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let step = 0; step <= 18; step += 2) {
+          const hy = m.y - 12 + step;
+          const hx = m.x - Math.sin(game.time * 4.6 + step * 0.38 + m.id) * 8.5;
+          if (step === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.stroke();
+
+        // Rising bubbling mutagen pearls
+        for (let b = 0; b < 4; b++) {
+          const ph = (game.time * 1.15 + b * 0.27 + m.id) % 1;
+          const bx = m.x - 8 + b * 5.3 + Math.sin(game.time * 6 + b) * 1.3;
+          const by = m.y + 9 - ph * 21;
+          ctx.fillStyle = b % 2 === 0 ? '#ffffff' : '#d2ff57';
+          ctx.beginPath();
+          ctx.arc(bx, by, Math.max(1.2, 2.2 - ph * 0.7), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Crisp vertical glass specular shine
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(m.x - 9.5, m.y - 12);
+        ctx.lineTo(m.x - 9.5, m.y + 8);
+        ctx.stroke();
+      }
+
+      // Riveted sci-fi violet-steel top & bottom pressure caps
+      ctx.fillStyle = m.broken ? '#3c454a' : '#4f3e6e';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(m.x - 19, m.y - 23, 38, 8, 3);
+      ctx.roundRect(m.x - 19, m.y + 10, 38, 8, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // Bold "CRUSH!" tag
+      ctx.font = '800 8.5px "Chakra Petch", monospace';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      const podTag = m.broken ? 'KAPUTT' : 'CRUSH!';
+      ctx.strokeText(podTag, m.x, m.y + 16.5);
+      ctx.fillStyle = m.broken ? '#98a6ad' : '#d2ff57';
+      ctx.fillText(podTag, m.x, m.y + 16.5);
+      ctx.restore();
+      return;
+    }
 
     const bodyCol = m.broken
       ? '#414b4f'
@@ -965,12 +1550,6 @@ export class CartoonRenderer {
         : m.kind === 'blood'
           ? '#b82538'
           : '#d49e2a';
-
-    // Shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.34)';
-    ctx.beginPath();
-    ctx.ellipse(m.x, m.y + 18, 18, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
 
     // Machine cabinet (wide enough that labels NEVER overflow — Agent 1 & 3 fix!)
     ctx.fillStyle = bodyCol;
@@ -1353,6 +1932,9 @@ export class CartoonRenderer {
       else if (door.targetType === 'pact') frameColor = '#9b42f5';
       else if (door.targetType === 'allianz') frameColor = '#fff199';
       else if (door.targetType === 'secret') frameColor = '#8aa3a8';
+      else if (door.targetType === 'mutation_lab') frameColor = '#c46bff';
+      else if (door.targetType === 'warp_arena') frameColor = '#ff47d1';
+      else if (door.targetType === 'flea_market') frameColor = '#ff8a29';
 
       ctx.fillStyle = frameColor;
       ctx.strokeStyle = INK;
@@ -1363,7 +1945,16 @@ export class CartoonRenderer {
       ctx.stroke();
 
       // Dark opening interior
-      ctx.fillStyle = door.targetType === 'pact' ? '#1c0524' : door.targetType === 'allianz' ? '#204d61' : '#090e10';
+      ctx.fillStyle =
+        door.targetType === 'pact' || door.targetType === 'mutation_lab'
+          ? '#1c0524'
+          : door.targetType === 'warp_arena'
+            ? '#160726'
+            : door.targetType === 'flea_market'
+              ? '#241005'
+              : door.targetType === 'allianz'
+                ? '#204d61'
+                : '#090e10';
       ctx.beginPath();
       ctx.roundRect(-17, -10, 34, 26, [8, 8, 2, 2]);
       ctx.fill();
@@ -1387,6 +1978,12 @@ export class CartoonRenderer {
           pDeep = '#3f0e70'; pMid = '#b55cff'; pBright = '#f0d6ff';
         } else if (door.targetType === 'allianz') {
           pDeep = '#827328'; pMid = '#fff199'; pBright = '#ffffff';
+        } else if (door.targetType === 'mutation_lab') {
+          pDeep = '#4a1280'; pMid = '#c46bff'; pBright = '#c8ff57';
+        } else if (door.targetType === 'warp_arena') {
+          pDeep = '#4d0b66'; pMid = '#ff47d1'; pBright = '#3ad7f2';
+        } else if (door.targetType === 'flea_market') {
+          pDeep = '#7a2b04'; pMid = '#ff8a29'; pBright = '#ffe07a';
         }
 
         ctx.save();
@@ -1587,15 +2184,70 @@ export class CartoonRenderer {
 
     if (!ped.taken) {
       const bob = Math.sin(game.time * 4.5 + ped.id) * 4;
-      const itemDef = ped.itemKind === 'passive' ? PASSIVE_BY_ID[ped.itemId] : ACTIVE_BY_ID[ped.itemId];
+      const passiveDef = ped.itemKind === 'passive' ? PASSIVE_BY_ID[ped.itemId] : undefined;
+      const itemDef = passiveDef ?? ACTIVE_BY_ID[ped.itemId];
       const color = itemDef?.color ?? '#46e83a';
       const q = itemDef?.quality ?? 2;
+      const isCursed = Boolean(passiveDef?.cursedTradeoff);
 
-      // Q4 Golden Aura Glow!
-      ctx.fillStyle = q === 4 ? 'rgba(255, 224, 82, 0.34)' : 'rgba(70, 232, 58, 0.22)';
-      ctx.beginPath();
-      ctx.arc(ped.x, ped.y - 17 + bob, q === 4 ? 19 : 15, 0, Math.PI * 2);
-      ctx.fill();
+      if (isCursed) {
+        // Pulsing Violet-Gold Danger Aura + Tiny Floating "⚠" Hazard Sparks for Risk/Reward Cursed Tradeoff Items!
+        const pulse = Math.sin(game.time * 7.5 + ped.id);
+        const auraR = Math.max(12, 25 + pulse * 3.5);
+        const grad = ctx.createRadialGradient(ped.x, ped.y - 16 + bob, 4, ped.x, ped.y - 16 + bob, auraR);
+        grad.addColorStop(0, 'rgba(255, 224, 61, 0.44)');
+        grad.addColorStop(0.55, 'rgba(196, 107, 255, 0.36)');
+        grad.addColorStop(1, 'rgba(196, 107, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(ped.x, ped.y - 16 + bob, auraR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rotating dashed violet-gold containment danger rings
+        ctx.save();
+        ctx.translate(ped.x, ped.y - 17 + bob);
+        ctx.rotate(game.time * 2.4);
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = '#c46bff';
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(8, 18.5 + pulse * 1.4), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.rotate(-game.time * 4.2);
+        ctx.setLineDash([4, 5]);
+        ctx.strokeStyle = '#ffe03d';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(8, 15.5), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // 3 tiny floating "⚠" hazard sparks orbiting/rising around the pedestal!
+        ctx.save();
+        ctx.font = '800 8.5px "Chakra Petch", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let k = 0; k < 3; k++) {
+          const ph = (game.time * 0.72 + ped.id * 0.31 + k * 0.333) % 1;
+          const ang = game.time * 2.1 + k * ((Math.PI * 2) / 3) + ped.id;
+          const sx = ped.x + Math.cos(ang) * 19;
+          const sy = ped.y - 6 - ph * 26 + Math.sin(ang) * 4;
+          ctx.globalAlpha = Math.max(0, Math.min(1, Math.sin(ph * Math.PI) * 0.95));
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 2.4;
+          ctx.strokeText('⚠', sx, sy);
+          ctx.fillStyle = k % 2 === 0 ? '#ffe03d' : '#e0a3ff';
+          ctx.fillText('⚠', sx, sy);
+        }
+        ctx.restore();
+      } else {
+        // Q4 Golden Aura Glow!
+        ctx.fillStyle = q === 4 ? 'rgba(255, 224, 82, 0.34)' : 'rgba(70, 232, 58, 0.22)';
+        ctx.beginPath();
+        ctx.arc(ped.x, ped.y - 17 + bob, q === 4 ? 19 : 15, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Custom Cartoon Item Badge on Pedestal (NO missing/blank circles — Agent 3 fix!)
       this.drawCanvasItemGlyph(ctx, ped.x, ped.y - 17 + bob, itemDef?.iconKey ?? 'flask', color);
@@ -1706,6 +2358,62 @@ export class CartoonRenderer {
       ctx.stroke();
       ctx.beginPath();
       ctx.moveTo(0, -4); ctx.lineTo(0, 0); ctx.lineTo(3.5, 2);
+      ctx.stroke();
+    } else if (iconKey === 'poop') {
+      ctx.fillStyle = '#8c5327';
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 6.2, 2.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, 0.5, 4.6, 2.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-2.6, -1); ctx.quadraticCurveTo(0, -6.5, 2.8, -1); ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (iconKey === 'crown') {
+      ctx.fillStyle = '#ffe03d';
+      ctx.beginPath();
+      ctx.moveTo(-6.5, 4.5); ctx.lineTo(-5.5, -4); ctx.lineTo(-2, 0); ctx.lineTo(0, -5.5); ctx.lineTo(2, 0); ctx.lineTo(5.5, -4); ctx.lineTo(6.5, 4.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (iconKey === 'vortex') {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.2, 0, Math.PI * 1.4);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffe03d';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.2, Math.PI * 0.6, Math.PI * 2.1);
+      ctx.stroke();
+    } else if (iconKey === 'prism') {
+      ctx.fillStyle = '#d8fbff';
+      ctx.beginPath();
+      ctx.moveTo(0, -6.5); ctx.lineTo(6.5, 5.2); ctx.lineTo(-6.5, 5.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (iconKey === 'boots') {
+      ctx.fillStyle = '#ffe03d';
+      ctx.beginPath();
+      ctx.moveTo(-4, -6); ctx.lineTo(1, -6); ctx.lineTo(1, 1); ctx.lineTo(6, 2.5); ctx.lineTo(6, 6); ctx.lineTo(-5, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (iconKey === 'clone') {
+      ctx.fillStyle = '#7bf0ff';
+      ctx.beginPath();
+      ctx.arc(-2.5, -1, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(2.8, 1, 4.2, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
     } else {
       // Flask / Starburst emblem
@@ -1853,6 +2561,8 @@ export class CartoonRenderer {
     const cdef = CHARACTERS[p.charId];
     const moving = Math.hypot(p.vx, p.vy) > 15;
     const stride = moving ? Math.sin(p.animTime * 18) : 0;
+    const hairBounce = moving ? Math.abs(stride) * -1.8 : Math.sin(p.animTime * 4) * 0.5;
+    const armSwing = moving ? stride * 3.4 : Math.sin(p.animTime * 3.5) * 0.6;
     const walkBob = moving ? Math.abs(stride) * -2.2 : Math.sin(p.animTime * 3.5) * 0.8;
     const hoverOff = p.synergy.flying ? -6 + Math.sin(p.animTime * 6) * 2 : 0;
     const scaleMod = p.synergy.shrinkHitbox ? 0.84 : 1;
@@ -1871,7 +2581,7 @@ export class CartoonRenderer {
     // Shadow on floor
     ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
     ctx.beginPath();
-    ctx.ellipse(0, 14, 11 * scaleMod, 5 * scaleMod, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 14, Math.max(1, (p.charId === 'ferris_9000' ? 13 : 11) * scaleMod), Math.max(1, 5 * scaleMod), 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Holy Mantle golden bubble
@@ -1893,8 +2603,34 @@ export class CartoonRenderer {
       ctx.stroke();
     }
 
-    // ADHS-OVERDRIVE Blazing Neon Aura!
-    if (p.overdriveTimer > 0) {
+    // Tier-2 SPACE-TRIP 9000! Prismatic Rainbow Hyperspace Aura!
+    if (p.spaceTripTimer > 0) {
+      const tFrac = Math.max(0, Math.min(1, p.spaceTripTimer / 7.5));
+      const hue = (game.time * 360) % 360;
+      const tripR = Math.max(8, 25 + Math.sin(game.time * 24) * 3.2);
+      ctx.save();
+      ctx.strokeStyle = `hsl(${hue}, 96%, 60%)`;
+      ctx.lineWidth = 4;
+      ctx.globalAlpha = 0.88;
+      ctx.beginPath();
+      ctx.arc(0, 1, tripR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * tFrac);
+      ctx.stroke();
+      ctx.strokeStyle = `hsl(${(hue + 140) % 360}, 96%, 64%)`;
+      ctx.lineWidth = 2.2;
+      ctx.globalAlpha = 0.72;
+      ctx.beginPath();
+      ctx.arc(0, 1, Math.max(4, tripR - 4.5), 0, Math.PI * 2);
+      ctx.stroke();
+      for (let k = 0; k < 6; k++) {
+        const a = game.time * 9 + (k * Math.PI * 2) / 6;
+        ctx.fillStyle = `hsl(${(hue + k * 60) % 360}, 96%, 68%)`;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * (tripR + 3.5), Math.sin(a) * (tripR + 3.5), 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (p.overdriveTimer > 0) {
+      // ADHS-OVERDRIVE Blazing Neon Aura!
       const oFrac = Math.max(0, Math.min(1, p.overdriveTimer / 6.5));
       const pulseR = 23 + Math.sin(game.time * 22) * 3;
       ctx.save();
@@ -1927,7 +2663,7 @@ export class CartoonRenderer {
       ctx.strokeStyle = 'rgba(136, 240, 38, 0.65)';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(0, 4, 17 + Math.sin(game.time * 8) * 2, 0, Math.PI * 2);
+      ctx.arc(0, 4, Math.max(4, 17 + Math.sin(game.time * 8) * 2), 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -1968,120 +2704,477 @@ export class CartoonRenderer {
       }
     }
 
-    // Animated Cartoon Legs & Shoes (Agent 5 Rig Upgrade!)
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.4;
-    if (!p.mutations.includes('hover_boots')) {
-      ctx.fillStyle = '#2d3a42';
-      ctx.beginPath();
-      ctx.ellipse(-4.5, 12 + stride * 2.5, 3.6, 2.4, 0, 0, Math.PI * 2);
-      ctx.ellipse(4.5, 12 - stride * 2.5, 3.6, 2.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = '#3ad7f2';
-      ctx.beginPath();
-      ctx.moveTo(-6, 12); ctx.lineTo(-3, 21 + Math.random() * 4); ctx.lineTo(0, 12);
-      ctx.moveTo(2, 12); ctx.lineTo(5, 21 + Math.random() * 4); ctx.lineTo(8, 12);
-      ctx.fill();
-    }
+    const lookX = p.facingX * 1.8;
+    const lookY = p.facingY * 1.4;
 
-    if (p.charId === 'gurkvex') {
-      // Ridged Cartoon Pickle with Scrap Exoskeleton Straps!
-      ctx.fillStyle = '#5ec93c';
-      ctx.beginPath();
-      ctx.roundRect(-9 + w, -16, 18, 28, 9);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#368720';
-      ctx.beginPath();
-      ctx.arc(-5, -9, 2, 0, Math.PI * 2);
-      ctx.arc(6, 4, 2.2, 0, Math.PI * 2);
-      ctx.arc(-4, 7, 1.8, 0, Math.PI * 2);
-      ctx.fill();
-      // Scrap harness strap
-      ctx.strokeStyle = '#7e8f96';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(-8, 4); ctx.lineTo(8, 8);
-      ctx.stroke();
-    } else {
-      // Lab Coat / Torso with inner cyan shirt for Prof. Vex!
-      ctx.fillStyle = cdef.coatColor;
-      ctx.beginPath();
-      ctx.roundRect(-9, 1, 18, 12, 4);
-      ctx.fill();
-      ctx.stroke();
-      if (p.charId === 'vex') {
-        ctx.fillStyle = '#7ed9e8';
-        ctx.fillRect(-3.5, 2, 7, 10);
+    if (p.charId === 'ferris_9000') {
+      // === FERRIS-9000: Cybernetic Red-Orange Space Crab Rig! ===
+      const shellCol = cdef?.coatColor ?? '#eb4b20';
+      const scuttle = moving ? p.animTime * 22 : p.animTime * 3;
+      const snapping = p.muzzleFlashTimer > 0;
+      const jawOpen = snapping ? 0.04 : 0.42 + Math.sin(p.animTime * 6.5) * 0.08;
+
+      if (p.mutations.includes('hover_boots')) {
+        ctx.fillStyle = '#3ad7f2';
+        ctx.beginPath();
+        ctx.moveTo(-8, 10); ctx.lineTo(-5, 20 + Math.random() * 4); ctx.lineTo(-1, 10);
+        ctx.moveTo(1, 10); ctx.lineTo(5, 20 + Math.random() * 4); ctx.lineTo(8, 10);
+        ctx.fill();
       }
+
+      // 4 Scuttling Cybernetic Crab Legs (2 left, 2 right)!
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const side of [-1, 1]) {
+        for (let leg = 0; leg < 2; leg++) {
+          const lyBase = 3 + leg * 5;
+          const stepY = Math.sin(scuttle + leg * Math.PI + (side < 0 ? 0 : Math.PI * 0.5)) * (moving ? 3.2 : 0.7);
+          const kx = side * (13.5 + leg * 1.2);
+          const ky = lyBase - 2 + stepY * 0.5;
+          const fx = side * (16.5 - leg * 1.4);
+          const fy = lyBase + 7.5 + stepY;
+
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 4.6;
+          ctx.beginPath();
+          ctx.moveTo(side * 8, lyBase);
+          ctx.lineTo(kx, ky);
+          ctx.lineTo(fx, fy);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#d93d18';
+          ctx.lineWidth = 2.1;
+          ctx.stroke();
+        }
+      }
+
+      // 2 Animated Snapping Plasma Pincer Claws!
+      if (!p.pickupAnim) {
+        for (const side of [-1, 1]) {
+          const clawBob = Math.sin(p.animTime * 7 + side) * 1.2 + (snapping ? -2.2 : 0);
+          ctx.save();
+          ctx.translate(side * 12.5, -2 + clawBob);
+          ctx.rotate(side * (-0.38 + (snapping ? 0.14 : 0)));
+
+          // Armored crab forearm joint
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 4.6;
+          ctx.beginPath();
+          ctx.moveTo(-side * 3.5, 4);
+          ctx.lineTo(0, 0);
+          ctx.stroke();
+          ctx.strokeStyle = '#ff6b2b';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+
+          // Upper & lower articulated snapping pincer blades
+          for (const jaw of [-1, 1]) {
+            ctx.save();
+            ctx.rotate(jaw * jawOpen);
+            ctx.fillStyle = '#ff5a1f';
+            ctx.strokeStyle = INK;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.quadraticCurveTo(side * 6, jaw * 6.5, side * 10.5, jaw * 1.8);
+            ctx.quadraticCurveTo(side * 5.2, jaw * 2.2, 0, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            // Glowing cyan plasma inner claw edge!
+            ctx.strokeStyle = '#3ad7f2';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(side * 2, jaw * 1.1);
+            ctx.lineTo(side * 9.5, jaw * 1.7);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Snap spark when muzzleFlashTimer > 0!
+          if (snapping) {
+            ctx.fillStyle = '#d8fbff';
+            ctx.beginPath();
+            ctx.arc(side * 9.5, 0, 2.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      // Cute Bouncy Eyestalks with Glowing Cyan Visor Eyes!
+      for (const side of [-1, 1]) {
+        const ex = side * 5.8 + lookX * 0.45;
+        const ey = -15.5 + hairBounce + lookY * 0.35;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 4.4;
+        ctx.beginPath();
+        ctx.moveTo(side * 4.5, -7);
+        ctx.lineTo(ex, ey + 2.5);
+        ctx.stroke();
+        ctx.strokeStyle = '#ff7b3b';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Glowing cyan visor pod on stalk tip
+        ctx.fillStyle = p.mutations.includes('xray_glasses') ? '#73ffba' : '#3ad7f2';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(ex - 4.2, ey - 3.2, 8.4, 6.2, 2.8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ex - 1.4 + lookX * 0.4, ey - 0.8 + lookY * 0.3, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Rounded Armored Cybernetic Crab Shell!
+      ctx.fillStyle = shellCol;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(w * 0.6, 0.5, 13.5, 10.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Shell armor ridge highlight + cyber steel plate & cyan core vent
+      ctx.strokeStyle = '#ff975e';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(w * 0.6, 1.5, 9.2, Math.PI * 1.18, Math.PI * 1.82);
+      ctx.stroke();
+      ctx.fillStyle = '#7e97a1';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(-5.5, -5.5, 11, 5.2, 2.2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#3ad7f2';
+      ctx.fillRect(-3.2, -3.9, 6.4, 2.1);
+
+      // Crab mouth smirk
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(-4.5, 4.5);
+      ctx.quadraticCurveTo(0, 6.5, 4.5, 4.5);
+      ctx.stroke();
 
       if (p.mutations.includes('thorns')) {
         ctx.fillStyle = '#93de3c';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.moveTo(-9, 5); ctx.lineTo(-15, 2); ctx.lineTo(-9, 9);
-        ctx.moveTo(9, 5); ctx.lineTo(15, 2); ctx.lineTo(9, 9);
+        ctx.moveTo(-12, 0); ctx.lineTo(-18, -3); ctx.lineTo(-12, 4);
+        ctx.moveTo(12, 0); ctx.lineTo(18, -3); ctx.lineTo(12, 4);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else {
+      // === HUMANOID / GURKVEX RIGS ===
+      // Animated Cartoon Legs & Shoes (with lively stride horizontal + vertical bounce!)
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4;
+      if (!p.mutations.includes('hover_boots')) {
+        ctx.fillStyle = p.charId === 'cosmo_klaus' ? '#7b2cbf' : '#2d3a42';
+        ctx.beginPath();
+        ctx.ellipse(-4.5 - stride * 1.3, 12 + stride * 2.6, 3.6, 2.4, 0, 0, Math.PI * 2);
+        ctx.ellipse(4.5 + stride * 1.3, 12 - stride * 2.6, 3.6, 2.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#3ad7f2';
+        ctx.beginPath();
+        ctx.moveTo(-6, 12); ctx.lineTo(-3, 21 + Math.random() * 4); ctx.lineTo(0, 12);
+        ctx.moveTo(2, 12); ctx.lineTo(5, 21 + Math.random() * 4); ctx.lineTo(8, 12);
+        ctx.fill();
+      }
+
+      if (p.charId === 'gurkvex') {
+        // Ridged Cartoon Pickle with Scrap Exoskeleton Straps!
+        ctx.fillStyle = '#5ec93c';
+        ctx.beginPath();
+        ctx.roundRect(-9 + w, -16, 18, 28, 9);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#368720';
+        ctx.beginPath();
+        ctx.arc(-5, -9, 2, 0, Math.PI * 2);
+        ctx.arc(6, 4, 2.2, 0, Math.PI * 2);
+        ctx.arc(-4, 7, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        // Scrap harness strap
+        ctx.strokeStyle = '#7e8f96';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-8, 4); ctx.lineTo(8, 8);
+        ctx.stroke();
+      } else {
+        // Animated Swinging Cartoon Arms (opposite to legs!) when not holding up an item
+        if (!p.pickupAnim) {
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 2.1;
+          ctx.fillStyle = cdef?.coatColor ?? '#f3f7f4';
+          ctx.beginPath();
+          ctx.ellipse(-10.2, 5.5 - armSwing * 0.7, 2.6, 4.2, 0.25 + armSwing * 0.08, 0, Math.PI * 2);
+          ctx.ellipse(10.2, 5.5 + armSwing * 0.7, 2.6, 4.2, -0.25 - armSwing * 0.08, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Lab Coat / Torso
+        ctx.fillStyle = cdef?.coatColor ?? '#f3f7f4';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.roundRect(-9, 1, 18, 12, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        if (p.charId === 'vex') {
+          ctx.fillStyle = '#7ed9e8';
+          ctx.fillRect(-3.5, 2, 7, 10);
+        } else if (p.charId === 'cosmo_klaus') {
+          // Rainbow Tie-Dye Coat Hem + Golden Peace-Sign Amulet!
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(-8.2, 1.8, 16.4, 10.6, 3.2);
+          ctx.clip();
+          const tieCols = ['#ff2e63', '#ff8a29', '#ffe03d', '#46e83a', '#3ad7f2', '#c46bff'];
+          for (let s = 0; s < tieCols.length; s++) {
+            const waveY = Math.sin(game.time * 5 + s * 1.1) * 1.1;
+            ctx.fillStyle = tieCols[s];
+            ctx.fillRect(-9 + s * 3.1, 7.2 + waveY, 3.3, 6.5);
+          }
+          ctx.restore();
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.roundRect(-9, 1, 18, 12, 4);
+          ctx.stroke();
+
+          // Peace-Sign Amulet on Gold Chain!
+          ctx.strokeStyle = '#ffe03d';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(-4, 1.5);
+          ctx.lineTo(0, 6.2);
+          ctx.lineTo(4, 1.5);
+          ctx.stroke();
+          ctx.fillStyle = '#ffe03d';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.arc(0, 7.6, 3.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(0, 4.6); ctx.lineTo(0, 10.5);
+          ctx.moveTo(0, 7.6); ctx.lineTo(-2.1, 9.7);
+          ctx.moveTo(0, 7.6); ctx.lineTo(2.1, 9.7);
+          ctx.stroke();
+        }
+
+        if (p.mutations.includes('thorns')) {
+          ctx.fillStyle = '#93de3c';
+          ctx.beginPath();
+          ctx.moveTo(-9, 5); ctx.lineTo(-15, 2); ctx.lineTo(-9, 9);
+          ctx.moveTo(9, 5); ctx.lineTo(15, 2); ctx.lineTo(9, 9);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Hair back layer (with stride hair bounce!)
+        if (p.charId === 'vex') {
+          ctx.fillStyle = p.mutations.includes('slime_hair') ? '#7cff47' : cdef.hairColor;
+          ctx.beginPath();
+          ctx.moveTo(-11, -3 + hairBounce); ctx.lineTo(-17, -7 + hairBounce); ctx.lineTo(-12, -12 + hairBounce); ctx.lineTo(-14, -19 + hairBounce);
+          ctx.lineTo(-5, -15 + hairBounce); ctx.lineTo(0, -23 + hairBounce); ctx.lineTo(6, -15 + hairBounce); ctx.lineTo(14, -19 + hairBounce);
+          ctx.lineTo(12, -12 + hairBounce); ctx.lineTo(17, -7 + hairBounce); ctx.lineTo(11, -3 + hairBounce);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (p.charId === 'cosmo_klaus') {
+          // Huge Wild Magenta Spiky Afro-Hair!
+          const afroCol = p.mutations.includes('slime_hair') ? '#7cff47' : (cdef?.hairColor ?? '#e639b8');
+          ctx.fillStyle = afroCol;
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          const spikes = 14;
+          for (let i = 0; i < spikes; i++) {
+            const a = Math.PI * 0.85 + (i / (spikes - 1)) * Math.PI * 1.3;
+            const rad = i % 2 === 0 ? 18.5 + Math.sin(game.time * 6 + i) * 0.9 : 13.8;
+            const hx = Math.cos(a) * rad;
+            const hy = -9.5 + hairBounce + Math.sin(a) * rad * 0.92;
+            if (i === 0) ctx.moveTo(hx, hy);
+            else ctx.lineTo(hx, hy);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Fluffy hot-pink afro highlight puffs
+          ctx.fillStyle = '#ff8ce6';
+          ctx.beginPath();
+          ctx.arc(-7.5, -16 + hairBounce, 3.2, 0, Math.PI * 2);
+          ctx.arc(6.5, -17.5 + hairBounce, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Head
+        const headR = p.mutations.includes('big_head') ? 12 : 10.2;
+        ctx.fillStyle = cdef?.skinColor ?? '#e7c9a8';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        if (p.charId === 'drone09') ctx.roundRect(-10 + w, -16, 20, 18, 5);
+        else ctx.ellipse(w, -6, headR, headR * 1.05, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (p.charId === 'milo') {
+          ctx.fillStyle = p.mutations.includes('slime_hair') ? '#7cff47' : cdef.hairColor;
+          ctx.beginPath();
+          ctx.arc(0, -10 + hairBounce * 0.7, 11, Math.PI * 1.05, Math.PI * 1.95);
+          ctx.fill();
+          ctx.stroke();
+          // Milo's panic sweat drop!
+          ctx.fillStyle = '#57e3ff';
+          ctx.beginPath();
+          ctx.ellipse(10.5, -11, 2, 3.2, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Iron Jaw Mutation (previously unrendered — Agent 5 & 8 fix!)
+      if (p.mutations.includes('iron_jaw')) {
+        ctx.fillStyle = '#8fa3ab';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(-6.5, -2.5, 13, 5.5, 2);
         ctx.fill();
         ctx.stroke();
       }
 
-      // Asymmetric Spiky Rick-style Hair for Prof. Vex!
-      if (p.charId === 'vex') {
-        ctx.fillStyle = p.mutations.includes('slime_hair') ? '#7cff47' : cdef.hairColor;
+      // Drunk Blush Mutation (previously unrendered — Agent 5 & 8 fix!)
+      if (p.mutations.includes('drunk_blush') || p.flaskBuffTimer > 0) {
+        ctx.fillStyle = 'rgba(239, 63, 81, 0.45)';
         ctx.beginPath();
-        ctx.moveTo(-11, -3); ctx.lineTo(-17, -7); ctx.lineTo(-12, -12); ctx.lineTo(-14, -19);
-        ctx.lineTo(-5, -15); ctx.lineTo(0, -23); ctx.lineTo(6, -15); ctx.lineTo(14, -19);
-        ctx.lineTo(12, -12); ctx.lineTo(17, -7); ctx.lineTo(11, -3);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-
-      // Head
-      const headR = p.mutations.includes('big_head') ? 12 : 10.2;
-      ctx.fillStyle = cdef.skinColor;
-      ctx.beginPath();
-      if (p.charId === 'drone09') ctx.roundRect(-10 + w, -16, 20, 18, 5);
-      else ctx.ellipse(w, -6, headR, headR * 1.05, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      if (p.charId === 'milo') {
-        ctx.fillStyle = p.mutations.includes('slime_hair') ? '#7cff47' : cdef.hairColor;
-        ctx.beginPath();
-        ctx.arc(0, -10, 11, Math.PI * 1.05, Math.PI * 1.95);
-        ctx.fill();
-        ctx.stroke();
-        // Milo's panic sweat drop!
-        ctx.fillStyle = '#57e3ff';
-        ctx.beginPath();
-        ctx.ellipse(10.5, -11, 2, 3.2, 0.2, 0, Math.PI * 2);
+        ctx.arc(-6, -3.5, 2.6, 0, Math.PI * 2);
+        ctx.arc(6, -3.5, 2.6, 0, Math.PI * 2);
         ctx.fill();
       }
-    }
 
-    // Iron Jaw Mutation (previously unrendered — Agent 5 & 8 fix!)
-    if (p.mutations.includes('iron_jaw')) {
-      ctx.fillStyle = '#8fa3ab';
+      // Expressive Cartoon Eyes & Spinning Hypnotic Spiral Glasses!
+      if (p.mutations.includes('visor') || p.charId === 'drone09') {
+        ctx.fillStyle = '#3ad7f2';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-8 + lookX * 0.5, -10 + lookY * 0.4, 16, 6.5, 3);
+        ctx.fill();
+        ctx.stroke();
+      } else if (p.charId === 'cosmo_klaus') {
+        // Spinning Hypnotic Spiral Glasses (ctx.arc concentric spirals!)
+        const spin = game.time * 9.5;
+        for (let idx = 0; idx < 2; idx++) {
+          const ex = idx === 0 ? -4.7 : 4.7;
+          const gx = ex + lookX * 0.35;
+          const gy = -6.8 + lookY * 0.25;
+          const dir = idx === 0 ? 1 : -1;
+
+          // White lens + gold rim + dark INK frame
+          ctx.fillStyle = '#fff5ff';
+          ctx.strokeStyle = '#ffe03d';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(gx, gy, 4.7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+
+          // Concentric spinning spiral arcs inside each lens!
+          ctx.save();
+          ctx.translate(gx, gy);
+          ctx.rotate(spin * dir);
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = idx === 0 ? '#c46bff' : '#3ad7f2';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, 3.3, 0, Math.PI * 1.35);
+          ctx.stroke();
+          ctx.strokeStyle = '#ff2e63';
+          ctx.lineWidth = 1.35;
+          ctx.beginPath();
+          ctx.arc(0, 0, 2.1, Math.PI * 0.55, Math.PI * 1.9);
+          ctx.stroke();
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 1.1, Math.PI, Math.PI * 2.4);
+          ctx.stroke();
+          ctx.restore();
+        }
+        // Golden glasses bridge
+        ctx.strokeStyle = '#ffe03d';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-0.8 + lookX * 0.35, -6.8 + lookY * 0.25);
+        ctx.lineTo(0.8 + lookX * 0.35, -6.8 + lookY * 0.25);
+        ctx.stroke();
+      } else {
+        for (const ex of [-4.2, 4.2]) {
+          ctx.fillStyle = p.mutations.includes('xray_glasses') ? '#73ffba' : '#ffffff';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.7;
+          ctx.beginPath();
+          ctx.arc(ex + lookX * 0.4, -7 + lookY * 0.3, 4.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          this.drawStarPupil(ctx, ex + lookX * 0.9, -7 + lookY * 0.8, 1.8);
+        }
+        if (p.charId === 'vex') {
+          ctx.strokeStyle = cdef.hairColor;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-8, -12.5);
+          ctx.quadraticCurveTo(0, -10.5, 8, -12.5);
+          ctx.stroke();
+        }
+      }
+
+      // Dynamic Mouth (grimace on hurt, panic O for Milo, groovy grin for Cosmo-Klaus, smirk + drool for Vex!)
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.roundRect(-6.5, -2.5, 13, 5.5, 2);
-      ctx.fill();
-      ctx.stroke();
+      if (p.invulnTimer > 0.65 || p.charId === 'milo') {
+        ctx.fillStyle = '#241416';
+        ctx.beginPath();
+        ctx.ellipse(0, -0.5, 2.6, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(-4, -0.5);
+        ctx.quadraticCurveTo(0, p.charId === 'gurkvex' ? -2.5 : p.charId === 'cosmo_klaus' ? 2.4 : 0.8, 4, -0.5);
+        ctx.stroke();
+      }
+      if (p.charId === 'vex') {
+        ctx.fillStyle = '#8dff3d';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.ellipse(3.6, 1.4, 2.1, 3, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
     }
 
-    // Drunk Blush Mutation (previously unrendered — Agent 5 & 8 fix!)
-    if (p.mutations.includes('drunk_blush') || p.flaskBuffTimer > 0) {
-      ctx.fillStyle = 'rgba(239, 63, 81, 0.45)';
-      ctx.beginPath();
-      ctx.arc(-6, -3.5, 2.6, 0, Math.PI * 2);
-      ctx.arc(6, -3.5, 2.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Halo Ring Mutation (Allianz Vault!)
+    // Shared Head/Crown Mutations (work on ALL characters including ferris_9000 & cosmo_klaus!)
     if (p.mutations.includes('halo_ring')) {
       ctx.strokeStyle = '#ffe875';
       ctx.lineWidth = 2.6;
@@ -2090,7 +3183,6 @@ export class CartoonRenderer {
       ctx.stroke();
     }
 
-    // Horns Mutation
     if (p.mutations.includes('horn_crown')) {
       ctx.fillStyle = '#ef3f51';
       ctx.strokeStyle = INK;
@@ -2098,62 +3190,6 @@ export class CartoonRenderer {
       ctx.beginPath();
       ctx.moveTo(-7, -14); ctx.lineTo(-13, -24); ctx.lineTo(-2, -16);
       ctx.moveTo(7, -14); ctx.lineTo(13, -24); ctx.lineTo(2, -16);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // Expressive Cartoon Eyes & Mouth!
-    const lookX = p.facingX * 1.8;
-    const lookY = p.facingY * 1.4;
-    if (p.mutations.includes('visor') || p.charId === 'drone09') {
-      ctx.fillStyle = '#3ad7f2';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(-8 + lookX * 0.5, -10 + lookY * 0.4, 16, 6.5, 3);
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      for (const ex of [-4.2, 4.2]) {
-        ctx.fillStyle = p.mutations.includes('xray_glasses') ? '#73ffba' : '#ffffff';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.7;
-        ctx.beginPath();
-        ctx.arc(ex + lookX * 0.4, -7 + lookY * 0.3, 4.3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        this.drawStarPupil(ctx, ex + lookX * 0.9, -7 + lookY * 0.8, 1.8);
-      }
-      if (p.charId === 'vex') {
-        ctx.strokeStyle = cdef.hairColor;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(-8, -12.5);
-        ctx.quadraticCurveTo(0, -10.5, 8, -12.5);
-        ctx.stroke();
-      }
-    }
-
-    // Dynamic Mouth (grimace on hurt, panic O for Milo, smirk + drool for Vex!)
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.8;
-    if (p.invulnTimer > 0.65 || p.charId === 'milo') {
-      ctx.fillStyle = '#241416';
-      ctx.beginPath();
-      ctx.ellipse(0, -0.5, 2.6, 2.2, 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(-4, -0.5);
-      ctx.quadraticCurveTo(0, p.charId === 'gurkvex' ? -2.5 : 0.8, 4, -0.5);
-      ctx.stroke();
-    }
-    if (p.charId === 'vex') {
-      ctx.fillStyle = '#8dff3d';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.ellipse(3.6, 1.4, 2.1, 3, 0.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -2185,31 +3221,45 @@ export class CartoonRenderer {
       ctx.translate(0, 3);
       ctx.rotate(gunAng);
       ctx.translate(9 + kick, 0);
-      // Gun barrel
-      ctx.fillStyle = '#d9e3e6';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(-2, -3.5, 12, 7, 2.5);
-      ctx.fill();
-      ctx.stroke();
-      // Glowing green portal fluid bulb on top!
-      ctx.fillStyle = p.weaponOverrides.includes('ring') ? '#3ad7f2' : '#46e83a';
-      ctx.beginPath();
-      ctx.arc(3, -3.5, 3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      if (p.charId !== 'ferris_9000') {
+        // Gun barrel
+        ctx.fillStyle = '#d9e3e6';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-2, -3.5, 12, 7, 2.5);
+        ctx.fill();
+        ctx.stroke();
+        // Glowing portal fluid bulb on top!
+        ctx.fillStyle =
+          p.charId === 'cosmo_klaus'
+            ? `hsl(${(game.time * 280) % 360}, 95%, 62%)`
+            : p.weaponOverrides.includes('ring')
+              ? '#3ad7f2'
+              : '#46e83a';
+        ctx.beginPath();
+        ctx.arc(3, -3.5, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
 
       // Chunky 6-Point Cartoon Comic Muzzle Star Flash!
       if (p.muzzleFlashTimer > 0) {
-        const isOver = p.overdriveTimer > 0;
+        const isOver = p.overdriveTimer > 0 || p.spaceTripTimer > 0;
         const flashScale = 0.85 + Math.min(0.45, p.muzzleFlashTimer * 6);
-        const mx = 12.5;
+        const mx = p.charId === 'ferris_9000' ? 9.5 : 12.5;
         ctx.save();
         ctx.translate(mx, 0);
         ctx.scale(flashScale, flashScale);
         // Outer 6-point comic burst with thick INK outline
-        ctx.fillStyle = isOver ? '#ff47d1' : '#7cff3a';
+        ctx.fillStyle =
+          p.spaceTripTimer > 0
+            ? `hsl(${(game.time * 360) % 360}, 95%, 60%)`
+            : p.charId === 'ferris_9000'
+              ? '#ff6b21'
+              : isOver
+                ? '#ff47d1'
+                : '#7cff3a';
         ctx.strokeStyle = INK;
         ctx.lineWidth = 2;
         ctx.lineJoin = 'round';
@@ -2224,8 +3274,8 @@ export class CartoonRenderer {
         ctx.fill();
         ctx.stroke();
 
-        // Blazing inner 6-point white (or Overdrive gold) core star
-        ctx.fillStyle = isOver ? '#ffe03d' : '#ffffff';
+        // Blazing inner 6-point white (or cyan/gold) core star
+        ctx.fillStyle = p.charId === 'ferris_9000' ? '#3ad7f2' : isOver ? '#ffe03d' : '#ffffff';
         ctx.beginPath();
         for (let i = 0; i < 12; i++) {
           const a = (i * Math.PI) / 6;
@@ -2261,7 +3311,7 @@ export class CartoonRenderer {
 
     // Beam Charge Orb
     if (p.weaponOverrides.includes('beam') && !p.weaponOverrides.includes('ring') && p.chargeRatio > 0.08) {
-      const r = 3 + p.chargeRatio * 9;
+      const r = Math.max(1, 3 + p.chargeRatio * 9);
       ctx.fillStyle = '#b8ff47';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2;
@@ -2310,7 +3360,7 @@ export class CartoonRenderer {
     }
   }
 
-  private drawOrbitalsAndDrones(ctx: CanvasRenderingContext2D, _game: GameEngine, p: PlayerState): void {
+  private drawOrbitalsAndDrones(ctx: CanvasRenderingContext2D, game: GameEngine, p: PlayerState): void {
     for (let i = 0; i < p.synergy.orbitals; i++) {
       const ang = p.orbitalAngle + (i * Math.PI * 2) / p.synergy.orbitals;
       const ox = p.x + Math.cos(ang) * 30;
@@ -2351,6 +3401,187 @@ export class CartoonRenderer {
       ctx.arc(dx, dy - 1, 3.5, 0, Math.PI * 2);
       ctx.fill();
       this.drawStarPupil(ctx, dx, dy - 1, 1.3);
+      ctx.restore();
+    }
+
+    // LSD-Disco-Orbital: Spinning faceted silver-rainbow disco ball flashing colorful facet squares!
+    if (p.synergy.discoOrbital) {
+      const dAng = p.orbitalAngle * 1.25 + 1.15;
+      const bx = p.x + Math.cos(dAng) * 44;
+      const by = p.y + Math.sin(dAng) * 44;
+      const ballR = 9.5;
+      const hue = (game.time * 260) % 360;
+
+      ctx.save();
+      ctx.translate(bx, by);
+
+      // Pulsing psychedelic disco glow halo
+      ctx.save();
+      ctx.globalAlpha = 0.34;
+      ctx.fillStyle = `hsl(${hue}, 96%, 62%)`;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(4, ballR + 4.8 + Math.sin(game.time * 12) * 1.4), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Rotating sparkle disco light rays
+      ctx.save();
+      ctx.rotate(game.time * 3.4);
+      for (let r = 0; r < 4; r++) {
+        const ra = (r * Math.PI) / 2;
+        const rLen = 14 + Math.sin(game.time * 14 + r * 2) * 3;
+        ctx.globalAlpha = 0.65;
+        ctx.strokeStyle = `hsl(${(hue + r * 90) % 360}, 96%, 68%)`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ra) * (ballR + 1), Math.sin(ra) * (ballR + 1));
+        ctx.lineTo(Math.cos(ra) * rLen, Math.sin(ra) * rLen);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Faceted silver-rainbow disco ball interior (clipped to sphere)
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, ballR, 0, Math.PI * 2);
+      ctx.clip();
+
+      ctx.fillStyle = '#cfdce3';
+      ctx.fillRect(-ballR, -ballR, ballR * 2, ballR * 2);
+
+      const facetCols = ['#ffffff', '#9cb2bd', '#ff2e63', '#3ad7f2', '#ffe03d', '#c46bff', '#46e83a', '#e8f3f8'];
+      const step = 4.6;
+      const spinShift = (game.time * 18) % step;
+      const flashTick = Math.floor(game.time * 11);
+      for (let row = -2; row <= 2; row++) {
+        for (let col = -3; col <= 3; col++) {
+          const fx = col * step + spinShift - step * 0.5;
+          const fy = row * step - step * 0.5;
+          const idx = Math.abs(row * 7 + col * 5 + flashTick) % facetCols.length;
+          ctx.fillStyle = facetCols[idx];
+          ctx.fillRect(fx, fy, step - 0.7, step - 0.7);
+        }
+      }
+      ctx.restore();
+
+      // Crisp dark INK outer outline & specular glint
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.arc(0, 0, ballR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-3.2, -3.2, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Kater-Klon (quantumClone): Translucent wobbly tipsy mini-Vex with hiccup bubbles!
+    if (p.synergy.quantumClone && p.cloneX !== undefined && p.cloneY !== undefined) {
+      const cx = p.cloneX;
+      const cy = p.cloneY;
+      const tipsyTilt = Math.sin(game.time * 5.2) * 0.24;
+      const bobY = Math.sin(game.time * 7.6) * 3.1;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Soft translucent clone ground shadow
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = '#071417';
+      ctx.beginPath();
+      ctx.ellipse(0, 12, 8.5, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Translucent wobbly tipsy mini-Vex body
+      ctx.globalAlpha = 0.74;
+      ctx.translate(0, bobY);
+      ctx.rotate(tipsyTilt);
+      ctx.scale(0.78, 0.78);
+
+      // Holographic quantum aura ring
+      ctx.strokeStyle = '#6cf7ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, -1, Math.max(1, 16 + Math.sin(game.time * 9) * 1.2), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Mini lab coat
+      ctx.fillStyle = '#c8f8ff';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      ctx.roundRect(-8, 1, 16, 11, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Spiky mini-Vex cyan hair
+      ctx.fillStyle = '#7bf0ff';
+      ctx.beginPath();
+      ctx.moveTo(-10, -3); ctx.lineTo(-15, -7); ctx.lineTo(-11, -12); ctx.lineTo(-12, -18);
+      ctx.lineTo(-4, -14); ctx.lineTo(0, -21); ctx.lineTo(5, -14); ctx.lineTo(12, -18);
+      ctx.lineTo(11, -12); ctx.lineTo(15, -7); ctx.lineTo(10, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Tipsy mini-Vex head + rosy drunk blush
+      ctx.fillStyle = '#e7d5bc';
+      ctx.beginPath();
+      ctx.ellipse(0, -6, 9.5, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 71, 130, 0.55)';
+      ctx.beginPath();
+      ctx.arc(-5.5, -3.5, 2.5, 0, Math.PI * 2);
+      ctx.arc(5.5, -3.5, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Dizzy half-lidded tipsy eyes
+      for (const ex of [-3.8, 3.8]) {
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(ex, -7, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = INK;
+        ctx.beginPath();
+        ctx.arc(ex + Math.sin(game.time * 8 + ex) * 1.1, -6.5, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+        // Droopy eyelid
+        ctx.fillStyle = '#d4bf9f';
+        ctx.fillRect(ex - 3.5, -10.8, 7, 3.2);
+      }
+
+      // Goofy hiccup 'o' mouth + lime drool
+      ctx.fillStyle = '#241416';
+      ctx.beginPath();
+      ctx.ellipse(0, -0.5, 2.2, 1.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#8dff3d';
+      ctx.beginPath();
+      ctx.ellipse(2.8, 1.8, 1.6, 2.4, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rising fizzy hiccup bubbles floating above Kater-Klon!
+      for (let b = 0; b < 3; b++) {
+        const ph = (game.time * 1.25 + b * 0.34) % 1;
+        const bx = 5 + Math.sin(game.time * 6 + b * 2.4) * 5;
+        const by = -14 - ph * 22;
+        const br = Math.max(1.2, (3.1 - ph * 1.4));
+        ctx.globalAlpha = Math.max(0, Math.min(1, (1 - ph) * 0.85));
+        ctx.fillStyle = b % 2 === 0 ? '#b8ff75' : '#9ff6ff';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
@@ -2525,6 +3756,93 @@ export class CartoonRenderer {
         ctx.beginPath();
         ctx.arc(gx, gy, Math.max(6, 14 + Math.sin(game.time * 24) * 3), 0, Math.PI * 2);
         ctx.fill();
+      } else if (e.telegraphType === 'andre_slam') {
+        // Huge pulsing red-and-gold 135px warning sweep fan (±1.15 rad around e.slamAngle) + "⚠ FSK 99 ⚠" stamp!
+        const slamAng = e.slamAngle ?? e.facing;
+        const sweepR = 135;
+        const halfArc = 1.15;
+        const startA = slamAng - halfArc;
+        const endA = slamAng + halfArc;
+        const pulse = 0.5 + 0.5 * Math.sin(game.time * 22);
+        const blink = Math.floor(game.time * 18) % 2 === 0;
+
+        // Pulsing red-and-gold translucent warning sector
+        const fanGrad = ctx.createRadialGradient(e.x, e.y, 14, e.x, e.y, sweepR);
+        fanGrad.addColorStop(0, `rgba(255, 46, 99, ${Math.max(0, Math.min(1, 0.14 + pulse * 0.14))})`);
+        fanGrad.addColorStop(0.68, `rgba(255, 46, 99, ${Math.max(0, Math.min(1, 0.24 + pulse * 0.14))})`);
+        fanGrad.addColorStop(1, `rgba(255, 224, 61, ${Math.max(0, Math.min(1, 0.34 + pulse * 0.18))})`);
+        ctx.fillStyle = fanGrad;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.arc(e.x, e.y, sweepR, startA, endA);
+        ctx.closePath();
+        ctx.fill();
+
+        // Expanding inner danger timing ripple
+        const waveR = Math.max(18, 22 + ((game.time * 190) % (sweepR - 22)));
+        ctx.strokeStyle = blink ? 'rgba(255, 224, 61, 0.78)' : 'rgba(255, 46, 99, 0.78)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, waveR, startA, endA);
+        ctx.stroke();
+
+        // Bold dashed boundary lines & outer sweep arc
+        ctx.setLineDash([8, 6]);
+        ctx.strokeStyle = blink ? '#ff2e63' : '#ffe03d';
+        ctx.lineWidth = 3.4;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.x + Math.cos(startA) * sweepR, e.y + Math.sin(startA) * sweepR);
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.x + Math.cos(endA) * sweepR, e.y + Math.sin(endA) * sweepR);
+        ctx.stroke();
+        ctx.strokeStyle = blink ? '#ffe03d' : '#ff2e63';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, sweepR, startA, endA);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Bold "⚠ FSK 99 ⚠" center stamp pill inside the fan!
+        const sx = e.x + Math.cos(slamAng) * 74;
+        const sy = e.y + Math.sin(slamAng) * 74;
+        ctx.save();
+        ctx.translate(sx, sy);
+        const sScale = 1 + pulse * 0.1;
+        ctx.scale(sScale, sScale);
+        ctx.fillStyle = blink ? '#a80c32' : '#1b0d14';
+        ctx.strokeStyle = blink ? '#ffe03d' : '#ff2e63';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.roundRect(-42, -12, 84, 24, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '800 10.5px "Bungee", "Chakra Petch", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 3.2;
+        ctx.strokeText('⚠ FSK 99 ⚠', 0, 0.5);
+        ctx.fillStyle = '#ffe03d';
+        ctx.fillText('⚠ FSK 99 ⚠', 0, 0.5);
+        ctx.restore();
+      } else if (e.telegraphType === 'vomit_fan') {
+        // Pulsing neon-lime/rainbow vomit spray warning cone!
+        const ang = e.facing;
+        const coneR = 96;
+        const halfC = 0.52;
+        const hue = (game.time * 280 + e.id * 35) % 360;
+        ctx.fillStyle = e.kind === 'puke_hydra' ? `hsla(${hue}, 95%, 58%, 0.2)` : 'rgba(136, 240, 38, 0.22)';
+        ctx.strokeStyle = e.kind === 'puke_hydra' ? `hsl(${hue}, 95%, 62%)` : '#b8ff47';
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.arc(e.x, e.y, coneR, ang - halfC, ang + halfC);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
       ctx.restore();
     }
@@ -3069,6 +4387,9 @@ export class CartoonRenderer {
         ctx.stroke();
         this.drawStarPupil(ctx, ex + lx * er * 0.36, ey + ly * er * 0.36, Math.max(1.1, er * 0.36));
       }
+      if ((e.vomitMouthTimer ?? 0) > 0) {
+        this.drawGapingVomitMouth(ctx, game, 0, 5.2, 1.0, false);
+      }
     } else if (e.kind === 'beaker_lobber') {
       // Lab mutant holding an orange flask!
       ctx.beginPath();
@@ -3470,6 +4791,408 @@ export class CartoonRenderer {
       ctx.fill();
       ctx.stroke();
       this.drawMonsterEyes(ctx, 4.5, -2, 3.6, e.facing);
+    } else if (e.kind === 'puke_hydra') {
+      // "Regenbogen-Kotzer": 3 bobbing neon mutant heads on wriggling necks with mismatched bulging eyes & rainbow drool!
+      const r = Math.max(8, e.radius);
+      const isSpewing = (e.vomitMouthTimer ?? 0) > 0;
+      const headColors = ['#7cff47', '#ff52c8', '#3ad7f2'];
+      const neckSpecs: Array<[number, number, number, number]> = [
+        [-r * 0.78, -r * 0.65, -r * 0.45, 0],
+        [0, -r * 0.98, 0, 2.1],
+        [r * 0.78, -r * 0.65, r * 0.45, 4.2],
+      ];
+
+      // Plump toxic mutant base body
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(w * 0.6, r * 0.32, Math.max(4, r * 0.92), Math.max(3, r * 0.62), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 3 wriggling necks & bobbing neon heads!
+      const lx = Math.cos(e.facing);
+      const ly = Math.sin(e.facing);
+      for (let h = 0; h < 3; h++) {
+        const [tx, ty, bx, phaseOff] = neckSpecs[h];
+        const bobX = Math.sin(game.time * 6.5 + e.animSeed + phaseOff) * 3.2;
+        const bobY = Math.cos(game.time * 7.8 + e.animSeed + phaseOff) * 2.8;
+        const hx = tx + bobX;
+        const hy = ty + bobY;
+        const ctrlX = (bx + hx) * 0.5 + Math.cos(game.time * 8 + phaseOff) * 4.5;
+        const ctrlY = (r * 0.2 + hy) * 0.5;
+
+        // Thick INK neck outline + neon fill stroke
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 7.4;
+        ctx.beginPath();
+        ctx.moveTo(bx, r * 0.2);
+        ctx.quadraticCurveTo(ctrlX, ctrlY, hx, hy);
+        ctx.stroke();
+        ctx.strokeStyle = flash ? '#ffffff' : headColors[h];
+        ctx.lineWidth = 3.8;
+        ctx.stroke();
+
+        // Mutant head bulb
+        const hr = Math.max(4.5, h === 1 ? r * 0.5 : r * 0.44);
+        ctx.fillStyle = flash ? '#ffffff' : headColors[h];
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.arc(hx, hy, hr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Mismatched bulging googly eyes on each head!
+        const bigE = Math.max(1.8, hr * 0.42);
+        const smallE = Math.max(1.3, hr * 0.27);
+        const eyePairs: Array<[number, number, number]> =
+          h % 2 === 0
+            ? [[hx - hr * 0.36, hy - hr * 0.16, bigE], [hx + hr * 0.38, hy - hr * 0.22, smallE]]
+            : [[hx - hr * 0.38, hy - hr * 0.22, smallE], [hx + hr * 0.36, hy - hr * 0.16, bigE]];
+        for (const [ex, ey, er] of eyePairs) {
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(ex, ey, er, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          this.drawStarPupil(ctx, ex + lx * er * 0.32, ey + ly * er * 0.32, Math.max(1, er * 0.36));
+        }
+
+        // Gaping rainbow vomit mouth OR dripping rainbow drool!
+        if (isSpewing) {
+          this.drawGapingVomitMouth(ctx, game, hx, hy + hr * 0.42, 0.72, true);
+        } else if (!flash) {
+          const droolHue = (game.time * 260 + h * 115 + e.id * 29) % 360;
+          const droolLen = 3.2 + Math.sin(game.time * 9 + h * 2) * 1.4;
+          ctx.fillStyle = `hsl(${droolHue}, 95%, 60%)`;
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.ellipse(hx + (h - 1) * 1.2, hy + hr * 0.65 + droolLen * 0.35, 1.8, Math.max(1.5, droolLen), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    } else if (e.kind === 'poop_golem') {
+      // "Fäkal-Brocken": Huge angry 3-tier cartoon poop monster (#8c5327) with glowing yellow eyes, jagged brows, stink waves & crown of 3 flies!
+      const r = Math.max(10, e.radius);
+      const poopCol = flash ? '#ffffff' : '#8c5327';
+      const stomp = Math.sin(game.time * 9 + e.animSeed) * 2.2;
+
+      // Wavy neon-olive stink waves rising above crown
+      if (!flash) {
+        ctx.strokeStyle = 'rgba(168, 217, 38, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        for (const sx of [-r * 0.55, 0, r * 0.55]) {
+          const sway = Math.sin(game.time * 8 + sx + e.animSeed) * 2.8;
+          ctx.beginPath();
+          ctx.moveTo(sx, -r * 0.85);
+          ctx.quadraticCurveTo(sx + sway, -r * 1.25, sx - sway * 0.6, -r * 1.62);
+          ctx.stroke();
+        }
+      }
+
+      // Stompy side mud-fists
+      ctx.fillStyle = poopCol;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(-r * 1.05, r * 0.15 + stomp, Math.max(3, r * 0.34), 0, Math.PI * 2);
+      ctx.arc(r * 1.05, r * 0.15 - stomp, Math.max(3, r * 0.34), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 3-tier chunky poop tower body!
+      ctx.fillStyle = poopCol;
+      ctx.beginPath();
+      ctx.ellipse(w, r * 0.44, Math.max(4, r * 1.12), Math.max(3, r * 0.52), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(w * 0.6, -r * 0.06, Math.max(4, r * 0.86), Math.max(3, r * 0.46), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.54, -r * 0.34);
+      ctx.quadraticCurveTo(-r * 0.42, -r * 0.94, r * 0.14, -r * 1.14);
+      ctx.quadraticCurveTo(r * 0.32, -r * 0.72, r * 0.56, -r * 0.34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (!flash) {
+        // Caramel highlights on tiers
+        ctx.fillStyle = '#c4814b';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.42, r * 0.32, Math.max(1.5, r * 0.28), Math.max(1, r * 0.12), -0.1, 0, Math.PI * 2);
+        ctx.ellipse(-r * 0.28, -r * 0.22, Math.max(1.2, r * 0.2), Math.max(1, r * 0.1), -0.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Glowing yellow angry eyes!
+        const lx = Math.cos(e.facing) * 1.4;
+        const ly = Math.sin(e.facing) * 1.2;
+        for (const sx of [-r * 0.34, r * 0.34]) {
+          ctx.fillStyle = '#ffe03d';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(sx, -r * 0.06, Math.max(2.5, r * 0.22), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = INK;
+          ctx.beginPath();
+          ctx.arc(sx + lx, -r * 0.06 + ly, Math.max(1.2, r * 0.09), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Heavy jagged angry V-brows!
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.64, -r * 0.36);
+        ctx.lineTo(-r * 0.12, -r * 0.18);
+        ctx.moveTo(r * 0.64, -r * 0.36);
+        ctx.lineTo(r * 0.12, -r * 0.18);
+        ctx.stroke();
+
+        // Jagged angry scowl mouth
+        ctx.fillStyle = '#291408';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.42, r * 0.44);
+        ctx.lineTo(-r * 0.22, r * 0.28);
+        ctx.lineTo(0, r * 0.4);
+        ctx.lineTo(r * 0.22, r * 0.28);
+        ctx.lineTo(r * 0.42, r * 0.44);
+        ctx.quadraticCurveTo(0, r * 0.56, -r * 0.42, r * 0.44);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Crown of 3 orbiting buzzing cartoon flies!
+      for (let f = 0; f < 3; f++) {
+        const fa = game.time * 5.2 + e.animSeed + (f * Math.PI * 2) / 3;
+        const fx = Math.cos(fa) * (r * 0.96);
+        const fy = -r * 0.96 + Math.sin(fa) * (r * 0.36);
+        const wing = Math.sin(game.time * 46 + f * 2) * 1.1;
+        ctx.fillStyle = '#d9f6ff';
+        ctx.beginPath();
+        ctx.ellipse(fx - 1.8, fy - 1.4 + wing * 0.4, 2, 1.1, -0.35, 0, Math.PI * 2);
+        ctx.ellipse(fx + 1.8, fy - 1.4 - wing * 0.4, 2, 1.1, 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = INK;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (e.kind === 'lsd_eyeball') {
+      // "Astral-Glotzer": Giant floating bloodshot eyeball with rapidly cycling psychedelic rainbow iris & twitching optic-nerve tentacles!
+      const r = Math.max(8, e.radius);
+      const hover = Math.sin(game.time * 5.4 + e.animSeed) * 2.8;
+      const backAng = e.facing + Math.PI;
+      const perpX = -Math.sin(backAng);
+      const perpY = Math.cos(backAng);
+
+      // 5 twitching fleshy-magenta/violet optic-nerve tentacles trailing behind!
+      ctx.lineCap = 'round';
+      for (let t = 0; t < 5; t++) {
+        const off = (t - 2) * (r * 0.32);
+        const sway = Math.sin(game.time * 12 + t * 1.6 + e.animSeed) * 6;
+        const sx = Math.cos(backAng) * (r * 0.55) + perpX * off;
+        const sy = hover + Math.sin(backAng) * (r * 0.55) + perpY * off;
+        const mx = Math.cos(backAng) * (r * 1.25) + perpX * (off + sway * 0.6);
+        const my = hover + Math.sin(backAng) * (r * 1.25) + perpY * (off + sway * 0.6);
+        const ex = Math.cos(backAng) * (r * 1.85) + perpX * (off - sway * 0.8);
+        const ey = hover + Math.sin(backAng) * (r * 1.85) + perpY * (off - sway * 0.8);
+
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 4.8;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(mx, my, ex, ey);
+        ctx.stroke();
+        ctx.strokeStyle = flash ? '#ffffff' : t % 2 === 0 ? '#ff5299' : '#c46bff';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+      }
+
+      // Main floating bloodshot eyeball sclera!
+      ctx.fillStyle = flash ? '#ffffff' : '#fffaf0';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(w * 0.4, hover, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      if (!flash) {
+        // Jagged crimson bloodshot veins around sclera rim
+        ctx.strokeStyle = '#ef3f51';
+        ctx.lineWidth = 1.4;
+        for (let v = 0; v < 6; v++) {
+          const va = (v * Math.PI * 2) / 6 + 0.3;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(va) * (r * 0.94), hover + Math.sin(va) * (r * 0.94));
+          ctx.lineTo(Math.cos(va + 0.14) * (r * 0.66), hover + Math.sin(va + 0.14) * (r * 0.66));
+          ctx.lineTo(Math.cos(va - 0.08) * (r * 0.52), hover + Math.sin(va - 0.08) * (r * 0.52));
+          ctx.stroke();
+        }
+
+        // Rapidly cycling psychedelic rainbow iris!
+        const ix = Math.cos(e.facing) * (r * 0.28);
+        const iy = hover + Math.sin(e.facing) * (r * 0.28);
+        const baseHue = (game.time * 420 + e.animSeed * 45) % 360;
+        const irisR = Math.max(4, r * 0.56);
+
+        ctx.fillStyle = `hsl(${baseHue}, 96%, 56%)`;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(ix, iy, irisR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = `hsl(${(baseHue + 120) % 360}, 96%, 60%)`;
+        ctx.beginPath();
+        ctx.arc(ix, iy, Math.max(2.5, irisR * 0.72), 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = `hsl(${(baseHue + 240) % 360}, 96%, 62%)`;
+        ctx.beginPath();
+        ctx.arc(ix, iy, Math.max(1.8, irisR * 0.46), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dilating black pupil + glossy catchlight!
+        const pupR = Math.max(1.3, irisR * (0.24 + Math.sin(game.time * 10) * 0.06));
+        ctx.fillStyle = INK;
+        ctx.beginPath();
+        ctx.arc(ix, iy, pupR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ix - irisR * 0.34, iy - irisR * 0.34, Math.max(1.2, irisR * 0.22), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (e.kind === 'sarcasm_bot') {
+      // "Zyniker-Drohne": Retro cracked CRT TV head on tiny legs with smug scrolling pixel eyes (-_- / >_<), bent antenna & scanlines!
+      const r = Math.max(9, e.radius);
+      const legStride = Math.sin(game.time * 16 + e.animSeed) * 2.8;
+
+      // Tiny scuttling cartoon robot legs below CRT
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.42, r * 0.62);
+      ctx.lineTo(-r * 0.48, r * 0.98 + legStride * 0.5);
+      ctx.lineTo(-r * 0.72, r * 0.98 + legStride * 0.5);
+      ctx.moveTo(r * 0.42, r * 0.62);
+      ctx.lineTo(r * 0.48, r * 0.98 - legStride * 0.5);
+      ctx.lineTo(r * 0.72, r * 0.98 - legStride * 0.5);
+      ctx.stroke();
+
+      // Bent crooked retro antenna on top + blinking LED tip!
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.75);
+      ctx.lineTo(-4, -r * 1.15);
+      ctx.lineTo(5, -r * 1.38);
+      ctx.stroke();
+      ctx.fillStyle = Math.floor(game.time * 6 + e.id) % 2 === 0 ? '#ff4757' : '#3ad7f2';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(5, -r * 1.38, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Chunky retro CRT TV chassis
+      ctx.fillStyle = flash ? '#ffffff' : (fill || '#70828a');
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-r * 1.05 + w * 0.4, -r * 0.78, r * 2.1, r * 1.48, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      if (!flash) {
+        // Side tuning knobs
+        ctx.fillStyle = '#f4cc3e';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(r * 0.82, -r * 0.25, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ef3f51';
+        ctx.beginPath();
+        ctx.arc(r * 0.82, r * 0.22, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Dark glowing phosphor CRT glass screen
+        const sx = -r * 0.84;
+        const sy = -r * 0.56;
+        const sw = r * 1.42;
+        const sh = r * 1.04;
+        ctx.fillStyle = '#102429';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(sx, sy, sw, sh, 2.5);
+        ctx.fill();
+        ctx.stroke();
+
+        // Flickering CRT horizontal scanlines
+        const scanOff = (game.time * 14) % 3;
+        ctx.fillStyle = 'rgba(58, 215, 242, 0.14)';
+        for (let y = sy + 1 + scanOff; y < sy + sh - 1; y += 3.2) {
+          ctx.fillRect(sx + 1, y, sw - 2, 1);
+        }
+
+        // Smug scrolling pixel eyes: "-_-" vs annoyed ">_<"
+        const annoyed = e.telegraphTimer > 0 || Math.floor(game.time * 0.8 + e.animSeed) % 4 === 0;
+        const scrollX = Math.sin(game.time * 3.1 + e.animSeed) * 1.6;
+        const cxS = sx + sw * 0.5 + scrollX;
+        const cyS = sy + sh * 0.46;
+        ctx.strokeStyle = annoyed ? '#ffe03d' : '#73ffba';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        if (annoyed) {
+          // ">_<" expression
+          ctx.moveTo(cxS - 6.2, cyS - 2.2); ctx.lineTo(cxS - 2.6, cyS); ctx.lineTo(cxS - 6.2, cyS + 2.2);
+          ctx.moveTo(cxS + 6.2, cyS - 2.2); ctx.lineTo(cxS + 2.6, cyS); ctx.lineTo(cxS + 6.2, cyS + 2.2);
+          ctx.moveTo(cxS - 2.2, cyS + 3.8); ctx.lineTo(cxS + 2.2, cyS + 3.8);
+        } else {
+          // Smug "-_-" expression
+          ctx.moveTo(cxS - 6.2, cyS - 0.5); ctx.lineTo(cxS - 2.2, cyS - 0.5);
+          ctx.moveTo(cxS + 2.2, cyS - 0.5); ctx.lineTo(cxS + 6.2, cyS - 0.5);
+          ctx.moveTo(cxS - 2.6, cyS + 3.4); ctx.lineTo(cxS + 2.6, cyS + 3.4);
+        }
+        ctx.stroke();
+
+        // Cracked CRT glass corner lines!
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(sx + sw - 1, sy + 1);
+        ctx.lineTo(sx + sw - 5.5, sy + 5.5);
+        ctx.lineTo(sx + sw - 3, sy + 8.5);
+        ctx.moveTo(sx + sw - 5.5, sy + 5.5);
+        ctx.lineTo(sx + sw - 8.5, sy + 4.5);
+        ctx.stroke();
+      }
     } else {
       // Spore Puff / Tentacle Worm
       ctx.beginPath();
@@ -3477,6 +5200,11 @@ export class CartoonRenderer {
       ctx.fill();
       ctx.stroke();
       this.drawMonsterEyes(ctx, e.radius * 0.34, -2, Math.max(3, e.radius * 0.28), e.facing);
+    }
+
+    // Fallback gaping gross-out vomit mouth animation if triggered on any non-spitter/hydra enemy
+    if ((e.vomitMouthTimer ?? 0) > 0 && e.kind !== 'acid_spitter' && e.kind !== 'puke_hydra') {
+      this.drawGapingVomitMouth(ctx, game, 0, e.radius * 0.3, 0.9, false);
     }
 
     // Cyan Champion Plasma Shield Bubble
@@ -3594,6 +5322,218 @@ export class CartoonRenderer {
     }
 
     ctx.restore();
+
+    // ENDBOSS ANDRE Active Swing: Gigantic Pixelated [ZENSIERT] Mega-Bar Club!
+    if ((e.slamSweepTimer ?? 0) > 0) {
+      this.drawAndreCensorSlam(ctx, game, e);
+    }
+  }
+
+  private drawGapingVomitMouth(
+    ctx: CanvasRenderingContext2D,
+    game: GameEngine,
+    x: number,
+    y: number,
+    scale: number,
+    isRainbow: boolean
+  ): void {
+    const jitter = Math.sin(game.time * 42 + x) * 0.8;
+    const rx = Math.max(2, 6.2 * scale);
+    const ry = Math.max(2, (5.2 + jitter * 0.5) * scale);
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Wide gaping dark cartoon mouth + pink dangling uvula!
+    ctx.fillStyle = '#1b0912';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.4, 2 * scale);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ff6b9d';
+    ctx.beginPath();
+    ctx.ellipse(0, -ry * 0.25, Math.max(1, 1.5 * scale), Math.max(1.2, 2.2 * scale), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Spewing bright green / rainbow cartoon vomit stream + animated flying droplets!
+    const hue = (game.time * 380 + x * 12) % 360;
+    const vomitCol = isRainbow ? `hsl(${hue}, 96%, 58%)` : '#88f026';
+    const hiCol = isRainbow ? `hsl(${(hue + 80) % 360}, 96%, 72%)` : '#d8ff57';
+
+    ctx.fillStyle = vomitCol;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.2, 1.6 * scale);
+    ctx.beginPath();
+    ctx.moveTo(-rx * 0.55, ry * 0.2);
+    ctx.quadraticCurveTo(-rx * 0.8, ry * 1.5, -rx * 0.2, ry * 1.9 + jitter);
+    ctx.quadraticCurveTo(rx * 0.4, ry * 2.2, rx * 0.65, ry * 1.3);
+    ctx.quadraticCurveTo(rx * 0.7, ry * 0.4, rx * 0.5, ry * 0.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    for (let k = 0; k < 4; k++) {
+      const ph = (game.time * 4.5 + k * 0.27) % 1;
+      const dx = (k - 1.5) * 3.4 * scale + Math.sin(game.time * 18 + k) * 1.4;
+      const dy = ry * 0.8 + ph * 11 * scale;
+      const dr = Math.max(1, (2.3 - ph * 0.9) * scale);
+      ctx.fillStyle = isRainbow ? `hsl(${(hue + k * 75) % 360}, 96%, 62%)` : k % 2 === 0 ? vomitCol : hiCol;
+      ctx.beginPath();
+      ctx.arc(dx, dy, dr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawAndreCensorSlam(ctx: CanvasRenderingContext2D, game: GameEngine, e: EnemyEntity): void {
+    const tRem = Math.max(0, e.slamSweepTimer ?? 0);
+    const maxDur = 0.42;
+    const prog = Math.max(0, Math.min(1, 1 - tRem / maxDur));
+    const baseAng = e.slamAngle ?? e.facing;
+    const startArc = baseAng - 1.15;
+    const curAng = startArc + prog * 2.3;
+    const barLen = 132;
+    const barThick = 26;
+    const halfThick = barThick * 0.5;
+    const ox = e.x;
+    const oy = e.y - e.z;
+
+    ctx.save();
+    ctx.translate(ox, oy);
+
+    // 1. Blazing Golden-Crimson Impact Trail Arc behind the swing!
+    const trailStart = Math.max(startArc, curAng - 1.3);
+    if (curAng > trailStart + 0.04) {
+      ctx.save();
+      const trailGrad = ctx.createRadialGradient(0, 0, 24, 0, 0, barLen + 6);
+      trailGrad.addColorStop(0, 'rgba(255, 224, 61, 0.06)');
+      trailGrad.addColorStop(0.65, 'rgba(255, 46, 99, 0.26)');
+      trailGrad.addColorStop(1, 'rgba(255, 224, 61, 0.52)');
+      ctx.fillStyle = trailGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, barLen + 4, trailStart, curAng);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#ffe03d';
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, barLen + 1, trailStart, curAng);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ff2e63';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(10, barLen - 22), trailStart + 0.08, curAng);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(10, barLen - 6), Math.max(trailStart, curAng - 0.6), curAng);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2. Gigantic Pixelated Black-and-White [ZENSIERT] Censor-Bar Club (132px x 26px)!
+    ctx.rotate(curAng);
+    const x0 = 4;
+
+    // Clipped interior for crisp checkered pixel mosaic + hazard tape!
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x0, -halfThick, barLen, barThick, 3);
+    ctx.clip();
+
+    // Checkered Adult-Swim pixelated black/white/grey censor mosaic squares!
+    const cellW = 8.8;
+    const cellH = barThick / 3;
+    const shades = ['#0e1116', '#f2f6fa', '#414a56', '#d4dde6', '#1e242d', '#ffffff', '#7e8a99'];
+    const cols = Math.ceil(barLen / cellW);
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < cols; col++) {
+        const idx = (col * 5 + row * 3 + Math.floor(game.time * 18)) % shades.length;
+        ctx.fillStyle = shades[idx];
+        ctx.fillRect(x0 + col * cellW, -halfThick + row * cellH, cellW + 0.6, cellH + 0.6);
+      }
+    }
+
+    // Red/Yellow & Black/Yellow Diagonal Hazard Tape Stripes wrapping both ends!
+    const drawHazardTape = (tx: number, tw: number, accentCol: string) => {
+      ctx.fillStyle = '#ffe03d';
+      ctx.fillRect(tx, -halfThick, tw, barThick);
+      ctx.fillStyle = accentCol;
+      for (let sx = tx - barThick; sx < tx + tw + barThick; sx += 10) {
+        ctx.beginPath();
+        ctx.moveTo(sx, halfThick);
+        ctx.lineTo(sx + 5, halfThick);
+        ctx.lineTo(sx + 13, -halfThick);
+        ctx.lineTo(sx + 8, -halfThick);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(tx, -halfThick, tw, barThick);
+    };
+    drawHazardTape(x0, 18, INK);
+    drawHazardTape(x0 + barLen - 26, 16, '#ff2e63');
+
+    // Crisp black center censor banner strip behind "[ZENSIERT]"
+    ctx.fillStyle = 'rgba(10, 13, 18, 0.9)';
+    ctx.fillRect(x0 + 20, -9, barLen - 48, 18);
+    ctx.restore();
+
+    // Thick INK outer comic outline around the entire Mega-Bar!
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.roundRect(x0, -halfThick, barLen, barThick, 3);
+    ctx.stroke();
+
+    // Bold white "[ZENSIERT]" text stamped across the bar (always upright!)
+    ctx.save();
+    ctx.translate(x0 + (barLen - 8) * 0.5, 0);
+    if (Math.cos(curAng) < 0) ctx.rotate(Math.PI);
+    ctx.font = '800 11.5px "Bungee", "Chakra Petch", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.strokeText('[ZENSIERT]', 0, 0.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('[ZENSIERT]', 0, 0.5);
+    ctx.restore();
+
+    // Flashing Crimson "FSK 99" Sticker Badge at the tip!
+    const blinkTip = Math.floor(game.time * 24) % 2 === 0;
+    ctx.save();
+    ctx.translate(x0 + barLen - 4, -2);
+    ctx.rotate(-0.18);
+    if (Math.cos(curAng) < 0) ctx.rotate(Math.PI);
+    ctx.fillStyle = blinkTip ? '#ff2e63' : '#b80f3c';
+    ctx.strokeStyle = blinkTip ? '#ffe03d' : INK;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.roundRect(-20, -10.5, 40, 21, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '800 8.5px "Bungee", "Chakra Petch", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.6;
+    ctx.strokeText('FSK 99', 0, 0.5);
+    ctx.fillStyle = blinkTip ? '#ffffff' : '#ffe03d';
+    ctx.fillText('FSK 99', 0, 0.5);
+    ctx.restore();
+
+    ctx.restore();
   }
 
   private drawMonsterEyes(ctx: CanvasRenderingContext2D, sep: number, y: number, r: number, facing: number): void {
@@ -3624,7 +5564,7 @@ export class CartoonRenderer {
   private drawProjectiles(ctx: CanvasRenderingContext2D, game: GameEngine): void {
     for (const pr of game.projectiles) {
       const prR = Math.max(1, pr.radius);
-      const baseAlpha = pr.spectral ? 0.78 : 1;
+      const baseAlpha = Math.max(0, Math.min(1, pr.spectral ? 0.78 : 1));
       ctx.save();
 
       // Floor Shadow beneath Z-height tear / lobbed beaker (Agent 6 Upgrade)!
@@ -3657,6 +5597,287 @@ export class CartoonRenderer {
         ctx.strokeStyle = pr.fromPlayer ? pr.coreColor : '#fff9b0';
         ctx.lineWidth = 1.8;
         ctx.stroke();
+      } else if (pr.visualStyle === 'vomit') {
+        // Lumpy organic multi-blob cartoon vomit globs + wavy lime/rainbow goo trail!
+        const ang = Math.atan2(pr.vy, pr.vx);
+        const spd = Math.hypot(pr.vx, pr.vy);
+        const rainbowGoo = game.player.spaceTripTimer > 0 || pr.color.toLowerCase().includes('ff');
+        const gooCol = rainbowGoo ? `hsl(${(game.time * 320 + pr.id * 45) % 360}, 92%, 56%)` : (pr.color || '#88f026');
+        const hiCol = rainbowGoo ? `hsl(${(game.time * 320 + pr.id * 45 + 65) % 360}, 95%, 74%)` : '#d8ff66';
+
+        if (!pr.fromPlayer) {
+          ctx.save();
+          ctx.globalAlpha = 0.34;
+          ctx.fillStyle = '#ff2e63';
+          ctx.beginPath();
+          ctx.arc(pr.x, py, Math.max(2, prR + 4.2), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Wavy lime/rainbow goo trail behind velocity
+        if (spd > 15 && !pr.isLob) {
+          const trailLen = Math.min(34, Math.max(12, spd * 0.048 + prR * 1.8));
+          ctx.save();
+          ctx.translate(pr.x, py);
+          ctx.rotate(ang);
+          ctx.globalAlpha = Math.max(0, Math.min(1, baseAlpha * 0.72));
+          ctx.strokeStyle = gooCol;
+          ctx.lineWidth = Math.max(2.2, prR * 0.65);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(-trailLen * 0.36, Math.sin(game.time * 18 + pr.id) * prR * 0.65, -trailLen * 0.72, -Math.sin(game.time * 18 + pr.id) * prR * 0.45);
+          ctx.lineTo(-trailLen, 0);
+          ctx.stroke();
+          // Trailing goo micro-droplets
+          ctx.fillStyle = hiCol;
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(-trailLen * 0.62, prR * 0.45, Math.max(1.2, prR * 0.28), 0, Math.PI * 2);
+          ctx.arc(-trailLen * 0.96, -prR * 0.25, Math.max(1, prR * 0.22), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 3 overlapping dripping organic blobs with unified dark INK outline!
+        ctx.save();
+        ctx.globalAlpha = baseAlpha;
+        ctx.translate(pr.x, py);
+        const w1 = Math.sin(game.time * 16 + pr.id) * 1.1;
+        const w2 = Math.cos(game.time * 14 + pr.id * 1.7) * 1.1;
+        const blobs: Array<[number, number, number]> = [
+          [0, 0, Math.max(1.8, prR * 0.96)],
+          [-prR * 0.56, prR * 0.34 + w1 * 0.4, Math.max(1.4, prR * 0.68)],
+          [prR * 0.52, -prR * 0.28 + w2 * 0.4, Math.max(1.3, prR * 0.58)],
+        ];
+        // Outer INK silhouette pass
+        ctx.fillStyle = INK;
+        for (const [bx, by, br] of blobs) {
+          ctx.beginPath();
+          ctx.arc(bx, by, Math.max(1, br + 2.1), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Inner goo fill pass
+        ctx.fillStyle = gooCol;
+        for (const [bx, by, br] of blobs) {
+          ctx.beginPath();
+          ctx.arc(bx, by, Math.max(1, br), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Glossy highlights + tiny orange chunk speck
+        ctx.fillStyle = hiCol;
+        ctx.beginPath();
+        ctx.arc(-prR * 0.24, -prR * 0.26, Math.max(1, prR * 0.32), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ff9429';
+        ctx.beginPath();
+        ctx.arc(prR * 0.26, prR * 0.2, Math.max(1, prR * 0.22), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (pr.visualStyle === 'poop') {
+        // Classic swirled 3-tier steaming cartoon poop + wavy stink lines + 2 buzzing black flies!
+        if (!pr.fromPlayer) {
+          ctx.save();
+          ctx.globalAlpha = 0.34;
+          ctx.fillStyle = '#ff7e29';
+          ctx.beginPath();
+          ctx.arc(pr.x, py, Math.max(2, prR + 4.4), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.globalAlpha = baseAlpha;
+        ctx.translate(pr.x, py);
+        const sc = Math.max(0.68, prR / 7.2);
+
+        // Wavy cartoon stink lines above
+        ctx.strokeStyle = 'rgba(168, 217, 38, 0.88)';
+        ctx.lineWidth = 1.5;
+        ctx.lineCap = 'round';
+        for (const sx of [-3.2 * sc, 2.8 * sc]) {
+          const wave = Math.sin(game.time * 11 + pr.id + sx) * 1.6;
+          ctx.beginPath();
+          ctx.moveTo(sx, -6.5 * sc);
+          ctx.quadraticCurveTo(sx + wave, -9.8 * sc, sx - wave * 0.6, -13.2 * sc);
+          ctx.stroke();
+        }
+
+        // 3-tier swirled cartoon poop (#8c5327 + highlight + dark INK outline)
+        ctx.fillStyle = '#8c5327';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.1;
+        // Tier 1 (bottom coil)
+        ctx.beginPath();
+        ctx.ellipse(0, 3.2 * sc, Math.max(2, 7.2 * sc), Math.max(1.5, 3.4 * sc), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Tier 2 (middle coil)
+        ctx.beginPath();
+        ctx.ellipse(0, -0.3 * sc, Math.max(1.8, 5.4 * sc), Math.max(1.4, 2.8 * sc), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Tier 3 (swirled top peak)
+        ctx.beginPath();
+        ctx.moveTo(-3.4 * sc, -2.0 * sc);
+        ctx.quadraticCurveTo(-2.5 * sc, -6.2 * sc, 0.8 * sc, -7.8 * sc);
+        ctx.quadraticCurveTo(1.8 * sc, -5.0 * sc, 3.5 * sc, -2.0 * sc);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Warm caramel cartoon highlights
+        ctx.fillStyle = '#c4814b';
+        ctx.beginPath();
+        ctx.ellipse(-2.2 * sc, 2.5 * sc, Math.max(1, 2.2 * sc), Math.max(1, 1.0 * sc), -0.1, 0, Math.PI * 2);
+        ctx.ellipse(-1.4 * sc, -0.9 * sc, Math.max(1, 1.7 * sc), Math.max(1, 0.85 * sc), -0.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 2 tiny buzzing black cartoon flies orbiting it!
+        for (let f = 0; f < 2; f++) {
+          const fa = game.time * (f === 0 ? 10.5 : -12.2) + pr.id * 1.9 + f * Math.PI;
+          const orbitR = Math.max(5, prR * 1.48);
+          const fx = Math.cos(fa) * orbitR;
+          const fy = Math.sin(fa) * orbitR * 0.72 - 2 * sc;
+          const wingBeat = Math.sin(game.time * 48 + f * 3) * 0.9;
+          ctx.fillStyle = '#d9f6ff';
+          ctx.beginPath();
+          ctx.ellipse(fx - 1.5, fy - 1.2 + wingBeat * 0.4, 1.6, 1.0, -0.4, 0, Math.PI * 2);
+          ctx.ellipse(fx + 1.5, fy - 1.2 - wingBeat * 0.4, 1.6, 1.0, 0.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = INK;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (pr.visualStyle === 'lsd_orb' || pr.visualStyle === 'rainbow') {
+        // Cycling prismatic rainbow orb with hypnotic spiral ring & prismatic trail!
+        const hue = (game.time * 360 + pr.id * 40) % 360;
+        const mainCol = `hsl(${hue}, 95%, 60%)`;
+        const altCol = `hsl(${(hue + 120) % 360}, 95%, 64%)`;
+        const triCol = `hsl(${(hue + 240) % 360}, 95%, 68%)`;
+        const spd = Math.hypot(pr.vx, pr.vy);
+
+        // Prismatic rainbow ribbon trail
+        if (spd > 15 && !pr.isLob) {
+          const ang = Math.atan2(pr.vy, pr.vx);
+          const trailLen = Math.min(36, Math.max(14, spd * 0.05 + prR * 1.8));
+          ctx.save();
+          ctx.translate(pr.x, py);
+          ctx.rotate(ang);
+          for (let t = 0; t < 3; t++) {
+            ctx.globalAlpha = Math.max(0, Math.min(1, baseAlpha * (0.42 - t * 0.08)));
+            ctx.strokeStyle = `hsl(${(hue + t * 85) % 360}, 96%, 62%)`;
+            ctx.lineWidth = Math.max(1.4, prR * (0.65 - t * 0.14));
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(0, (t - 1) * prR * 0.34);
+            ctx.quadraticCurveTo(
+              -trailLen * 0.5,
+              Math.sin(game.time * 20 + pr.id + t * 2) * prR * 0.7,
+              -trailLen,
+              (t - 1) * prR * 0.15
+            );
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.translate(pr.x, py);
+        // Outer psychedelic halo (stronger danger rim for enemy orbs)
+        ctx.globalAlpha = Math.max(0, Math.min(1, pr.fromPlayer ? 0.36 : 0.48));
+        ctx.fillStyle = pr.fromPlayer ? altCol : '#ff2e63';
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(2, prR + (pr.fromPlayer ? 3.5 : 4.6)), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Main rainbow orb body with crisp INK outline
+        ctx.globalAlpha = baseAlpha;
+        ctx.fillStyle = mainCol;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.3;
+        ctx.beginPath();
+        ctx.arc(0, 0, prR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Spinning hypnotic spiral ring inside orb!
+        ctx.save();
+        ctx.rotate(game.time * 13 + pr.id);
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = altCol;
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(1.2, prR * 0.68), 0, Math.PI * 1.35);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(1, prR * 0.38), Math.PI * 0.7, Math.PI * 2.1);
+        ctx.stroke();
+        ctx.restore();
+
+        // Outer dashed hypnotic orbit ring
+        ctx.strokeStyle = triCol;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(2, prR + 2.2), game.time * 8, game.time * 8 + Math.PI * 1.25);
+        ctx.stroke();
+        ctx.restore();
+      } else if (pr.visualStyle === 'claw') {
+        // Sharp glowing orange-cyan energy crescent / pincer bolt (Ferris-9000 / Rust Borrow-Checker)!
+        const ang = Math.atan2(pr.vy, pr.vx);
+        const spd = Math.hypot(pr.vx, pr.vy);
+        ctx.save();
+        ctx.translate(pr.x, py);
+        ctx.rotate(ang);
+
+        // Energy speed-streak tail
+        if (spd > 15) {
+          ctx.globalAlpha = Math.max(0, Math.min(1, baseAlpha * 0.48));
+          ctx.strokeStyle = '#3ad7f2';
+          ctx.lineWidth = Math.max(1.6, prR * 0.45);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-prR * 0.4, -prR * 0.55);
+          ctx.lineTo(-prR * 2.2, -prR * 0.72);
+          ctx.moveTo(-prR * 0.4, prR * 0.55);
+          ctx.lineTo(-prR * 2.2, prR * 0.72);
+          ctx.stroke();
+        }
+
+        // Fiery Rust-orange outer pincer crescent with crisp INK outline
+        ctx.globalAlpha = baseAlpha;
+        const cR = Math.max(4, prR * 1.32);
+        ctx.fillStyle = '#ff6b21';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.2;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, cR, -Math.PI * 0.62, Math.PI * 0.62, false);
+        ctx.quadraticCurveTo(cR * 0.15, 0, Math.cos(-Math.PI * 0.62) * cR, Math.sin(-Math.PI * 0.62) * cR);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Blazing electric cyan leading razor energy edge!
+        ctx.strokeStyle = '#3ad7f2';
+        ctx.lineWidth = Math.max(2, prR * 0.44);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(1.2, 0, Math.max(2, cR * 0.86), -Math.PI * 0.48, Math.PI * 0.48);
+        ctx.stroke();
+        ctx.strokeStyle = '#e3fdff';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(1.8, 0, Math.max(2, cR * 0.82), -Math.PI * 0.34, Math.PI * 0.34);
+        ctx.stroke();
+        ctx.restore();
       } else {
         ctx.globalAlpha = baseAlpha;
 
@@ -3761,16 +5982,17 @@ export class CartoonRenderer {
           ctx.beginPath();
           ctx.arc(pr.x - prR * 0.2, py - prR * 0.2, Math.max(1, prR * 0.42), 0, Math.PI * 2);
           ctx.fill();
-
-          // Homing halo ring
-          if (pr.homing) {
-            ctx.strokeStyle = 'rgba(215, 255, 120, 0.7)';
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.arc(pr.x, py, Math.max(2, prR + 2.5), 0, Math.PI * 2);
-            ctx.stroke();
-          }
         }
+      }
+
+      // Homing halo ring for player projectiles (applies to custom visualStyles too!)
+      if (pr.fromPlayer && pr.homing && !pr.isRing) {
+        ctx.globalAlpha = baseAlpha;
+        ctx.strokeStyle = 'rgba(215, 255, 120, 0.72)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(pr.x, py, Math.max(2, prR + 2.8), 0, Math.PI * 2);
+        ctx.stroke();
       }
       ctx.restore();
     }
@@ -4146,6 +6368,8 @@ export class CartoonRenderer {
   }
 
   private drawAtmosphereOverlays(ctx: CanvasRenderingContext2D, game: GameEngine): void {
+    const clampAlpha = (v: number): number => Math.max(0, Math.min(1, v));
+
     // Subtle corner vignette for depth
     const vig = ctx.createRadialGradient(
       ROOM_WIDTH * 0.5,
@@ -4159,6 +6383,189 @@ export class CartoonRenderer {
     vig.addColorStop(1, 'rgba(0,0,0,0.28)');
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
+
+    // Active Room Mutator Atmosphere Ambiance!
+    const mut = game.room.mutator;
+    if (mut === 'low_grav') {
+      // Drifting glowing cosmic dust specks & floating violet anti-gravity edge rings!
+      ctx.save();
+      for (let i = 0; i < 18; i++) {
+        const seed = i * 37.3 + 11;
+        const dx = ((seed * 19.7 + Math.sin(game.time * 0.9 + i) * 18) % (ROOM_WIDTH - 48) + (ROOM_WIDTH - 48)) % (ROOM_WIDTH - 48) + 24;
+        const dy = ((ROOM_HEIGHT - ((game.time * (18 + (i % 4) * 7) + seed * 13) % ROOM_HEIGHT)) + ROOM_HEIGHT) % ROOM_HEIGHT;
+        const r = Math.max(1, 1.3 + (i % 3) * 0.65);
+        ctx.globalAlpha = clampAlpha(0.32 + Math.sin(game.time * 3.5 + i) * 0.22);
+        ctx.fillStyle = i % 3 === 0 ? '#d89bff' : i % 3 === 1 ? '#78e8ff' : '#ffffff';
+        ctx.beginPath();
+        ctx.arc(dx, dy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let k = 0; k < 4; k++) {
+        const phase = (game.time * 0.42 + k * 0.25) % 1;
+        const rx = k % 2 === 0 ? 52 + k * 14 : ROOM_WIDTH - 52 - k * 10;
+        const ry = ROOM_HEIGHT - 36 - phase * (ROOM_HEIGHT - 72);
+        ctx.globalAlpha = clampAlpha(Math.sin(phase * Math.PI) * 0.35);
+        ctx.strokeStyle = '#c46bff';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(rx, ry, Math.max(2, 11 + phase * 8), Math.max(1.2, 4.5 + phase * 3), 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (mut === 'hyper_speed') {
+      // Electric cyan perimeter speed ticks!
+      ctx.save();
+      const pulse = clampAlpha(0.14 + Math.abs(Math.sin(game.time * 10)) * 0.14);
+      ctx.strokeStyle = `rgba(58, 215, 242, ${pulse})`;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(2, 2, ROOM_WIDTH - 4, ROOM_HEIGHT - 4);
+      ctx.restore();
+    } else if (mut === 'puke_monsoon') {
+      // Falling neon-green cartoon rain streaks!
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 22; i++) {
+        const speed = 290 + (i % 5) * 45;
+        const phase = ((game.time * speed + i * 73) % (ROOM_HEIGHT + 90)) - 45;
+        const x = ((i * 59 + Math.floor((game.time * speed + i * 73) / (ROOM_HEIGHT + 90)) * 31) % (ROOM_WIDTH - 24)) + 12;
+        const len = 14 + (i % 3) * 6;
+        ctx.globalAlpha = clampAlpha(0.24 + (i % 4) * 0.06);
+        ctx.strokeStyle = i % 3 === 0 ? '#c8ff57' : '#88f026';
+        ctx.lineWidth = i % 4 === 0 ? 2.2 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x, phase);
+        ctx.lineTo(x - len * 0.22, phase + len);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (mut === 'blood_chaos') {
+      // Pulsing dark crimson corner vignette!
+      ctx.save();
+      const pulse = 0.28 + Math.abs(Math.sin(game.time * 4.2)) * 0.18;
+      const bloodVig = ctx.createRadialGradient(
+        ROOM_WIDTH * 0.5,
+        ROOM_HEIGHT * 0.5,
+        ROOM_WIDTH * 0.3,
+        ROOM_WIDTH * 0.5,
+        ROOM_HEIGHT * 0.5,
+        ROOM_HEIGHT * 0.62
+      );
+      bloodVig.addColorStop(0, 'rgba(130, 8, 28, 0)');
+      bloodVig.addColorStop(1, `rgba(145, 12, 34, ${clampAlpha(pulse)})`);
+      ctx.fillStyle = bloodVig;
+      ctx.fillRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
+      ctx.strokeStyle = `rgba(239, 63, 81, ${clampAlpha(pulse * 0.6)})`;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
+      ctx.restore();
+    }
+
+    // Tier-2 SPACE-TRIP 9000! / LSD Prism / Mirror Brain Psychedelic Rainbow Warp-Tunnel!
+    const isSpaceTrip = game.player.spaceTripTimer > 0;
+    const isTrippy = isSpaceTrip || mut === 'lsd_prism' || Boolean(game.player.synergy.mirrorBrain);
+    if (isTrippy) {
+      const tripPower = isSpaceTrip ? 1.0 : mut === 'lsd_prism' ? 0.68 : 0.46;
+      const cx = ROOM_WIDTH * 0.5;
+      const cy = ROOM_HEIGHT * 0.5;
+      const rot = game.time * (isSpaceTrip ? 2.1 : 0.95);
+      const count = 28;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 0; i < count; i++) {
+        const ang = (i * Math.PI * 2) / count + rot;
+        const hue = (game.time * (isSpaceTrip ? 280 : 130) + i * (360 / count)) % 360;
+        const wave = Math.sin(game.time * 9 + i * 1.3) * 16;
+        const innerR = Math.max(185, (isSpaceTrip ? 202 : 218) + wave);
+        const outerR = 365;
+        const midAng = ang + (isSpaceTrip ? 0.14 : 0.08);
+        const midR = (innerR + outerR) * 0.52;
+
+        // Rotating HSV neon warp-ribbon
+        ctx.globalAlpha = clampAlpha((i % 2 === 0 ? 0.48 : 0.34) * tripPower);
+        ctx.strokeStyle = `hsl(${hue}, 96%, 60%)`;
+        ctx.lineWidth = i % 3 === 0 ? 4.2 : 2.2;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * innerR, cy + Math.sin(ang) * innerR);
+        ctx.quadraticCurveTo(
+          cx + Math.cos(midAng) * midR,
+          cy + Math.sin(midAng) * midR,
+          cx + Math.cos(ang + 0.2) * outerR,
+          cy + Math.sin(ang + 0.2) * outerR
+        );
+        ctx.stroke();
+
+        // Crisp white-core star-streak every 4th ribbon
+        if (i % 4 === 0) {
+          const streakShift = ((game.time * 1.8 + i * 0.17) % 1);
+          const sR1 = innerR + streakShift * 65;
+          const sR2 = sR1 + 26;
+          ctx.globalAlpha = clampAlpha(0.62 * tripPower);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(ang) * sR1, cy + Math.sin(ang) * sR1);
+          ctx.lineTo(cx + Math.cos(ang) * sR2, cy + Math.sin(ang) * sR2);
+          ctx.stroke();
+        }
+      }
+
+      // Rotating prismatic tunnel edge rings (well outside center playfield!)
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-rot * 1.2);
+      ctx.setLineDash([20, 14]);
+      ctx.globalAlpha = clampAlpha(0.32 * tripPower);
+      ctx.strokeStyle = `hsl(${(game.time * 240) % 360}, 95%, 62%)`;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(10, 232), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.rotate(rot * 2.1);
+      ctx.strokeStyle = `hsl(${(game.time * 240 + 180) % 360}, 95%, 64%)`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(10, 254), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Subtle chromatic RGB-split edge strobe (#ff2e63 / #3ad7f2 / #ffe03d)
+      const splitOff = Math.sin(game.time * (isSpaceTrip ? 24 : 11)) * (isSpaceTrip ? 3.2 : 1.8);
+      const strobeA = clampAlpha((0.15 + Math.abs(Math.sin(game.time * 13)) * 0.16) * tripPower);
+      ctx.globalAlpha = strobeA;
+      ctx.lineWidth = isSpaceTrip ? 9 : 6;
+      ctx.strokeStyle = '#ff2e63';
+      ctx.strokeRect(splitOff, -splitOff * 0.5, ROOM_WIDTH, ROOM_HEIGHT);
+      ctx.strokeStyle = '#3ad7f2';
+      ctx.strokeRect(-splitOff, splitOff * 0.5, ROOM_WIDTH, ROOM_HEIGHT);
+      ctx.globalAlpha = clampAlpha(strobeA * 0.8);
+      ctx.strokeStyle = '#ffe03d';
+      ctx.lineWidth = isSpaceTrip ? 5 : 3.5;
+      ctx.strokeRect(0, splitOff, ROOM_WIDTH, ROOM_HEIGHT);
+
+      // Subtle trippy starfield sparkles around the outer border band!
+      for (let i = 0; i < 16; i++) {
+        const sAng = i * 2.39996 + game.time * 0.35;
+        const bandR = 178 + (i % 4) * 26;
+        const sx = cx + Math.cos(sAng) * bandR;
+        const sy = cy + Math.sin(sAng) * bandR * 1.15;
+        const tw = Math.max(0, Math.sin(game.time * 7.5 + i * 1.9));
+        if (tw < 0.2) continue;
+        const sr = Math.max(1, (2.2 + (i % 3) * 1.1) * tw);
+        ctx.globalAlpha = clampAlpha(tw * 0.72 * tripPower);
+        ctx.strokeStyle = i % 2 === 0 ? '#ffffff' : `hsl(${(game.time * 300 + i * 55) % 360}, 95%, 72%)`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(sx - sr * 1.6, sy);
+        ctx.lineTo(sx + sr * 1.6, sy);
+        ctx.moveTo(sx, sy - sr * 1.6);
+        ctx.lineTo(sx, sy + sr * 1.6);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
 
     // ADHS-OVERDRIVE OR ANDRE Phase 2/3 Radial Comic Speedlines!
     const isOver = game.player.overdriveTimer > 0;
@@ -4187,7 +6594,7 @@ export class CartoonRenderer {
         ctx.stroke();
       }
       // Subtle neon border pulse
-      const strobe = 0.14 + Math.abs(Math.sin(game.time * 14)) * 0.16;
+      const strobe = clampAlpha(0.14 + Math.abs(Math.sin(game.time * 14)) * 0.16);
       ctx.strokeStyle = isOver ? `rgba(255, 71, 209, ${strobe})` : `rgba(255, 46, 99, ${strobe})`;
       ctx.lineWidth = 14;
       ctx.strokeRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
@@ -4196,7 +6603,7 @@ export class CartoonRenderer {
 
     // Low-HP Heartbeat Red Vignette Pulse (Agent 8)!
     if (game.player.redHearts + game.player.shieldHearts <= 2 && game.dyingPlayerTimer <= 0) {
-      const pulse = 0.14 + Math.abs(Math.sin(game.time * 4.5)) * 0.22;
+      const pulse = clampAlpha(0.14 + Math.abs(Math.sin(game.time * 4.5)) * 0.22);
       ctx.strokeStyle = `rgba(239, 63, 81, ${pulse})`;
       ctx.lineWidth = 26;
       ctx.strokeRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
@@ -4205,7 +6612,7 @@ export class CartoonRenderer {
     // Damage / Shield Edge Flash
     if (game.edgeFlashTimer > 0) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, (game.edgeFlashTimer / 0.28) * 0.55));
+      ctx.globalAlpha = clampAlpha((game.edgeFlashTimer / 0.28) * 0.55);
       ctx.strokeStyle = game.edgeFlashColor;
       ctx.lineWidth = 28;
       ctx.strokeRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
@@ -4215,7 +6622,7 @@ export class CartoonRenderer {
     // Boss Death / Transformation White Flash
     if (game.whiteFlashTimer > 0) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, (game.whiteFlashTimer / 0.24) * 0.65));
+      ctx.globalAlpha = clampAlpha((game.whiteFlashTimer / 0.24) * 0.65);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
       ctx.restore();
@@ -4229,9 +6636,9 @@ export class CartoonRenderer {
 
     // Green Portal Vortex Wipe when warping between dimensions!
     if (game.portalWarpTimer > 0) {
-      const p = Math.max(0, Math.min(1, 1 - game.portalWarpTimer / 0.52));
+      const p = clampAlpha(1 - game.portalWarpTimer / 0.52);
       ctx.save();
-      ctx.globalAlpha = Math.min(0.95, p * 1.15);
+      ctx.globalAlpha = clampAlpha(Math.min(0.95, p * 1.15));
       ctx.fillStyle = '#1b8a23';
       ctx.beginPath();
       ctx.arc(game.player.x, game.player.y, Math.max(1, p * 420), 0, Math.PI * 2);

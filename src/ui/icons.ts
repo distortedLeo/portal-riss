@@ -85,6 +85,16 @@ export function svgIcon(key: string, size = 20, color = '#46e83a'): string {
       return `<svg ${s}><rect x="10" y="3" width="12" height="26" rx="6" fill="#5ec93c" stroke="${INK}" stroke-width="2.5"/><circle cx="14" cy="10" r="1.5" fill="#2e7a19"/><circle cx="18" cy="19" r="1.7" fill="#2e7a19"/><circle cx="14" cy="22" r="1.3" fill="#2e7a19"/></svg>`;
     case 'crown':
       return `<svg ${s}><path d="M4 24L6 10l6 6 4-9 4 9 6-6 2 14z" fill="#f4cc3e" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
+    case 'poop':
+      return `<svg ${s}><path d="M10 8c0-2 2-2.5 1.5-4.5M16 7c0-2 2-2.5 1.5-4.5M22 8c0-2 2-2.5 1.5-4.5" fill="none" stroke="#9be82a" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="16" cy="24.5" rx="11" ry="4.5" fill="#8c5327" stroke="${INK}" stroke-width="2.4"/><ellipse cx="16" cy="19" rx="8.2" ry="4" fill="#8c5327" stroke="${INK}" stroke-width="2.4"/><path d="M11 16c0-4 3-5.5 5.5-7.5 1.5 2 5 3.5 4.5 7.5z" fill="#8c5327" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><path d="M11 23.5c2 0.8 4 0.8 6 0M13 18.5c1.5 0.6 3.5 0.6 5 0" fill="none" stroke="#c4814b" stroke-width="1.8" stroke-linecap="round"/><circle cx="26.5" cy="11.5" r="1.7" fill="${INK}"/><ellipse cx="28" cy="10" rx="1.6" ry="0.9" fill="#d9f4ff" stroke="${INK}" stroke-width="0.7"/></svg>`;
+    case 'clone':
+      return `<svg ${s}><circle cx="12" cy="14" r="6.5" fill="#3ad7f2" opacity="0.65" stroke="${INK}" stroke-width="2.2"/><path d="M6 27c1-5 11-5 12 0z" fill="#3ad7f2" opacity="0.65" stroke="${INK}" stroke-width="2.2"/><circle cx="20.5" cy="14.5" r="6.8" fill="${color}" stroke="${INK}" stroke-width="2.4"/><path d="M14 27.5c1.2-5.5 11.8-5.5 13 0z" fill="#f3f7f4" stroke="${INK}" stroke-width="2.4"/><circle cx="18.3" cy="14" r="1.8" fill="#fff" stroke="${INK}" stroke-width="1.1"/><circle cx="22.8" cy="14" r="1.8" fill="#fff" stroke="${INK}" stroke-width="1.1"/><path d="M14 7l3-3 3 3" fill="none" stroke="#d8ff57" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    case 'vortex':
+      return `<svg ${s}><circle cx="16" cy="16" r="12.5" fill="#230b38" stroke="${INK}" stroke-width="2.5"/><path d="M16 5a11 11 0 0 1 10 15.5M26 20a11 11 0 0 1-19.5-1M6.5 19A11 11 0 0 1 16 5" fill="none" stroke="#c46bff" stroke-width="2.6" stroke-linecap="round"/><path d="M16 8.5a7.5 7.5 0 0 1 6.2 11.2M10 12.2a7.5 7.5 0 0 0 6 11.3" fill="none" stroke="#3ad7f2" stroke-width="2.2" stroke-linecap="round"/><circle cx="16" cy="16" r="4.2" fill="#07040d" stroke="#ffe03d" stroke-width="2"/><circle cx="8" cy="8" r="1.4" fill="#ffe03d"/><circle cx="25" cy="9" r="1.2" fill="#fff"/></svg>`;
+    case 'boots':
+      return `<svg ${s}><path d="M8 26l-3 3M13 26l-2 4M20 26l2 4" stroke="#3ad7f2" stroke-width="2.4" stroke-linecap="round"/><path d="M8 6h9v11l7 2.5a3.5 3.5 0 0 1 2.2 3.3V26H6v-6.5L8 16z" fill="${color}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/><path d="M7 22h19" stroke="#ffe03d" stroke-width="2.4"/><path d="M10 10h5M10 13.5h5" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/></svg>`;
+    case 'prism':
+      return `<svg ${s}><path d="M3 18l9-3" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/><path d="M20 12l9-4" stroke="#ff2e63" stroke-width="2.4" stroke-linecap="round"/><path d="M21 15l9-1" stroke="#ffe03d" stroke-width="2.4" stroke-linecap="round"/><path d="M21.5 18l8.5 2.5" stroke="#46e83a" stroke-width="2.4" stroke-linecap="round"/><path d="M20.5 21l8.5 5" stroke="#3ad7f2" stroke-width="2.4" stroke-linecap="round"/><polygon points="15,5 25,25 5,25" fill="#d8fbff" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/><polygon points="15,9 21,23 14,23" fill="#c46bff" opacity="0.45"/></svg>`;
     case 'question':
       return `<svg ${s}><circle cx="16" cy="16" r="12" fill="#2b3a40" stroke="${INK}" stroke-width="2.5"/><path d="M12.5 12a3.8 3.8 0 0 1 7.2 1.2c0 2.5-3.7 3-3.7 5.5" fill="none" stroke="#98adb3" stroke-width="2.8" stroke-linecap="round"/><circle cx="16" cy="23" r="1.8" fill="#98adb3"/></svg>`;
     default:
@@ -107,10 +117,60 @@ export function characterPortraitSvg(id: CharacterId, locked = false, size = 40)
             ? '<rect x="14" y="6" width="16" height="32" rx="8"/>'
             : id === 'drone09'
               ? '<rect x="10" y="9" width="24" height="25" rx="6"/>'
-              : '<circle cx="22" cy="21" r="12"/>'
+              : id === 'ferris_9000'
+                ? '<ellipse cx="22" cy="24" rx="14" ry="10"/><circle cx="10" cy="14" r="5"/><circle cx="34" cy="14" r="5"/>'
+                : id === 'cosmo_klaus'
+                  ? '<circle cx="22" cy="19" r="14"/>'
+                  : '<circle cx="22" cy="21" r="12"/>'
         }
       </g>
       <text x="22" y="27" text-anchor="middle" fill="#6f878f" font-family="Bungee,sans-serif" font-size="16">?</text>
+    </svg>`;
+  }
+
+  if (id === 'cosmo_klaus') {
+    const hair = c?.hairColor ?? '#e639b8';
+    const skin = c?.skinColor ?? '#f2cfa9';
+    return `<svg ${s}>
+      <rect width="44" height="44" rx="9" fill="#211030"/>
+      <path d="M8 41c3-8 25-8 28 0z" fill="#ff2e63" stroke="${INK}" stroke-width="2.2"/>
+      <path d="M13 41c2-6 5-6 6 0M19 41c2-6 5-6 6 0M25 41c2-6 5-6 6 0" fill="#ffe03d" opacity="0.9"/>
+      <path d="M16 41c2-5 4-5 5 0M23 41c2-5 4-5 5 0" fill="#3ad7f2" opacity="0.9"/>
+      <polygon points="22,2 27,8 35,5 33,12 41,14 36,20 40,26 32,27 33,31 11,31 12,27 4,26 8,20 3,14 11,12 9,5 17,8" fill="${hair}" stroke="${INK}" stroke-width="2.1" stroke-linejoin="round"/>
+      <circle cx="13" cy="12" r="3" fill="#ff8ce6" opacity="0.65"/>
+      <circle cx="30" cy="11" r="2.6" fill="#ff8ce6" opacity="0.65"/>
+      <ellipse cx="22" cy="24" rx="9.5" ry="10" fill="${skin}" stroke="${INK}" stroke-width="2.3"/>
+      <circle cx="17" cy="22.5" r="5" fill="#fff7ff" stroke="#ffe03d" stroke-width="2.1"/>
+      <circle cx="27" cy="22.5" r="5" fill="#fff7ff" stroke="#ffe03d" stroke-width="2.1"/>
+      <circle cx="17" cy="22.5" r="5" fill="none" stroke="${INK}" stroke-width="1.2"/>
+      <circle cx="27" cy="22.5" r="5" fill="none" stroke="${INK}" stroke-width="1.2"/>
+      <path d="M22 22.5h0.1" stroke="#ffe03d" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M17 19a3.5 3.5 0 1 1-3.2 4.8 2.2 2.2 0 1 1 3.7 0.2 1.1 1.1 0 1 1-1.3-1.4" fill="none" stroke="#c46bff" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M27 19a3.5 3.5 0 1 0 3.2 4.8 2.2 2.2 0 1 0-3.7 0.2 1.1 1.1 0 1 0 1.3-1.4" fill="none" stroke="#3ad7f2" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M18 30.2q4 2.6 8 0" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="22" cy="37.5" r="3.4" fill="#ffe03d" stroke="${INK}" stroke-width="1.5"/>
+      <path d="M22 34.4v6.2M22 37.5l-2.1 2.1M22 37.5l2.1 2.1" stroke="${INK}" stroke-width="1.1"/>
+    </svg>`;
+  }
+
+  if (id === 'ferris_9000') {
+    const shell = c?.coatColor ?? '#eb4b20';
+    return `<svg ${s}>
+      <rect width="44" height="44" rx="9" fill="#132229"/>
+      <path d="M10 31l-6 5M13 34l-5 6M34 31l6 5M31 34l5 6" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M11 22c-5-2-7-7-5-12l4 5 3-4c2 4 0 8-2 11z" fill="#ff5a1f" stroke="${INK}" stroke-width="2.1" stroke-linejoin="round"/>
+      <path d="M33 22c5-2 7-7 5-12l-4 5-3-4c-2 4 0 8 2 11z" fill="#ff5a1f" stroke="${INK}" stroke-width="2.1" stroke-linejoin="round"/>
+      <path d="M7.5 14l2.5 3M36.5 14l-2.5 3" stroke="#3ad7f2" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M17 19l-2-7M27 19l2-7" stroke="${INK}" stroke-width="2.8" stroke-linecap="round"/>
+      <path d="M17 19l-2-7M27 19l2-7" stroke="#ff7b3b" stroke-width="1.2" stroke-linecap="round"/>
+      <ellipse cx="22" cy="27" rx="13.5" ry="10" fill="${shell}" stroke="${INK}" stroke-width="2.5"/>
+      <path d="M13 23q9-5 18 0" fill="none" stroke="#ff9457" stroke-width="2.4" stroke-linecap="round"/>
+      <rect x="19" y="29" width="6" height="3.2" rx="1.5" fill="#3ad7f2" stroke="${INK}" stroke-width="1.3"/>
+      <rect x="10.5" y="8" width="8.5" height="6" rx="2.8" fill="#3ad7f2" stroke="${INK}" stroke-width="2"/>
+      <rect x="25" y="8" width="8.5" height="6" rx="2.8" fill="#3ad7f2" stroke="${INK}" stroke-width="2"/>
+      <circle cx="13.5" cy="10.5" r="1.2" fill="#ffffff"/>
+      <circle cx="28" cy="10.5" r="1.2" fill="#ffffff"/>
+      <path d="M17 26.5q5 2.4 10 0" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>
     </svg>`;
   }
 
@@ -177,6 +237,59 @@ export function enemyPortraitSvg(kind: EnemyKind, size = 34): string {
   const fill = def.primaryColor;
   const acc = def.accentColor;
 
+  if (kind === 'puke_hydra') {
+    return `<svg ${s}>
+      <path d="M13 28c-3-4-5-8-5-12M18 27V12M23 28c3-4 5-8 5-12" fill="none" stroke="${INK}" stroke-width="5.2" stroke-linecap="round"/>
+      <path d="M13 28c-3-4-5-8-5-12M18 27V12M23 28c3-4 5-8 5-12" fill="none" stroke="${fill}" stroke-width="2.4" stroke-linecap="round"/>
+      <ellipse cx="18" cy="30" rx="9" ry="4.5" fill="${fill}" stroke="${INK}" stroke-width="2.2"/>
+      <circle cx="8" cy="14" r="5.5" fill="#7cff47" stroke="${INK}" stroke-width="2"/>
+      <circle cx="18" cy="10" r="6" fill="#ff52c8" stroke="${INK}" stroke-width="2"/>
+      <circle cx="28" cy="14" r="5.5" fill="#3ad7f2" stroke="${INK}" stroke-width="2"/>
+      <circle cx="6.6" cy="13.2" r="2.2" fill="#fff" stroke="${INK}" stroke-width="1.2"/><circle cx="9.6" cy="13.8" r="1.4" fill="#fff" stroke="${INK}" stroke-width="1.1"/>
+      <circle cx="16.2" cy="9.2" r="2.4" fill="#fff" stroke="${INK}" stroke-width="1.2"/><circle cx="20.1" cy="9.8" r="1.5" fill="#fff" stroke="${INK}" stroke-width="1.1"/>
+      <circle cx="26.4" cy="13.6" r="1.5" fill="#fff" stroke="${INK}" stroke-width="1.1"/><circle cx="29.4" cy="13.2" r="2.2" fill="#fff" stroke="${INK}" stroke-width="1.2"/>
+      <path d="M16 14c0 3 2 5 2 5s2-2 2-5" fill="#ffe03d" stroke="${INK}" stroke-width="1.2"/>
+      <circle cx="8" cy="20" r="1.6" fill="#ff2e63"/><circle cx="28" cy="20" r="1.6" fill="#c8ff57"/>
+    </svg>`;
+  }
+  if (kind === 'poop_golem') {
+    return `<svg ${s}>
+      <path d="M11 8c0-2 2-2.5 1.5-4.5M18 6.5c0-2 2-2.5 1.5-4.5M25 8c0-2 2-2.5 1.5-4.5" fill="none" stroke="#9be82a" stroke-width="1.7" stroke-linecap="round"/>
+      <ellipse cx="18" cy="28" rx="12.5" ry="5.5" fill="#8c5327" stroke="${INK}" stroke-width="2.4"/>
+      <ellipse cx="18" cy="21" rx="9.5" ry="5" fill="#8c5327" stroke="${INK}" stroke-width="2.4"/>
+      <path d="M12 17c0-4.5 3.5-6.5 6.5-8.5 1.8 2.2 5.5 4 5.5 8.5z" fill="#8c5327" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
+      <circle cx="14.5" cy="20.5" r="2.5" fill="#ffe03d" stroke="${INK}" stroke-width="1.4"/>
+      <circle cx="21.5" cy="20.5" r="2.5" fill="#ffe03d" stroke="${INK}" stroke-width="1.4"/>
+      <circle cx="14.5" cy="20.5" r="1" fill="${INK}"/><circle cx="21.5" cy="20.5" r="1" fill="${INK}"/>
+      <path d="M11.5 17.2l5.5 2.2M24.5 17.2l-5.5 2.2" stroke="${INK}" stroke-width="2.3" stroke-linecap="round"/>
+      <path d="M13.5 26.8q4.5-2.6 9 0" fill="none" stroke="${INK}" stroke-width="2.1" stroke-linecap="round"/>
+      <circle cx="7.5" cy="11.5" r="1.6" fill="${INK}"/><circle cx="28.5" cy="12" r="1.6" fill="${INK}"/>
+    </svg>`;
+  }
+  if (kind === 'lsd_eyeball') {
+    return `<svg ${s}>
+      <path d="M12 27c-2 4-1 6-3 7M18 28c0 4 1 5 0 7M24 27c2 4 1 6 3 7" fill="none" stroke="#ff5299" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="18" cy="16" r="12.5" fill="#fffaf0" stroke="${INK}" stroke-width="2.4"/>
+      <path d="M7 13l4 1M9 21l3-2M29 12l-4 1.5M27 21l-3-2" stroke="#ef3f51" stroke-width="1.3" stroke-linecap="round"/>
+      <circle cx="18" cy="16" r="7.5" fill="#ff2e63" stroke="${INK}" stroke-width="1.6"/>
+      <circle cx="18" cy="16" r="5.4" fill="#ffe03d"/>
+      <circle cx="18" cy="16" r="3.6" fill="#3ad7f2"/>
+      <circle cx="18" cy="16" r="1.8" fill="${INK}"/>
+      <circle cx="15.8" cy="13.8" r="1.5" fill="#ffffff"/>
+    </svg>`;
+  }
+  if (kind === 'sarcasm_bot') {
+    return `<svg ${s}>
+      <path d="M18 9l-3-4 6-3" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="21" cy="2.5" r="1.8" fill="#ff4757" stroke="${INK}" stroke-width="1.2"/>
+      <path d="M13 28v5M23 28v5" stroke="${INK}" stroke-width="2.8" stroke-linecap="round"/>
+      <rect x="5" y="9" width="26" height="20" rx="4.5" fill="#70828a" stroke="${INK}" stroke-width="2.4"/>
+      <rect x="8.5" y="12.5" width="16.5" height="13" rx="2" fill="#102429" stroke="${INK}" stroke-width="1.8"/>
+      <path d="M11 18h4M18.5 18h4M14 22h5.5" stroke="#73ffba" stroke-width="2.1" stroke-linecap="round"/>
+      <path d="M24 13l-4 4 2 2" fill="none" stroke="#ffffff" stroke-width="1.2" opacity="0.8"/>
+      <circle cx="27.8" cy="16" r="1.5" fill="#f4cc3e"/><circle cx="27.8" cy="21" r="1.5" fill="#ef3f51"/>
+    </svg>`;
+  }
   if (kind === 'boss_glibber' || kind === 'boss_glibber_half') {
     return `<svg ${s}><path d="M10 10l3-5 5 4 5-4 3 5z" fill="#f4cc3e" stroke="${INK}" stroke-width="2"/><ellipse cx="18" cy="22" rx="13" ry="10.5" fill="${fill}" stroke="${INK}" stroke-width="2.4"/><circle cx="13" cy="20" r="3" fill="#fff" stroke="${INK}" stroke-width="1.5"/><circle cx="23" cy="20" r="3" fill="#fff" stroke="${INK}" stroke-width="1.5"/><circle cx="13" cy="20" r="1.2" fill="${INK}"/><circle cx="23" cy="20" r="1.2" fill="${INK}"/><path d="M12 26q6 3 12 0" fill="none" stroke="${INK}" stroke-width="2"/></svg>`;
   }

@@ -82,9 +82,10 @@
         </div>
       </header>
 
-      <!-- Compact Live Found-HUD Stat Bar + ADHS-Overdrive Hype Meter + Rival Target -->
+      <!-- Compact Live Found-HUD Stat Bar + Room Mutator Badge + ADHS-Overdrive / Space-Trip Meter + Rival Target -->
       <div id="sub-hud" class="sub-hud hidden">
         <div id="live-stats-bar" class="live-stats-bar"></div>
+        <span id="mutator-pill" class="mutator-pill hidden" title="Aktiver Raum-Mutator"></span>
         <div id="hype-pill" class="hype-pill" title="ADHS-Overdrive Leiste">
           <span id="hype-label" class="hype-label">ADHS 0%</span>
           <div class="hype-track">
@@ -109,14 +110,19 @@
             <div id="toast-quote" class="toast-quote"></div>
           </div>
 
-          <!-- Context Pre-Buy / Pedestal / Machine Inspector Card (zero blind buys!) -->
+          <!-- Context Pre-Buy / Pedestal / Machine Inspector Card (zero blind buys + cursed Pro/Con!) -->
           <div id="inspect-card" class="inspect-card hidden">
             <div class="inspect-meta">
               <div class="inspect-head">
                 <span id="inspect-tag" class="inspect-tag">SHOP</span>
                 <span id="inspect-title" class="inspect-title">ITEM</span>
+                <span id="inspect-cursed-badge" class="inspect-cursed-badge hidden">⚠ RISIKO-DEAL</span>
               </div>
               <div id="inspect-sub" class="inspect-sub"></div>
+              <div id="inspect-tradeoff" class="inspect-tradeoff hidden">
+                <div id="inspect-pro" class="tradeoff-pro"></div>
+                <div id="inspect-con" class="tradeoff-con"></div>
+              </div>
             </div>
             <button id="btn-inspect-confirm" class="inspect-act-btn" type="button">KAUFEN</button>
           </div>
@@ -159,6 +165,9 @@
                 <span><i class="leg-dot leg-gli">⚡</i>Glitch</span>
                 <span><i class="leg-dot leg-pak">♦</i>Pakt</span>
                 <span><i class="leg-dot leg-all">✚</i>Allianz</span>
+                <span><i class="leg-dot leg-lab">☢</i>Labor</span>
+                <span><i class="leg-dot leg-wrp">🌀</i>Vortex</span>
+                <span><i class="leg-dot leg-fle">♻</i>Schmelze</span>
               </div>
             </div>
           </div>

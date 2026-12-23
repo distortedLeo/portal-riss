@@ -1,11 +1,13 @@
 import { CHAMPION_INFO, DIMENSION_THEMES, ENEMY_DEFS } from '../content/enemies';
-import { ACTIVE_ITEMS, CHIPS, PASSIVE_ITEMS, TRINKETS } from '../content/items';
+import { ACTIVE_ITEMS, CHIPS, CURSED_PASSIVE_IDS, PASSIVE_ITEMS, TRINKETS } from '../content/items';
 import { SeededRng } from './rng';
 import {
   DOOR_COL,
   DOOR_ROW,
   ROOM_COLS,
+  ROOM_HEIGHT,
   ROOM_ROWS,
+  ROOM_WIDTH,
   TILE_SIZE,
   type ChampionKind,
   type DifficultyMode,
@@ -17,6 +19,7 @@ import {
   type ItemPool,
   type PickupEntity,
   type RoomData,
+  type RoomMutator,
   type RoomType,
   type TileType,
 } from './types';
@@ -53,6 +56,8 @@ export const DIR_OFFSET: Record<Dir, { dx: number; dy: number; opp: Dir }> = {
 
 const DIRS: Dir[] = ['N', 'S', 'W', 'E'];
 const CHAMPIONS: ChampionKind[] = ['red', 'cyan', 'green', 'gold', 'violet', 'shadow'];
+const ALL_MUTATORS: RoomMutator[] = ['low_grav', 'hyper_speed', 'lsd_prism', 'puke_monsoon', 'blood_chaos'];
+const WARP_ARENA_MUTATORS: RoomMutator[] = ['low_grav', 'lsd_prism', 'hyper_speed'];
 
 // 18 handcrafted 9x11 portrait interior templates (legend: . floor, R rock, B barrel, C crate, M slime_pile, P pit, ^ spikes, S slime)
 const COMBAT_TEMPLATES: string[][] = [
@@ -466,6 +471,25 @@ export function rollItemFromPool(
   return { itemKind: 'passive', itemId: rng.pick(statFallback).id };
 }
 
+/**
+ * Rolls an unused Cursed Risk/Reward Tradeoff passive from CURSED_PASSIVE_IDS,
+ * falling back cleanly to the 'pact' pool if all cursed items were already rolled.
+ */
+function rollCursedTradeoffItem(
+  rng: SeededRng,
+  usedItemIds: Set<string>,
+  unlockedAchievements: string[] = [],
+  luck = 0
+): { itemKind: 'passive' | 'active'; itemId: string } {
+  const unusedCursed = CURSED_PASSIVE_IDS.filter((id) => !usedItemIds.has(id));
+  if (unusedCursed.length > 0) {
+    const pickedId = rng.pick(unusedCursed);
+    usedItemIds.add(pickedId);
+    return { itemKind: 'passive', itemId: pickedId };
+  }
+  return rollItemFromPool('pact', rng, usedItemIds, false, unlockedAchievements, luck);
+}
+
 function populateCombatRoom(
   room: RoomData,
   dimension: DimensionId,
@@ -514,6 +538,32 @@ function populateCombatRoom(
   }
   clearDoorCorridors(room.tiles, room.propHp);
 
+  // v4.0 Interdimensional Room Mutators:
+  // Keep Dim 1 Room 1 (dist === 1) crisp on Normal (0%), 30% on Chaos, and ~55% on all other combat rooms!
+  const isDim1Opening = dimension === 1 && distFromStart === 1;
+  const mutatorChance = isDim1Opening ? (difficulty === 'chaos' ? 0.3 : 0) : 0.55;
+  if (mutatorChance > 0 && rng.chance(mutatorChance)) {
+    room.mutator = rng.pick(ALL_MUTATORS);
+  }
+
+  // puke_monsoon: add 2 extra tactical explosive barrels strictly outside the 2-tile doorway buffer!
+  if (room.mutator === 'puke_monsoon') {
+    const barrelSpots: Array<{ c: number; r: number }> = [];
+    for (let r = 2; r <= ROOM_ROWS - 3; r++) {
+      for (let c = 2; c <= ROOM_COLS - 3; c++) {
+        if (room.tiles[r][c] === 'floor' && !isDoorBufferTile(c, r) && !(c === DOOR_COL && r === DOOR_ROW)) {
+          barrelSpots.push({ c, r });
+        }
+      }
+    }
+    rng.shuffle(barrelSpots);
+    for (let i = 0; i < Math.min(2, barrelSpots.length); i++) {
+      const { c, r } = barrelSpots[i];
+      room.tiles[r][c] = 'barrel';
+      room.propHp[`${c},${r}`] = 9;
+    }
+  }
+
   // Intense ADHS-Action Encounter Budget with 110px safe doorway radius & smooth Room-1 Dim-1 ramp!
   const theme = DIMENSION_THEMES[dimension];
   const isRoom1Dim1 = dimension === 1 && Math.abs(room.gx) + Math.abs(room.gy) === 1;
@@ -545,10 +595,12 @@ function populateCombatRoom(
   rng.shuffle(floorSpots);
 
   const typeCounts: Partial<Record<EnemyKind, number>> = {};
-  const champChance = Math.min(
+  const baseChampChance = Math.min(
     0.58,
     (dimension === 1 ? 0.18 : dimension === 2 ? 0.28 : 0.36) + loopCount * 0.08 + (difficulty === 'chaos' ? 0.1 : 0)
   );
+  // blood_chaos mutator boosts Champion roll chance by +0.25!
+  const champChance = Math.min(0.85, baseChampChance + (room.mutator === 'blood_chaos' ? 0.25 : 0));
 
   let budgetLeft = baseBudget;
   let spotIdx = 0;
@@ -585,13 +637,104 @@ function populateCombatRoom(
         ? theme.enemyPool.filter((k) => k !== 'slime_hive')
         : theme.enemyPool;
     const kind = rng.pick(fallbackPool.length > 0 ? fallbackPool : theme.enemyPool);
-    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty));
+    const champion = room.mutator === 'blood_chaos' && rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
+    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion));
     typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
   }
 
   // ~40% of combat rooms trigger a surprise mid-fight Portal Rift reinforcement wave!
   if (distFromStart >= 1 && rng.chance(dimension === 1 ? 0.32 : dimension === 2 ? 0.42 : 0.5)) {
     room.reinforcementPending = true;
+  }
+}
+
+/**
+ * v4.0 Chaos-Karussell (`warp_arena`): uncleared combat arena with a swirling central Gravity Vortex,
+ * guaranteed wild physics/prism/speed mutator, cleared center 3x3, and 4–6 safely spaced enemies.
+ */
+function populateWarpArena(
+  room: RoomData,
+  dimension: DimensionId,
+  loopCount: number,
+  difficulty: DifficultyMode,
+  rng: SeededRng
+): void {
+  const cx = ROOM_WIDTH * 0.5;
+  const cy = ROOM_HEIGHT * 0.5;
+  room.vortexCenter = { x: cx, y: cy, radius: 135 };
+  room.mutator = rng.pick(WARP_ARENA_MUTATORS);
+
+  // 4 outer corner explosive barrels strictly outside 2-tile doorway buffer & far from center vortex
+  for (const [bc, br] of [
+    [2, 2],
+    [8, 2],
+    [2, 10],
+    [8, 10],
+  ] as const) {
+    if (!isDoorBufferTile(bc, br)) {
+      room.tiles[br][bc] = 'barrel';
+      room.propHp[`${bc},${br}`] = 9;
+    }
+  }
+
+  // Explicitly guarantee the middle 3x3 around the vortex is clear of rocks/obstacles
+  for (let r = DOOR_ROW - 1; r <= DOOR_ROW + 1; r++) {
+    for (let c = DOOR_COL - 1; c <= DOOR_COL + 1; c++) {
+      room.tiles[r][c] = 'floor';
+      delete room.propHp[`${c},${r}`];
+    }
+  }
+  clearDoorCorridors(room.tiles, room.propHp);
+
+  const doorPoints = [
+    { x: DOOR_COL * TILE_SIZE + 20, y: TILE_SIZE + 20 },
+    { x: DOOR_COL * TILE_SIZE + 20, y: (ROOM_ROWS - 2) * TILE_SIZE + 20 },
+    { x: TILE_SIZE + 20, y: DOOR_ROW * TILE_SIZE + 20 },
+    { x: (ROOM_COLS - 2) * TILE_SIZE + 20, y: DOOR_ROW * TILE_SIZE + 20 },
+  ];
+
+  const arenaSpots: Array<{ x: number; y: number }> = [];
+  for (let r = 2; r <= ROOM_ROWS - 3; r++) {
+    for (let c = 2; c <= ROOM_COLS - 3; c++) {
+      if (room.tiles[r][c] !== 'floor' || isDoorBufferTile(c, r)) continue;
+      const x = c * TILE_SIZE + TILE_SIZE * 0.5;
+      const y = r * TILE_SIZE + TILE_SIZE * 0.5;
+      if (Math.hypot(x - cx, y - cy) <= 70) continue;
+      const tooCloseToDoor = doorPoints.some((dp) => Math.hypot(dp.x - x, dp.y - y) < 110);
+      if (!tooCloseToDoor) arenaSpots.push({ x, y });
+    }
+  }
+  rng.shuffle(arenaSpots);
+
+  const theme = DIMENSION_THEMES[dimension];
+  const targetCount = Math.min(
+    6,
+    Math.max(4, 4 + (dimension >= 2 ? 1 : 0) + (difficulty === 'chaos' || loopCount > 0 ? 1 : rng.int(0, 1)))
+  );
+  const champChance = Math.min(
+    0.62,
+    (dimension === 1 ? 0.22 : dimension === 2 ? 0.32 : 0.4) + loopCount * 0.08 + (difficulty === 'chaos' ? 0.1 : 0)
+  );
+
+  const typeCounts: Partial<Record<EnemyKind, number>> = {};
+  let spotIdx = 0;
+  let attempts = 0;
+  while (room.enemies.length < targetCount && spotIdx < arenaSpots.length && attempts < 30) {
+    attempts++;
+    const kind = rng.pick(theme.enemyPool);
+    const cap = kind === 'slime_hive' && dimension === 1 ? 1 : 2;
+    if ((typeCounts[kind] ?? 0) >= cap) continue;
+    const spot = arenaSpots[spotIdx++];
+    const champion = rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
+    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion));
+    typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
+  }
+
+  // Guarantee at least 4 enemies in the Warp Arena wave
+  while (room.enemies.length < 4 && spotIdx < arenaSpots.length) {
+    const spot = arenaSpots[spotIdx++];
+    const kind = rng.pick(theme.enemyPool);
+    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty));
   }
 }
 
@@ -730,6 +873,108 @@ export function generateFloor(
     }
   }
 
+  // v4.0 Special Rooms: guarantee at least 2 of the 3 new types (mutation_lab, warp_arena, flea_market) per floor!
+  const newSpecialPool: RoomType[] = rng.shuffle(['mutation_lab', 'warp_arena', 'flea_market']);
+  const newSpecialCount = dimension >= 3 || (dimension === 2 && rng.chance(0.45)) ? 3 : 2;
+  const chosenNewSpecials = newSpecialPool.slice(0, newSpecialCount);
+
+  const spawnLeafForSpecial = (specialType: RoomType): string | null => {
+    const candidates: Array<{ gx: number; gy: number; parentKey: string; score: number }> = [];
+    const seen = new Set<string>();
+    for (const c of coords) {
+      const pk = roomKey(c.gx, c.gy);
+      // Never attach extra leaves directly onto Boss or (potentially locked) Treasure rooms!
+      if (pk === bossKey || pk === treasureKey) continue;
+      for (const d of DIRS) {
+        const nx = c.gx + DIR_OFFSET[d].dx;
+        const ny = c.gy + DIR_OFFSET[d].dy;
+        const nk = roomKey(nx, ny);
+        if (coordSet.has(nk) || seen.has(nk)) continue;
+        if (Math.abs(nx) > 4 || Math.abs(ny) > 4) continue;
+        seen.add(nk);
+
+        let adj = 0;
+        let touchesBossOrTreasure = false;
+        for (const d2 of DIRS) {
+          const ak = roomKey(nx + DIR_OFFSET[d2].dx, ny + DIR_OFFSET[d2].dy);
+          if (coordSet.has(ak)) {
+            adj++;
+            if (ak === bossKey || ak === treasureKey) touchesBossOrTreasure = true;
+          }
+        }
+        if (adj !== 1 || touchesBossOrTreasure) continue;
+
+        const parentType = typeMap.get(pk);
+        const parentDist = distMap.get(pk) ?? 0;
+        const parentScore = parentType === 'combat' ? 12 : parentType === 'start' ? 4 : 0;
+        const within3 = Math.abs(nx) <= 3 && Math.abs(ny) <= 3 ? 10 : 0;
+        const score = within3 + parentScore + Math.min(4, parentDist) + rng.float(0, 2);
+        candidates.push({ gx: nx, gy: ny, parentKey: pk, score });
+      }
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    if (candidates.length === 0) return null;
+    const pick = candidates[0];
+    const lk = roomKey(pick.gx, pick.gy);
+    coords.push({ gx: pick.gx, gy: pick.gy });
+    coordSet.add(lk);
+    distMap.set(lk, (distMap.get(pick.parentKey) ?? 0) + 1);
+    typeMap.set(lk, specialType);
+    claimed.add(lk);
+    return lk;
+  };
+
+  let remainingCombat = coords.filter((c) => typeMap.get(roomKey(c.gx, c.gy)) === 'combat').length;
+
+  for (const specialType of chosenNewSpecials) {
+    let assignedKey: string | null = null;
+
+    if (specialType === 'warp_arena') {
+      const farDead = deadEnds.find(
+        (c) => !claimed.has(roomKey(c.gx, c.gy)) && (distMap.get(roomKey(c.gx, c.gy)) ?? 0) >= 2
+      );
+      if (farDead) {
+        assignedKey = roomKey(farDead.gx, farDead.gy);
+      } else if (remainingCombat >= 5) {
+        const farCombat = byDistDesc.find(
+          (c) => !claimed.has(roomKey(c.gx, c.gy)) && (distMap.get(roomKey(c.gx, c.gy)) ?? 0) >= 2
+        );
+        if (farCombat) assignedKey = roomKey(farCombat.gx, farCombat.gy);
+      }
+      if (assignedKey) {
+        typeMap.set(assignedKey, specialType);
+        claimed.add(assignedKey);
+        remainingCombat--;
+      } else {
+        assignedKey = spawnLeafForSpecial(specialType);
+      }
+    } else {
+      const freeDead =
+        remainingCombat >= 5
+          ? deadEnds.find(
+              (c) => !claimed.has(roomKey(c.gx, c.gy)) && (distMap.get(roomKey(c.gx, c.gy)) ?? 0) >= 2
+            ) ?? deadEnds.find((c) => !claimed.has(roomKey(c.gx, c.gy)))
+          : undefined;
+      if (freeDead) {
+        assignedKey = roomKey(freeDead.gx, freeDead.gy);
+        typeMap.set(assignedKey, specialType);
+        claimed.add(assignedKey);
+        remainingCombat--;
+      } else {
+        assignedKey = spawnLeafForSpecial(specialType);
+      }
+    }
+
+    if (!assignedKey) {
+      const fallbackKey = pickSpecial(claimed, true);
+      if (fallbackKey) {
+        typeMap.set(fallbackKey, specialType);
+        claimed.add(fallbackKey);
+        remainingCombat--;
+      }
+    }
+  }
+
   // Secret Room (prefer >= 2 adjacent non-boss rooms, avoid touching Treasure if possible!)
   const candidateSecrets: Array<{ gx: number; gy: number; score: number }> = [];
   const checked = new Set<string>();
@@ -789,7 +1034,7 @@ export function generateFloor(
       propHp: {},
       doors: {},
       visited: type === 'start',
-      cleared: type !== 'combat' && type !== 'boss',
+      cleared: type !== 'combat' && type !== 'boss' && type !== 'warp_arena',
       glitchWave: 0,
       enemies: [],
       pickups: [],
@@ -927,6 +1172,110 @@ export function generateFloor(
         vx: 0,
         vy: 0,
         bobPhase: 0,
+      });
+    } else if (type === 'mutation_lab') {
+      // Mutations-Roulette: 2 FREE choiceGroup-2 Cursed Tradeoff pedestals + central mutator_pod decline reward!
+      const cursedA = rollCursedTradeoffItem(rng, usedItemIds, unlockedAchievements, luck);
+      const cursedB = rollCursedTradeoffItem(rng, usedItemIds, unlockedAchievements, luck);
+      room.pedestals.push(
+        {
+          id: allocEntityId(),
+          x: 3.5 * TILE_SIZE,
+          y: 6.2 * TILE_SIZE,
+          itemKind: cursedA.itemKind,
+          itemId: cursedA.itemId,
+          choiceGroup: 2,
+          taken: false,
+        },
+        {
+          id: allocEntityId(),
+          x: 7.5 * TILE_SIZE,
+          y: 6.2 * TILE_SIZE,
+          itemKind: cursedB.itemKind,
+          itemId: cursedB.itemId,
+          choiceGroup: 2,
+          taken: false,
+        }
+      );
+      room.machines.push({
+        id: allocEntityId(),
+        kind: 'mutator_pod',
+        x: 5.5 * TILE_SIZE,
+        y: 8.6 * TILE_SIZE,
+        cost: 0,
+        uses: 0,
+        broken: false,
+        cooldown: 0,
+      });
+    } else if (type === 'warp_arena') {
+      populateWarpArena(room, dimension, loopCount, difficulty, rng);
+    } else if (type === 'flea_market') {
+      // Schrott-Schmelze: Smelter machine (6◉) + 2 discounted chaotic pedestals (8◉) + 1 cheap pickup (3◉)!
+      room.machines.push({
+        id: allocEntityId(),
+        kind: 'smelter',
+        x: 5.5 * TILE_SIZE,
+        y: 4.4 * TILE_SIZE,
+        cost: 6,
+        uses: 0,
+        broken: false,
+        cooldown: 0,
+      });
+
+      const cursedDeal = rollCursedTradeoffItem(rng, usedItemIds, unlockedAchievements, luck);
+      const bargainItem = rollItemFromPool(
+        rng.chance(0.5) ? 'treasure' : 'shop',
+        rng,
+        usedItemIds,
+        true,
+        unlockedAchievements,
+        luck
+      );
+      room.pedestals.push(
+        {
+          id: allocEntityId(),
+          x: 3.4 * TILE_SIZE,
+          y: 7.4 * TILE_SIZE,
+          itemKind: cursedDeal.itemKind,
+          itemId: cursedDeal.itemId,
+          priceCoins: 8,
+          taken: false,
+        },
+        {
+          id: allocEntityId(),
+          x: 7.6 * TILE_SIZE,
+          y: 7.4 * TILE_SIZE,
+          itemKind: bargainItem.itemKind,
+          itemId: bargainItem.itemId,
+          priceCoins: 8,
+          taken: false,
+        }
+      );
+
+      const cheapRoll = rng.next();
+      const cheapPickup: { kind: PickupEntity['kind']; chipId?: string; trinketId?: string } =
+        cheapRoll < 0.22
+          ? { kind: 'bomb' }
+          : cheapRoll < 0.44
+            ? { kind: 'key' }
+            : cheapRoll < 0.62
+              ? { kind: 'battery' }
+              : cheapRoll < 0.78
+                ? { kind: 'shield_heart' }
+                : cheapRoll < 0.9
+                  ? { kind: 'chip', chipId: rng.pick(CHIPS).id }
+                  : { kind: 'trinket', trinketId: rng.pick(TRINKETS).id };
+      room.pickups.push({
+        id: allocEntityId(),
+        kind: cheapPickup.kind,
+        x: 5.5 * TILE_SIZE,
+        y: 8.8 * TILE_SIZE,
+        vx: 0,
+        vy: 0,
+        price: 3,
+        chipId: cheapPickup.chipId,
+        trinketId: cheapPickup.trinketId,
+        bobPhase: rng.float(0, 6),
       });
     } else if (type === 'secret') {
       room.tiles[2][2] = 'tinted_rock';
@@ -1154,7 +1503,7 @@ export function rerollRoomPedestals(
   const activePedestals = room.pedestals.filter((p) => !p.taken);
   if (activePedestals.length === 0) return false;
   const pool: ItemPool =
-    room.type === 'shop'
+    room.type === 'shop' || room.type === 'flea_market'
       ? 'shop'
       : room.type === 'pact'
         ? 'pact'
@@ -1167,7 +1516,10 @@ export function rerollRoomPedestals(
               : 'treasure';
 
   for (const ped of activePedestals) {
-    const rolled = rollItemFromPool(pool, rng, usedItemIds, true, unlockedAchievements, luck);
+    const rolled =
+      room.type === 'mutation_lab'
+        ? rollCursedTradeoffItem(rng, usedItemIds, unlockedAchievements, luck)
+        : rollItemFromPool(pool, rng, usedItemIds, true, unlockedAchievements, luck);
     ped.itemKind = rolled.itemKind;
     ped.itemId = rolled.itemId;
     ped.storedCharge = undefined;

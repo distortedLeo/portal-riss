@@ -142,6 +142,24 @@ function renderStatBoniHtml(passive: PassiveItemDef, compact = false): string {
   `;
 }
 
+function renderCursedBadgeHtml(compact = false): string {
+  return `<span class="risiko-tag ${compact ? 'compact' : ''}">⚠ RISIKO</span>`;
+}
+
+function renderCursedTradeoffHtml(passive: PassiveItemDef, compact = false): string {
+  if (!passive.cursedTradeoff && !passive.proText && !passive.conText) return '';
+  const proRaw = passive.proText?.trim() ?? '';
+  const conRaw = passive.conText?.trim() ?? '';
+  if (!proRaw && !conRaw) return '';
+  return `
+    <div class="cursed-tradeoff-box ${compact ? 'compact' : ''}">
+      ${compact ? '' : '<div class="stat-label cursed-tradeoff-head">⚠ RISIKO-DEAL · 2× ÜBERLEGEN!</div>'}
+      ${proRaw ? `<div class="tradeoff-row tradeoff-pro"><span class="tradeoff-pill pro">+ PRO</span><span>${escapeHtml(proRaw)}</span></div>` : ''}
+      ${conRaw ? `<div class="tradeoff-row tradeoff-con"><span class="tradeoff-pill con">- CONTRA</span><span>${escapeHtml(conRaw)}</span></div>` : ''}
+    </div>
+  `;
+}
+
 function getAchievementProgressText(achId: string, meta: MetaSaveData): string {
   switch (achId) {
     case 'ach_kills_50':
@@ -611,7 +629,8 @@ export class MenuController {
       <div class="title-screen">
         <div class="hero-portal-wrap">${HERO_PORTAL_SVG}</div>
         <h1 class="game-logo">PORTAL-RISS</h1>
-        <p class="game-tagline">MULTIVERSUM IM KELLER · AUTO-AIM ROGUELIKE</p>
+        <div class="version-pill">v4.0 · RUST-OVERKILL · KOSMISCHER FIEBERTRAUM</div>
+        <p class="game-tagline">MULTIVERSUM IM KELLER · 100% NEBENWIRKUNGEN</p>
         <div class="speech-bubble">${quote}</div>
 
         <div class="menu-stack">
@@ -638,7 +657,7 @@ export class MenuController {
         </div>
 
         <div class="meta-footer">
-          Runs: ${meta.totalRuns} · Siege: ${meta.totalWins} · Kills: ${meta.totalKills} · Forscher: ${meta.unlockedChars.length}/4
+          Runs: ${meta.totalRuns} · Siege: ${meta.totalWins} · Kills: ${meta.totalKills} · Forscher: ${meta.unlockedChars.length}/${CHARACTER_ORDER.length}
         </div>
       </div>
     `;
@@ -727,8 +746,11 @@ export class MenuController {
 
   showCharSelect(meta: MetaSaveData): void {
     this.stopTitleBgAnim();
-    if (!meta.unlockedChars.includes(this.selectedChar)) {
+    if (!meta.unlockedChars.includes(this.selectedChar) || !(this.selectedChar in CHARACTERS)) {
       this.selectedChar = 'vex';
+    }
+    if (!(this.previewChar in CHARACTERS)) {
+      this.previewChar = this.selectedChar;
     }
     this.layer.classList.remove('hidden', 'modal-dim');
 
@@ -744,8 +766,8 @@ export class MenuController {
       return `
         <button class="char-card ${selected ? 'selected' : ''} ${unlocked ? '' : 'locked'} ${previewing ? 'previewing' : ''}" data-cid="${cid}" type="button">
           <div class="char-card-top">
-            ${characterPortraitSvg(cid, !unlocked, 38)}
-            <div>
+            ${characterPortraitSvg(cid, !unlocked, 34)}
+            <div class="char-card-head">
               <div class="char-name">${unlocked ? c.name : 'GESPERRT'}</div>
               <div class="char-role">${c.role}</div>
             </div>
@@ -756,7 +778,7 @@ export class MenuController {
                    ${c.onlyShieldHearts ? `Schild ${c.shieldHearts}` : `HP ${c.redHeartContainers}${c.shieldHearts ? ` + S${c.shieldHearts}` : ''}`}
                    · DMG ${c.damage.toFixed(1)} · SPD ${c.moveSpeed}
                  </div>`
-              : `<div class="char-stats" style="font-size:9.3px;color:#b2cbd3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(kitTeaser)}">
+              : `<div class="char-stats char-teaser" title="${escapeHtml(kitTeaser)}">
                    ${escapeHtml(kitTeaser)}
                  </div>
                  <div class="char-unlock">
@@ -913,17 +935,22 @@ export class MenuController {
       listHtml = all
         .map((it) => {
           const found = seenItems.has(it.id);
+          const isCursed = found && Boolean(it.passive?.cursedTradeoff);
+          const cursedBadgeHtml = isCursed ? renderCursedBadgeHtml(true) : '';
+          const cursedTradeoffHtml = found && it.passive ? renderCursedTradeoffHtml(it.passive, true) : '';
           const setTagsHtml = found ? renderTransformationBadgesHtml(it.tags, undefined, true) : '';
           const statBoniHtml = found && it.passive ? renderStatBoniHtml(it.passive, true) : '';
           return `
-            <div class="comp-item" ${found ? `data-comp-item="${it.id}" data-comp-kind="${it.kind}" style="cursor:pointer;"` : ''}>
+            <div class="comp-item ${isCursed ? 'cursed-comp-item' : ''}" ${found ? `data-comp-item="${it.id}" data-comp-kind="${it.kind}" style="cursor:pointer;"` : ''}>
               <div class="comp-ico">${found ? svgIcon(it.iconKey, 22, it.color) : svgIcon('question', 22)}</div>
               <div class="comp-meta">
                 <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
                   <span class="comp-title">${found ? it.name : 'Unentdecktes Artefakt'}</span>
+                  ${cursedBadgeHtml}
                   ${setTagsHtml}
                 </div>
                 <div class="comp-desc">${found ? it.desc : 'Finde dieses Item in einer Dimension.'}</div>
+                ${cursedTradeoffHtml}
                 ${statBoniHtml}
               </div>
               <span class="comp-tag ${found ? it.tagCls : ''}">${it.tag}</span>
@@ -1302,7 +1329,8 @@ export class MenuController {
             const it = PASSIVE_BY_ID[id];
             if (!it) return '';
             const sel = this.pauseSelectedItemId === id ? 'selected' : '';
-            return `<button class="pause-item-chip ${sel}" data-pid="${it.id}" type="button">${svgIcon(it.iconKey, 15, it.color)}<span>${it.name}</span></button>`;
+            const cursed = it.cursedTradeoff ? 'cursed-chip' : '';
+            return `<button class="pause-item-chip ${sel} ${cursed}" data-pid="${it.id}" type="button">${svgIcon(it.iconKey, 15, it.color)}<span>${it.name}</span></button>`;
           })
           .join('')
       : `<span class="setting-desc">Noch keine passiven Items eingesammelt.</span>`;
@@ -1313,6 +1341,8 @@ export class MenuController {
     const selItemSetsHtml = selItem?.tags?.length
       ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;">${renderTransformationBadgesHtml(selItem.tags, tagCounts, false)}</div>`
       : '';
+    const selItemCursedBadge = selItem?.cursedTradeoff ? ` ${renderCursedBadgeHtml(true)}` : '';
+    const selItemTradeoffHtml = selItem ? renderCursedTradeoffHtml(selItem, true) : '';
     const selItemStatsHtml = selItem ? renderStatBoniHtml(selItem, true) : '';
 
     this.layer.innerHTML = `
@@ -1347,8 +1377,10 @@ export class MenuController {
 
         ${
           selItem
-            ? `<div class="pause-item-detail">
-                 <div><strong>${selItem.name} (Q${selItem.quality}):</strong> ${selItem.subtitle}</div>
+            ? `<div class="pause-item-detail ${selItem.cursedTradeoff ? 'cursed-detail' : ''}">
+                 <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;"><strong>${selItem.name} (Q${selItem.quality})</strong>${selItemCursedBadge}</div>
+                 <div style="margin-top:2px;">${selItem.subtitle}</div>
+                 ${selItemTradeoffHtml}
                  ${selItemStatsHtml}
                  ${selItemSetsHtml}
                  <div style="margin-top:4px;"><em style="color:#98adb3">${selItem.quote}</em></div>
@@ -1421,6 +1453,9 @@ export class MenuController {
 
     const ownedIds = options?.ownedPassiveIds ?? (options?.itemId ? undefined : getLiveActivePassiveIds());
     const ownedCounts = ownedIds ? countTransformationTags(ownedIds) : undefined;
+    const isCursed = Boolean(passive?.cursedTradeoff);
+    const cursedBadgeHtml = isCursed ? renderCursedBadgeHtml(false) : '';
+    const cursedTradeoffHtml = passive ? renderCursedTradeoffHtml(passive, false) : '';
     const statBoniHtml = passive ? renderStatBoniHtml(passive, false) : '';
     const setSectionHtml =
       passive?.tags && passive.tags.length > 0
@@ -1436,15 +1471,19 @@ export class MenuController {
         : '';
 
     this.layer.innerHTML = `
-      <div class="screen-card">
+      <div class="screen-card ${isCursed ? 'cursed-detail-card' : ''}">
         <div class="screen-header">
           <h2 class="screen-title" style="display:flex;align-items:center;gap:8px;min-width:0;">${iconHtml}<span>${escapeHtml(title)}</span></h2>
-          <span class="comp-tag" style="white-space:nowrap;">${escapeHtml(tag)}</span>
+          <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+            ${cursedBadgeHtml}
+            <span class="comp-tag" style="white-space:nowrap;">${escapeHtml(tag)}</span>
+          </div>
         </div>
         <div class="speech-bubble" style="max-width:100%;">
           <div><strong>${escapeHtml(subtitle)}</strong></div>
           <div style="margin-top:4px;font-style:italic;color:#3f4b4d;font-size:11.5px;">${escapeHtml(quote)}</div>
         </div>
+        ${cursedTradeoffHtml}
         ${statBoniHtml}
         ${setSectionHtml}
         <button id="item-pop-close" class="comic-btn primary" type="button">${escapeHtml(options?.closeLabel ?? 'WEITERSPIELEN')}</button>

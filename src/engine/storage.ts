@@ -27,7 +27,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 export function createDefaultMeta(): MetaSaveData {
   return {
     version: 2,
-    unlockedChars: ['vex'],
+    unlockedChars: ['vex', 'cosmo_klaus', 'ferris_9000'],
     unlockedAchievements: [],
     seenItems: ['vex_flask'],
     seenEnemies: [],
@@ -60,8 +60,8 @@ export function loadMeta(): MetaSaveData {
       ...parsed,
       version: 2,
       unlockedChars: Array.isArray(parsed.unlockedChars)
-        ? (Array.from(new Set(['vex', ...parsed.unlockedChars])).filter((c) => c in CHARACTERS) as CharacterId[])
-        : ['vex'],
+        ? (Array.from(new Set(['vex', 'cosmo_klaus', 'ferris_9000', ...parsed.unlockedChars])).filter((c) => c in CHARACTERS) as CharacterId[])
+        : ['vex', 'cosmo_klaus', 'ferris_9000'],
       unlockedAchievements: Array.isArray(parsed.unlockedAchievements) ? parsed.unlockedAchievements : [],
       seenItems: Array.isArray(parsed.seenItems) ? parsed.seenItems : base.seenItems,
       seenEnemies: Array.isArray(parsed.seenEnemies) ? parsed.seenEnemies : [],

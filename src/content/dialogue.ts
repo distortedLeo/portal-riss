@@ -1,9 +1,14 @@
+import type { RoomMutator } from '../engine/types';
+
 export const TITLE_QUOTES: string[] = [
   '„Rein ins Portal, *burp*, 100 % ADHS-Action — und am Ende wartet ANDRE!“',
   '„Wenn du stirbst, klone ich dich einfach mit noch mehr Koffein nach.“',
   '„ANDRE hat das ganze Multiversum geklaut. Zeit für maximale Eskalation!“',
   '„Keine Sorge, die Nebenwirkungen knallen erst ab Dimension 2 rein.“',
   '„Alles abballern, Kombo hochjagen, ADHS-OVERDRIVE zünden — ab geht’s!“',
+  '„Komplett in Rust umgeschrieben — okay, gelogen, aber null Segfaults im Hirn!“',
+  '„Regenbogen-Kotze, verfluchte Deals & kosmischer Zynismus — genau mein Dienstag!“',
+  '„Zweimal überlegen? Nö, erst aufheben, dann bereuen, *burp*!“',
 ];
 
 export const DEATH_QUOTES: string[] = [
@@ -13,6 +18,9 @@ export const DEATH_QUOTES: string[] = [
   '„Mehr Blinken, weniger ins Gesicht laufen — Wissenschaft 101!“',
   '„Immerhin ein spektakulärer Abgang mit ordentlich Gekröse.“',
   '„In Dimension C-882 hast du den Raum im ADHS-Rausch weggesprengt.“',
+  '„Borrow-Checker sagt NEIN: Deine Lebenspunkte wurden doppelt gemutet!“',
+  '„Glückwunsch! Du wurdest offiziell von einer fliegenden Kotz-Pfütze gedemütigt.“',
+  '„Skill Issue über 14 Dimensionen — der Klon-Tank seufzt schon beim Hochfahren.“',
 ];
 
 export const VICTORY_QUOTES: string[] = [
@@ -30,6 +38,11 @@ export const COMIC_ONOMA: string[] = [
   'BRZZZT!',
   'POW!',
   'SMASH!',
+  'KOTZ!',
+  'PFUI!',
+  'ZENSIERT!',
+  'TRIP!',
+  'RUST!',
 ];
 
 export const OVERDRIVE_QUOTES: string[] = [
@@ -38,6 +51,76 @@ export const OVERDRIVE_QUOTES: string[] = [
   'WUBBA-LUBBA-TURBO!!',
   'ALLES EXPLODIERT — GEIL!!',
 ];
+
+export const SPACE_TRIP_QUOTES: string[] = [
+  '„SPACE-TRIP 9000!! ICH SEHE DIE VIERTE WAND UND SIE SCHMECKT NACH NEON-LILA!“',
+  '„*BURP*! DIE PIXEL REDEN MIT MIR — UND SIE WOLLEN ALLE EXPLODIEREN!“',
+  '„KOSMOS-OVERLOAD!! SCHWERKRAFT IST EINE LÜGE DER GALAKTISCHEN BÜROKRATIE!“',
+  '„MEINE SYNAPSEN LAUFEN AUF 14.000 FPS IN REGENBOGEN-4D!!“',
+  '„WUBBA-LUBBA-LSD!! REALITÄT OFFIZIELL ABGESCHAFFT!“',
+];
+
+export const SARCASM_BOT_QUOTES: string[] = [
+  '„Oh wow, noch ein Ausweichversuch… richtig süß.“',
+  '„Läuft das bei dir auf JavaScript oder warum stirbst du?“',
+  '„Skill Issue auf Quantenebene!“',
+  '„Mama hol die Kamera, er hat fast getroffen!“',
+  '„Mein Borrow-Checker meldet: Dein Aim hat keine gültige Lifetime!“',
+  '„Soll ich dir das Tutorial nochmal in Buntstiften aufmalen?“',
+  '„Statistisch gesehen weicht sogar ein toter Schleim besser aus.“',
+];
+
+export const ANDRE_SLAM_QUOTES: string[] = [
+  '„ANDRE SCHWINGT SEIN [ZENSIERT]!!“',
+  '„FSK 99! ZENSURBEHÖRDE ÜBERLASTET!“',
+  '„DER ÜBERKOMPENSATOR-9000!“',
+  '„WARNUNG: PIXELBALKEN ZU GROSS FÜR DIE HITBOX-NORM!“',
+  '„JUGENDSCHUTZ-NOTFALL! [ZENSIERT]-MEGA-SLAM INCOMING!!“',
+];
+
+export const CURSED_PICKUP_QUOTES: string[] = [
+  '„Mutig oder komplett hirnverbrannt? *burp* — Ich respektier’s!“',
+  '„Kleingedrucktes ignoriert! Genau so liebt es die Wissenschaft!“',
+  '„Verfluchter Deal angenommen — mein Anwalt kündigt offiziell.“',
+  '„Maximale Gier, minimale Lebenserwartung — 10/10 Entscheidung!“',
+  '„Das Risiko war fett rot markiert und du hast trotzdem gegrinst. Legende!“',
+];
+
+export const MUTATOR_INFO: Record<
+  RoomMutator,
+  { name: string; shortTag: string; desc: string; color: string }
+> = {
+  low_grav: {
+    name: 'NULL-SCHWERKRAFT',
+    shortTag: 'LOW-G',
+    desc: 'Schüsse driften weiter, Rückstoß knallt doppelt & alles schwebt wie im Weltraum-Rausch!',
+    color: '#3ad7f2',
+  },
+  hyper_speed: {
+    name: 'TURBO-KOFFEIN-RAUM',
+    shortTag: 'HYPER',
+    desc: 'Alle rennen & ballern im 135 %-ADHS-Modus — Blinzeln streng verboten!',
+    color: '#ffe03d',
+  },
+  lsd_prism: {
+    name: 'LSD-PRISMA-TRIP',
+    shortTag: 'LSD-TRIP',
+    desc: 'Regenbogen-Schlieren, psychedelischer Wobble & doppelter ADHS-Aufbau bei Treffern!',
+    color: '#ff47d1',
+  },
+  puke_monsoon: {
+    name: 'KOTZ-MONSUN',
+    shortTag: 'KOTZ!',
+    desc: 'Gegner platzen in giftige Regenbogen-Kotzpfützen — Gummistiefel dringend empfohlen!',
+    color: '#9aff4d',
+  },
+  blood_chaos: {
+    name: 'BLUT-CHAOS-ARENA',
+    shortTag: 'CHAOS!',
+    desc: 'Alle machen +40 % mehr Schaden, doppelte Champions & fetter Extra-Loot!',
+    color: '#ff2e63',
+  },
+};
 
 export const ANDRE_PHASE1_QUOTES: string[] = [
   'ICH BIN ANDRE! Dein Run endet HIER!',

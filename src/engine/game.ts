@@ -6,17 +6,22 @@ import {
   ANDRE_PHASE3_QUOTES,
   ANDRE_RADIO_DIM2,
   ANDRE_RADIO_DIM3,
+  ANDRE_SLAM_QUOTES,
   ARCADE_GREETINGS,
   BLORG_BROKE_QUOTES,
   BLORG_BUY_QUOTES,
   COMIC_ONOMA,
+  CURSED_PICKUP_QUOTES,
   ENEMY_BARK_QUOTES,
   GLITCH_START_QUOTES,
+  MUTATOR_INFO,
   OVERDRIVE_QUOTES,
   PACT_GREETINGS,
   ROOM_CLEAR_QUOTES,
+  SARCASM_BOT_QUOTES,
   SECRET_FOUND_QUOTES,
   SHOP_GREETINGS,
+  SPACE_TRIP_QUOTES,
   pickRandom,
 } from '../content/dialogue';
 import { DIMENSION_THEMES, ENEMY_DEFS } from '../content/enemies';
@@ -24,6 +29,7 @@ import {
   ACTIVE_BY_ID,
   CHIP_BY_ID,
   CHIPS,
+  CURSED_PASSIVE_IDS,
   PASSIVE_BY_ID,
   SYRINGE_COLORS,
   SYRINGE_EFFECT_INFO,
@@ -87,6 +93,7 @@ import {
   type PickupEntity,
   type PlayerState,
   type ProjectileEntity,
+  type ProjectileVisualStyle,
   type RivalChallenge,
   type RoomData,
   type RoomMachine,
@@ -167,6 +174,21 @@ function defaultSynergy(): SynergyFlags {
     phdSyringes: false,
     doubleBattery: false,
     shopDiscount: false,
+    glassGod: false,
+    adhsDrip: false,
+    blackHoleGut: false,
+    bloodTax: false,
+    mirrorBrain: false,
+    vomitCannon: false,
+    greedCrown: false,
+    rustBorrow: false,
+    discoOrbital: false,
+    poopMortar: false,
+    quantumClone: false,
+    warpBoots: false,
+    sineLsd: false,
+    twinClaws: false,
+    blinkShockRing: false,
   };
 }
 
@@ -238,6 +260,22 @@ export class GameEngine {
   private holdConfirmTimer = 0;
   private shopGreetingShown = new Set<string>();
   private lastInspectSig = '';
+  private tripCharge = 0;
+  private discoFireTimer = 0;
+  private vomitSfxTimer = 0;
+  private rustBorrowWarnTimer = 0;
+  private monsoonTimer = 2.4;
+  private pendingCloneShots: Array<{
+    delay: number;
+    angle: number;
+    speed: number;
+    damage: number;
+    color: string;
+    coreColor: string;
+    visualStyle?: ProjectileVisualStyle;
+    radius: number;
+    bouncesLeft: number;
+  }> = [];
 
   constructor(meta: MetaSaveData, audio: AudioEngine, callbacks: GameCallbacks) {
     this.meta = meta;
@@ -265,6 +303,12 @@ export class GameEngine {
     this.doorCooldown = 0;
     this.portalEntryCooldown = 0;
     this.sawTickTimer = 0;
+    this.tripCharge = 0;
+    this.discoFireTimer = 0;
+    this.vomitSfxTimer = 0;
+    this.rustBorrowWarnTimer = 0;
+    this.monsoonTimer = 2.4;
+    this.pendingCloneShots = [];
     this.lockedTargetId = null;
     this.manualFocusId = null;
     this.activeInspect = null;
@@ -321,12 +365,13 @@ export class GameEngine {
     this.tutorialMoveAcc = 0;
 
     const cdef = CHARACTERS[charId];
+    const safe = { x: ROOM_WIDTH * 0.5, y: ROOM_HEIGHT * 0.5 };
     this.player = {
       charId,
-      x: ROOM_WIDTH * 0.5,
-      y: ROOM_HEIGHT * 0.5,
-      lastSafeX: ROOM_WIDTH * 0.5,
-      lastSafeY: ROOM_HEIGHT * 0.5,
+      x: safe.x,
+      y: safe.y,
+      lastSafeX: safe.x,
+      lastSafeY: safe.y,
       vx: 0,
       vy: 0,
       aimX: 0,
@@ -383,14 +428,17 @@ export class GameEngine {
       flaskBuffTimer: 0,
       hypeMeter: 0,
       overdriveTimer: 0,
+      spaceTripTimer: 0,
       roomDamageBoost: 0,
       hitSpeedBoost: 0,
       shopVoucherActive: false,
       pedestalCooldown: 0,
-      sawX: ROOM_WIDTH * 0.5,
-      sawY: ROOM_HEIGHT * 0.5,
+      sawX: safe.x,
+      sawY: safe.y,
       orbitalAngle: 0,
       droneFireTimer: 0,
+      cloneX: safe.x - 18,
+      cloneY: safe.y + 10,
       recoilTimer: 0,
       muzzleFlashTimer: 0,
       squashX: 1,
@@ -398,6 +446,14 @@ export class GameEngine {
       pickupAnim: null,
       animTime: 0,
     };
+
+    if (charId === 'cosmo_klaus') {
+      this.player.synergy.sineLsd = true;
+    } else if (charId === 'ferris_9000') {
+      this.player.synergy.twinClaws = true;
+      this.player.synergy.blinkShockRing = true;
+      this.player.synergy.piercing = true;
+    }
 
     if (cdef.startActiveId) {
       this.usedItemIds.add(cdef.startActiveId);
@@ -462,6 +518,7 @@ export class GameEngine {
     this.player.vy = 0;
     this.player.hypeMeter = Number.isFinite(this.player.hypeMeter) ? this.player.hypeMeter : 0;
     this.player.overdriveTimer = Number.isFinite(this.player.overdriveTimer) ? this.player.overdriveTimer : 0;
+    this.player.spaceTripTimer = Number.isFinite(this.player.spaceTripTimer) ? this.player.spaceTripTimer : 0;
     if (!Number.isFinite(this.player.x) || !Number.isFinite(this.player.y) || this.collidesTile(this.player.x, this.player.y, this.player.radius, this.player.synergy.flying)) {
       const safe = this.findSafeFloorPos(
         Number.isFinite(this.player.x) ? this.player.x : ROOM_WIDTH * 0.5,
@@ -474,6 +531,8 @@ export class GameEngine {
       this.player.lastSafeX = safe.x;
       this.player.lastSafeY = safe.y;
     }
+    if (!Number.isFinite(this.player.cloneX)) this.player.cloneX = this.player.x - 18;
+    if (!Number.isFinite(this.player.cloneY)) this.player.cloneY = this.player.y + 10;
     this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.8);
     this.running = true;
     this.paused = false;
@@ -524,6 +583,8 @@ export class GameEngine {
     this.player.vy = 0;
     this.player.sawX = this.player.x;
     this.player.sawY = this.player.y;
+    this.player.cloneX = this.player.x - 18;
+    this.player.cloneY = this.player.y + 10;
     this.player.roomDamageBoost = 0;
     this.player.holyMantleReady = this.player.synergy.holyMantle;
     this.clearTransientRoomEntities();
@@ -548,6 +609,8 @@ export class GameEngine {
     this.minions = [];
     this.blackHoles = [];
     this.afterimages = [];
+    this.pendingCloneShots = [];
+    this.monsoonTimer = 2.2;
     this.stasisTimer = 0;
     this.lockedTargetId = null;
     this.manualFocusId = null;
@@ -566,7 +629,7 @@ export class GameEngine {
       mode = 'boss';
       bossP2 = r.enemies.some((e) => e.phase >= 2 || e.kind === 'boss_glibber_half');
       isAndre = r.enemies.some((e) => e.kind === 'boss_andre');
-    } else if (r.type === 'shop') {
+    } else if (r.type === 'shop' || r.type === 'flea_market') {
       mode = 'shop';
     } else if (r.type === 'pact') {
       mode = 'pact';
@@ -576,7 +639,8 @@ export class GameEngine {
       mode = 'combat';
     }
     const over = (this.player?.overdriveTimer ?? 0) > 0;
-    this.audio.setMusicContext(mode, this.floor.dimension, bossP2, over, isAndre);
+    const trip = (this.player?.spaceTripTimer ?? 0) > 0;
+    this.audio.setMusicContext(mode, this.floor.dimension, bossP2, over, isAndre, trip);
   }
 
   saveAutoSnapshot(): void {
@@ -693,7 +757,10 @@ export class GameEngine {
     p.blinkDirY = dy;
     p.blinkActiveTimer = 0.15;
     p.blinkCounteredThisDash = false;
-    const cdMult = (p.trinketId === 'tr_portal_feather' ? 0.75 : 1) * (p.overdriveTimer > 0 ? 0.65 : 1);
+    const cdMult =
+      (p.trinketId === 'tr_portal_feather' ? 0.75 : 1) *
+      (p.overdriveTimer > 0 ? 0.65 : 1) *
+      (p.synergy.mirrorBrain ? 1.65 : 1);
     p.blinkCooldown = p.blinkMaxCooldown * cdMult;
     p.invulnTimer = Math.max(p.invulnTimer, 0.28);
     p.squashX = 1.32;
@@ -705,8 +772,60 @@ export class GameEngine {
     }
 
     this.audio.playBlink();
-    this.wallPortals.push({ x: p.x, y: p.y, ttl: 0.34, maxTtl: 0.34, color: '#46e83a' });
-    this.spawnBurst(p.x, p.y, '#46e83a', 12, 120, 'spark');
+    this.wallPortals.push({ x: p.x, y: p.y, ttl: 0.34, maxTtl: 0.34, color: p.synergy.blinkShockRing ? '#3ad7f2' : '#46e83a' });
+    this.spawnBurst(p.x, p.y, p.synergy.blinkShockRing ? '#3ad7f2' : '#46e83a', 12, 120, 'spark');
+
+    if (p.synergy.warpBoots) {
+      this.blackHoles.push({
+        x: p.x,
+        y: p.y,
+        ttl: 1.4,
+        maxTtl: 1.4,
+        radius: 95,
+      });
+      this.spawnBurst(p.x, p.y, '#c46bff', 14, 130, 'spark');
+      for (const e of this.room.enemies) {
+        if (!e.burrowed && e.spawnGrace <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < 95 + e.radius) {
+          e.stunTimer = Math.max(e.stunTimer, 0.75);
+        }
+      }
+    }
+
+    if (p.synergy.blinkShockRing) {
+      this.particles.push({
+        x: p.x,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        size: 16,
+        color: '#3ad7f2',
+        shape: 'ring',
+        ttl: 0.32,
+        maxTtl: 0.32,
+      });
+      this.spawnBurst(p.x, p.y, '#3ad7f2', 14, 150, 'spark');
+      let hitAny = false;
+      for (const e of [...this.room.enemies]) {
+        if (!e.burrowed && e.spawnGrace <= 0 && Math.hypot(e.x - p.x, e.y - p.y) < 85 + e.radius) {
+          const ea = Math.atan2(e.y - p.y, e.x - p.x);
+          this.applyPlayerHitToEnemy(
+            e,
+            this.effectiveDamage() * 1.5,
+            Math.cos(ea) * 160,
+            Math.sin(ea) * 160,
+            false,
+            false,
+            false
+          );
+          e.stunTimer = Math.max(e.stunTimer, 0.85);
+          hitAny = true;
+        }
+      }
+      if (hitAny) {
+        this.addFloatingText(p.x, p.y - 30, 'BORROW CHECK!', '#3ad7f2', 1.15);
+        this.triggerShake(0.14, 4);
+      }
+    }
 
     if (p.synergy.blinkSlime) {
       p.blinkBuffTimer = 2.2;
@@ -917,6 +1036,8 @@ export class GameEngine {
         p.roomDamageBoost = 0;
         p.sawX = safe.x;
         p.sawY = safe.y;
+        p.cloneX = safe.x - 18;
+        p.cloneY = safe.y + 10;
         this.transition = null;
         this.activeInspect = null;
         this.lastInspectSig = '';
@@ -1079,6 +1200,8 @@ export class GameEngine {
         p.roomDamageBoost = 0;
         p.sawX = safe.x;
         p.sawY = safe.y;
+        p.cloneX = safe.x - 18;
+        p.cloneY = safe.y + 10;
         this.transition = null;
         this.activeInspect = null;
         this.lastInspectSig = '';
@@ -1185,6 +1308,8 @@ export class GameEngine {
     if (this.doorCooldown > 0) this.doorCooldown = Math.max(0, this.doorCooldown - dt);
     if (this.portalEntryCooldown > 0) this.portalEntryCooldown = Math.max(0, this.portalEntryCooldown - dt);
     if (this.stasisTimer > 0) this.stasisTimer = Math.max(0, this.stasisTimer - dt);
+    if (this.vomitSfxTimer > 0) this.vomitSfxTimer = Math.max(0, this.vomitSfxTimer - dt);
+    if (this.rustBorrowWarnTimer > 0) this.rustBorrowWarnTimer = Math.max(0, this.rustBorrowWarnTimer - dt);
     if (this.comboTimer > 0) {
       this.comboTimer -= dt;
       if (this.comboTimer <= 0) this.comboCount = 0;
@@ -1211,16 +1336,29 @@ export class GameEngine {
       return;
     }
 
+    const combatDt = this.room.mutator === 'hyper_speed' ? dt * 1.22 : dt;
+
     this.updatePlayer(dt, input);
     if (!this.running || this.dyingPlayerTimer > 0 || this.portalWarpTimer > 0) return;
+
+    if (this.room.vortexCenter && !this.room.cleared) {
+      this.updateWarpVortex(dt);
+    }
+    if (this.room.mutator === 'puke_monsoon' && !this.room.cleared && this.room.enemies.length > 0 && this.stasisTimer <= 0) {
+      this.monsoonTimer -= dt;
+      if (this.monsoonTimer <= 0) {
+        this.monsoonTimer = 3.6;
+        this.spawnMonsoonPuddleDrop();
+      }
+    }
 
     this.updateOrbitalsAndDrones(dt);
     this.updateMinions(dt);
     this.updateBlackHoles(dt);
-    this.updateEnemies(dt);
+    this.updateEnemies(combatDt);
     if (!this.running || this.dyingPlayerTimer > 0) return;
 
-    this.updateProjectiles(dt);
+    this.updateProjectiles(combatDt);
     if (!this.running || this.dyingPlayerTimer > 0) return;
 
     this.updateBombs(dt);
@@ -1232,6 +1370,95 @@ export class GameEngine {
     this.updatePickupsPedestalsAndMachines(dt);
     this.updateEffects(dt);
     this.checkRoomClearAndDoors();
+  }
+
+  private updateWarpVortex(dt: number): void {
+    const vc = this.room.vortexCenter;
+    if (!vc) return;
+    const p = this.player;
+    // Gentle controllable pull on player when not blinking
+    if (p.blinkActiveTimer <= 0) {
+      const pdx = vc.x - p.x;
+      const pdy = vc.y - p.y;
+      const pd = Math.hypot(pdx, pdy);
+      if (pd < vc.radius && pd > 12) {
+        const pPull = 34 * (1 - pd / (vc.radius * 1.35));
+        this.movePlayerWithCornerSlide((pdx / pd) * pPull * dt, (pdy / pd) * pPull * dt, p.synergy.flying);
+      }
+    }
+    // Pull enemies gently toward the warp center
+    for (const e of this.room.enemies) {
+      if (e.burrowed || e.spawnGrace > 0) continue;
+      const edx = vc.x - e.x;
+      const edy = vc.y - e.y;
+      const ed = Math.hypot(edx, edy);
+      if (ed < vc.radius && ed > 14) {
+        const ePull = ENEMY_DEFS[e.kind].isBoss ? 24 : 58;
+        this.moveEnemyWithTiles(e, (edx / ed) * ePull * dt, (edy / ed) * ePull * dt, Boolean(ENEMY_DEFS[e.kind].flying));
+      }
+    }
+    // Pull floor pickups toward the center
+    for (const pk of this.room.pickups) {
+      if (pk.price) continue;
+      const kdx = vc.x - pk.x;
+      const kdy = vc.y - pk.y;
+      const kd = Math.hypot(kdx, kdy);
+      if (kd < vc.radius && kd > 10) {
+        pk.x += (kdx / kd) * 62 * dt;
+        pk.y += (kdy / kd) * 62 * dt;
+      }
+    }
+    // Gently curve active projectiles toward the gravity well
+    for (const pr of this.projectiles) {
+      if (pr.isLob) continue;
+      const rdx = vc.x - pr.x;
+      const rdy = vc.y - pr.y;
+      const rd = Math.hypot(rdx, rdy);
+      if (rd < vc.radius && rd > 12) {
+        pr.vx += (rdx / rd) * 95 * dt;
+        pr.vy += (rdy / rd) * 95 * dt;
+      }
+    }
+  }
+
+  private spawnMonsoonPuddleDrop(): void {
+    let mx = ROOM_WIDTH * 0.5;
+    let my = ROOM_HEIGHT * 0.5;
+    for (let tries = 0; tries < 10; tries++) {
+      const cx = this.rng.float(TILE_SIZE + 34, ROOM_WIDTH - TILE_SIZE - 34);
+      const cy = this.rng.float(TILE_SIZE + 34, ROOM_HEIGHT - TILE_SIZE - 34);
+      if (Math.hypot(cx - this.player.x, cy - this.player.y) >= 85 && !this.collidesTile(cx, cy, 18, false)) {
+        mx = cx;
+        my = cy;
+        break;
+      }
+    }
+    const rainColors = ['#ff47d1', '#9aff4d', '#3ad7f2', '#ffe03d', '#c46bff'];
+    const col = this.rng.pick(rainColors);
+    this.projectiles.push({
+      id: allocEntityId(),
+      fromPlayer: false,
+      x: mx,
+      y: my,
+      z: 135,
+      vz: -18,
+      vx: 0,
+      vy: 0,
+      radius: 8,
+      damage: 1,
+      knockback: 0,
+      rangeLeft: 180,
+      initialRange: 180,
+      color: col,
+      coreColor: '#ffffff',
+      visualStyle: 'vomit',
+      spectral: true,
+      isLob: true,
+      lobTargetX: mx,
+      lobTargetY: my,
+      age: 0,
+    });
+    this.addFloatingText(mx, my - 16, 'KOTZ-REGEN!', col, 0.85);
   }
 
   private updateDyingBoss(dt: number): void {
@@ -1304,7 +1531,11 @@ export class GameEngine {
     if (p.transformations.includes('cronenberg')) d *= 1.25;
     d *= 1 + p.roomDamageBoost;
     if (p.flaskBuffTimer > 0) d *= 1.45;
-    if (p.overdriveTimer > 0) d *= 1.28;
+    if (p.spaceTripTimer > 0) d *= 1.45;
+    else if (p.overdriveTimer > 0) d *= 1.28;
+    if (p.synergy.greedCrown) {
+      d *= 1 + Math.min(1.2, Math.floor(p.coins / 10) * 0.3);
+    }
     return d;
   }
 
@@ -1313,13 +1544,18 @@ export class GameEngine {
     let fr = p.fireRate + (p.trinketId === 'tr_crab_claw' ? 0.85 : 0);
     if (p.flaskBuffTimer > 0) fr *= 1.45;
     if (p.blinkBuffTimer > 0) fr *= 1.2;
-    if (p.overdriveTimer > 0) fr *= 1.4;
-    return Math.max(0.9, Math.min(14, fr));
+    if (p.spaceTripTimer > 0) fr *= 1.65;
+    else if (p.overdriveTimer > 0) fr *= 1.4;
+    return Math.max(0.9, Math.min(16, fr));
   }
 
   effectiveMoveSpeed(): number {
     const p = this.player;
-    return p.moveSpeed + (p.trinketId === 'tr_portal_feather' ? 12 : 0) + (p.overdriveTimer > 0 ? 24 : 0);
+    const base =
+      p.moveSpeed +
+      (p.trinketId === 'tr_portal_feather' ? 12 : 0) +
+      (p.spaceTripTimer > 0 ? 34 : p.overdriveTimer > 0 ? 24 : 0);
+    return base * (this.room.mutator === 'hyper_speed' ? 1.22 : 1);
   }
 
   effectiveLuck(): number {
@@ -1327,18 +1563,80 @@ export class GameEngine {
   }
 
   /**
-   * ADHS-OVERDRIVE Hype Gauge: rapid kills & Riss-Konter Blinks trigger neon hyper-chaos!
+   * ADHS-OVERDRIVE (Tier 1) & SPACE-TRIP 9000! (Tier 2) Hype Gauge:
+   * rapid kills & Riss-Konter Blinks trigger neon hyper-chaos and escalate into full LSD hyperspace!
    */
   private addHype(amount: number): void {
     const p = this.player;
-    if (p.overdriveTimer > 0) {
-      p.overdriveTimer = Math.min(7.5, p.overdriveTimer + Math.min(0.65, amount * 0.02));
+    let scaled = amount;
+    if (p.charId === 'cosmo_klaus' || p.synergy.adhsDrip) scaled *= 2;
+    if (this.room.mutator === 'blood_chaos') scaled *= 1.4;
+
+    if (p.spaceTripTimer > 0) {
+      p.spaceTripTimer = Math.min(8.5, p.spaceTripTimer + Math.min(0.4, scaled * 0.012));
+      p.overdriveTimer = Math.max(p.overdriveTimer, p.spaceTripTimer);
       return;
     }
-    p.hypeMeter = Math.min(100, p.hypeMeter + amount);
+
+    if (p.overdriveTimer > 0) {
+      p.overdriveTimer = Math.min(7.5, p.overdriveTimer + Math.min(0.65, scaled * 0.02));
+      this.tripCharge += scaled * 1.4;
+      if (this.tripCharge >= 100) {
+        p.spaceTripTimer = 7.5;
+        p.overdriveTimer = Math.max(p.overdriveTimer, 7.5);
+        this.tripCharge = 0;
+        this.whiteFlashTimer = 0.28;
+        this.edgeFlashColor = '#3ad7f2';
+        this.edgeFlashTimer = 0.42;
+        this.triggerShake(0.45, 11);
+        for (let pi = this.projectiles.length - 1; pi >= 0; pi--) {
+          const pr = this.projectiles[pi];
+          if (!pr.fromPlayer && Math.hypot(pr.x - p.x, pr.y - p.y) < 165) {
+            this.spawnBurst(pr.x, pr.y, '#3ad7f2', 5, 95, 'spark');
+            this.projectiles.splice(pi, 1);
+          }
+        }
+        this.particles.push(
+          {
+            x: p.x,
+            y: p.y,
+            vx: 0,
+            vy: 0,
+            size: 18,
+            color: '#3ad7f2',
+            shape: 'ring',
+            ttl: 0.42,
+            maxTtl: 0.42,
+          },
+          {
+            x: p.x,
+            y: p.y,
+            vx: 0,
+            vy: 0,
+            size: 12,
+            color: '#ffe03d',
+            shape: 'ring',
+            ttl: 0.34,
+            maxTtl: 0.34,
+          }
+        );
+        this.spawnBurst(p.x, p.y, '#3ad7f2', 24, 200, 'spark');
+        this.spawnBurst(p.x, p.y, '#ffe03d', 18, 180, 'shard');
+        this.spawnBurst(p.x, p.y, '#ff47d1', 16, 175, 'spark');
+        this.addFloatingText(p.x, p.y - 48, '🌀 SPACE-TRIP 9000!!', '#ffe03d', 1.55);
+        this.addSpeechBubble(p.x, p.y - 38, pickRandom(SPACE_TRIP_QUOTES), true, 'vex');
+        this.audio.playSpaceTrip();
+        this.syncRoomMusic();
+        this.callbacks.onStateDirty();
+      }
+      return;
+    }
+
+    p.hypeMeter = Math.min(100, p.hypeMeter + scaled);
     if (p.hypeMeter >= 100) {
       p.hypeMeter = 100;
       p.overdriveTimer = 6.5;
+      this.tripCharge = 0;
       this.whiteFlashTimer = 0.22;
       this.edgeFlashColor = '#ff47d1';
       this.edgeFlashTimer = 0.34;
@@ -1402,9 +1700,32 @@ export class GameEngine {
     if (p.blinkCooldown > 0) p.blinkCooldown = Math.max(0, p.blinkCooldown - dt);
     if (p.flaskBuffTimer > 0) p.flaskBuffTimer = Math.max(0, p.flaskBuffTimer - dt);
     if (p.blinkBuffTimer > 0) p.blinkBuffTimer = Math.max(0, p.blinkBuffTimer - dt);
+    if (p.spaceTripTimer > 0) {
+      p.spaceTripTimer = Math.max(0, p.spaceTripTimer - dt);
+      if (Math.random() < dt * 22) {
+        const tripCols = ['#ff47d1', '#3ad7f2', '#ffe03d', '#9aff4d', '#c46bff'];
+        this.particles.push({
+          x: p.x + (Math.random() - 0.5) * 18,
+          y: p.y + (Math.random() - 0.5) * 18,
+          vx: -p.vx * 0.25 + (Math.random() - 0.5) * 35,
+          vy: -p.vy * 0.25 + (Math.random() - 0.5) * 35,
+          size: 4,
+          color: tripCols[Math.floor(Math.random() * tripCols.length)],
+          shape: 'spark',
+          ttl: 0.26,
+          maxTtl: 0.26,
+        });
+      }
+      if (p.spaceTripTimer <= 0) {
+        this.syncRoomMusic();
+      }
+    }
     if (p.overdriveTimer > 0) {
       p.overdriveTimer = Math.max(0, p.overdriveTimer - dt);
-      p.hypeMeter = (p.overdriveTimer / 6.5) * 100;
+      p.hypeMeter =
+        p.spaceTripTimer > 0
+          ? Math.min(100, (p.spaceTripTimer / 7.5) * 100)
+          : Math.min(100, (p.overdriveTimer / 6.5) * 100);
       if (Math.random() < dt * 16) {
         this.particles.push({
           x: p.x + (Math.random() - 0.5) * 14,
@@ -1420,6 +1741,8 @@ export class GameEngine {
       }
       if (p.overdriveTimer <= 0) {
         p.hypeMeter = 0;
+        p.spaceTripTimer = 0;
+        this.tripCharge = 0;
         this.syncRoomMusic();
       }
     } else if (p.hypeMeter > 0 && this.comboTimer <= 0) {
@@ -1476,8 +1799,9 @@ export class GameEngine {
       const speedBoost = p.hitSpeedBoost > 0 ? 1.32 : 1;
       const targetVx = input.moveX * this.effectiveMoveSpeed() * slimeMult * speedBoost;
       const targetVy = input.moveY * this.effectiveMoveSpeed() * slimeMult * speedBoost;
-      p.vx += (targetVx - p.vx) * Math.min(1, 16 * dt);
-      p.vy += (targetVy - p.vy) * Math.min(1, 16 * dt);
+      const accel = this.room.mutator === 'low_grav' ? 3.8 : 16;
+      p.vx += (targetVx - p.vx) * Math.min(1, accel * dt);
+      p.vy += (targetVy - p.vy) * Math.min(1, accel * dt);
 
       if (Math.hypot(input.moveX, input.moveY) > 0.15) {
         const len = Math.hypot(input.moveX, input.moveY);
@@ -1493,9 +1817,18 @@ export class GameEngine {
     const canHover = p.synergy.flying || p.blinkActiveTimer > 0;
     this.movePlayerWithCornerSlide(p.vx * dt, p.vy * dt, canHover);
 
+    // Smoothly trail Quantum Clone behind Vex!
+    const targetCloneX = Math.max(TILE_SIZE + 12, Math.min(ROOM_WIDTH - TILE_SIZE - 12, p.x - p.facingX * 26));
+    const targetCloneY = Math.max(TILE_SIZE + 12, Math.min(ROOM_HEIGHT - TILE_SIZE - 12, p.y - p.facingY * 26));
+    const curCloneX = Number.isFinite(p.cloneX) ? (p.cloneX as number) : targetCloneX;
+    const curCloneY = Number.isFinite(p.cloneY) ? (p.cloneY as number) : targetCloneY;
+    const cloneLerp = Math.min(1, dt * 8.5);
+    p.cloneX = curCloneX + (targetCloneX - curCloneX) * cloneLerp;
+    p.cloneY = curCloneY + (targetCloneY - curCloneY) * cloneLerp;
+
     // Blink end: Unstuck guard + exit portal visual + Milo landing puddle!
     if (wasBlinking && p.blinkActiveTimer <= 0) {
-      this.wallPortals.push({ x: p.x, y: p.y, ttl: 0.34, maxTtl: 0.34, color: '#46e83a' });
+      this.wallPortals.push({ x: p.x, y: p.y, ttl: 0.34, maxTtl: 0.34, color: p.synergy.blinkShockRing ? '#3ad7f2' : '#46e83a' });
       if (!p.synergy.flying && this.collidesTile(p.x, p.y, p.radius, false)) {
         const safe = this.findSafeFloorPos(p.x, p.y, p.radius, false, p.lastSafeX, p.lastSafeY);
         p.x = safe.x;
@@ -1716,6 +2049,30 @@ export class GameEngine {
     return best;
   }
 
+  private queueQuantumCloneShot(
+    angle: number,
+    speed: number,
+    damage: number,
+    color: string,
+    coreColor: string,
+    visualStyle: ProjectileVisualStyle | undefined,
+    radius: number,
+    bouncesLeft: number
+  ): void {
+    if (!this.player.synergy.quantumClone || this.pendingCloneShots.length >= 12) return;
+    this.pendingCloneShots.push({
+      delay: 0.14,
+      angle,
+      speed,
+      damage,
+      color,
+      coreColor,
+      visualStyle,
+      radius,
+      bouncesLeft,
+    });
+  }
+
   private fireStandardShot(): void {
     const p = this.player;
     p.shotCounter++;
@@ -1725,23 +2082,53 @@ export class GameEngine {
     p.squashY = 0.91;
 
     const isTimeCrit = p.synergy.timeLoopCrit && p.shotCounter % 5 === 0;
+    const isTrip = p.spaceTripTimer > 0;
     const isOver = p.overdriveTimer > 0;
     const cyborgExtra = p.transformations.includes('cyborg') ? 2 : 0;
-    const count = 1 + p.synergy.tripleShot + cyborgExtra + (isOver ? 1 : 0);
+    const hypeExtra = isTrip ? 2 : isOver ? 1 : 0;
+    const count = 1 + p.synergy.tripleShot + cyborgExtra + hypeExtra;
     const baseAngle = Math.atan2(p.aimY, p.aimX);
     const spread = count > 1 ? 0.17 : p.flaskBuffTimer > 0 ? (this.rng.next() - 0.5) * 0.14 : 0;
-    const sizeMult = (p.trinketId === 'tr_acid_coil' ? 1.2 : 1) * (isOver ? 1.12 : 1);
+    const sizeMult = (p.trinketId === 'tr_acid_coil' ? 1.2 : 1) * (isTrip ? 1.18 : isOver ? 1.12 : 1);
+    const baseBounces =
+      (p.synergy.mirrorBrain ? Math.max(2, p.synergy.bounce) : p.synergy.bounce) +
+      (this.room.mutator === 'lsd_prism' ? 1 : 0);
+    const rangeScaled = p.range * (this.room.mutator === 'low_grav' ? 1.2 : 1);
+    const rainbowCols = ['#ff47d1', '#3ad7f2', '#ffe03d', '#9aff4d', '#c46bff'];
+
+    let visualStyle: ProjectileVisualStyle = 'plasma';
+    if (isTrip || p.synergy.mirrorBrain || this.room.mutator === 'lsd_prism') {
+      visualStyle = 'rainbow';
+    } else if (p.synergy.twinClaws || p.synergy.rustBorrow) {
+      visualStyle = 'claw';
+    } else if (p.synergy.sineLsd) {
+      visualStyle = 'lsd_orb';
+    }
+
+    const effectivePiercing = Boolean(p.synergy.piercing || p.synergy.rustBorrow || p.synergy.twinClaws);
+    let cloneColor = '#46e83a';
+    let cloneCore = '#d6ff75';
 
     for (let i = 0; i < count; i++) {
       const offset = count > 1 ? (i - (count - 1) / 2) * spread : spread;
-      const ang = baseAngle + offset;
-      const speed = p.shotSpeed * (isOver ? 1.12 : 1);
+      const adhsJitter = p.synergy.adhsDrip ? (this.rng.next() * 2 - 1) * 0.42 : 0;
+      const ang = baseAngle + offset + adhsJitter;
+      const speed = p.shotSpeed * (isTrip ? 1.18 : isOver ? 1.12 : 1);
       const vx = Math.cos(ang) * speed + p.vx * 0.22;
       const vy = Math.sin(ang) * speed + p.vy * 0.22;
 
       let color = '#46e83a';
       let core = '#d6ff75';
-      if (isOver && i % 2 === 1) {
+      if (visualStyle === 'rainbow') {
+        color = rainbowCols[(Math.floor(this.time * 8) + i) % rainbowCols.length];
+        core = '#ffffff';
+      } else if (visualStyle === 'claw') {
+        color = p.synergy.rustBorrow && !p.synergy.twinClaws ? '#ff7e29' : '#3ad7f2';
+        core = '#ffe03d';
+      } else if (visualStyle === 'lsd_orb') {
+        color = i % 2 === 0 ? '#ff47d1' : '#3ad7f2';
+        core = '#ffe03d';
+      } else if (isOver && i % 2 === 1) {
         color = '#ff47d1';
         core = '#fff7ad';
       } else if (isTimeCrit) {
@@ -1757,42 +2144,145 @@ export class GameEngine {
         color = '#9bf227';
         core = '#f2ff80';
       }
+      if (i === 0) {
+        cloneColor = color;
+        cloneCore = core;
+      }
 
       const dmg = this.effectiveDamage() * (isTimeCrit ? 3 : 1);
+      const perpOffsets = p.synergy.twinClaws ? [-9, 9] : [0];
+      const clawMult = p.synergy.twinClaws ? 0.62 : 1;
+      const perpX = -Math.sin(ang);
+      const perpY = Math.cos(ang);
+
+      for (const po of perpOffsets) {
+        this.projectiles.push({
+          id: allocEntityId(),
+          fromPlayer: true,
+          x: p.x + Math.cos(ang) * 14 + perpX * po,
+          y: p.y + Math.sin(ang) * 14 + perpY * po,
+          z: 11,
+          vz: 24,
+          vx,
+          vy,
+          radius: (p.projectileSize + (isTimeCrit ? 2.5 : 0)) * sizeMult,
+          damage: dmg * clawMult,
+          knockback: p.knockback * (isTrip ? 1.35 : isOver ? 1.25 : 1),
+          rangeLeft: rangeScaled,
+          initialRange: rangeScaled,
+          color,
+          coreColor: core,
+          visualStyle,
+          sineWave: Boolean(p.synergy.sineLsd),
+          sinePhase: this.time * 4 + i * 1.1 + (po > 0 ? Math.PI : 0),
+          gravityPull: Boolean(p.synergy.blackHoleGut),
+          homing: p.synergy.homing,
+          bouncesLeft: baseBounces,
+          piercing: effectivePiercing,
+          spectral: p.synergy.spectral,
+          poison: p.synergy.poison || p.synergy.acidTrail,
+          explosive: p.synergy.explosive,
+          split: p.synergy.split,
+          chainLightning: p.synergy.chainLightning,
+          stunChance: p.synergy.stunChance,
+          isCrit: isTimeCrit,
+          isFreeze: isTimeCrit,
+          hitIds: [],
+          hitBarrels: [],
+          age: 0,
+        });
+      }
+    }
+
+    // Cursed Vomit Cannon: +3 staggered neon-green splash projectiles with acid puddles!
+    if (p.synergy.vomitCannon) {
+      for (let v = 0; v < 3; v++) {
+        const vAng = baseAngle + (v - 1) * 0.24 + (this.rng.next() - 0.5) * 0.18;
+        const vSpd = p.shotSpeed * (0.72 + v * 0.14);
+        const vRange = rangeScaled * (0.78 + v * 0.12);
+        this.projectiles.push({
+          id: allocEntityId(),
+          fromPlayer: true,
+          x: p.x + Math.cos(vAng) * 12,
+          y: p.y + Math.sin(vAng) * 12,
+          z: 10,
+          vz: 28 + v * 12,
+          vx: Math.cos(vAng) * vSpd + p.vx * 0.2,
+          vy: Math.sin(vAng) * vSpd + p.vy * 0.2,
+          radius: Math.max(4.5, p.projectileSize * 0.85),
+          damage: this.effectiveDamage() * 0.55,
+          knockback: p.knockback * 0.65,
+          rangeLeft: vRange,
+          initialRange: vRange,
+          color: '#9aff2e',
+          coreColor: '#f2ff80',
+          visualStyle: 'vomit',
+          sineWave: Boolean(p.synergy.sineLsd),
+          sinePhase: this.time * 4 + v,
+          gravityPull: Boolean(p.synergy.blackHoleGut),
+          homing: p.synergy.homing,
+          bouncesLeft: baseBounces,
+          piercing: effectivePiercing,
+          spectral: p.synergy.spectral,
+          poison: true,
+          explosive: p.synergy.explosive,
+          chainLightning: p.synergy.chainLightning,
+          stunChance: p.synergy.stunChance,
+          hitIds: [],
+          hitBarrels: [],
+          age: 0,
+        });
+      }
+      if (this.vomitSfxTimer <= 0) {
+        this.vomitSfxTimer = 0.36;
+        this.audio.playVomit();
+      }
+    }
+
+    // Hyper Poop Mortar: every 5th shot launches a big explosive cartoon poop!
+    if (p.synergy.poopMortar && p.shotCounter % 5 === 0) {
       this.projectiles.push({
         id: allocEntityId(),
         fromPlayer: true,
-        x: p.x + Math.cos(ang) * 14,
-        y: p.y + Math.sin(ang) * 14,
-        z: 11,
-        vz: 24,
-        vx,
-        vy,
-        radius: (p.projectileSize + (isTimeCrit ? 2.5 : 0)) * sizeMult,
-        damage: dmg,
-        knockback: p.knockback * (isOver ? 1.25 : 1),
-        rangeLeft: p.range,
-        initialRange: p.range,
-        color,
-        coreColor: core,
+        x: p.x + Math.cos(baseAngle) * 14,
+        y: p.y + Math.sin(baseAngle) * 14,
+        z: 14,
+        vz: 48,
+        vx: Math.cos(baseAngle) * (p.shotSpeed * 0.85) + p.vx * 0.18,
+        vy: Math.sin(baseAngle) * (p.shotSpeed * 0.85) + p.vy * 0.18,
+        radius: 10,
+        damage: this.effectiveDamage() * 1.65,
+        knockback: p.knockback * 1.4,
+        rangeLeft: rangeScaled * 1.05,
+        initialRange: rangeScaled * 1.05,
+        color: '#8c5327',
+        coreColor: '#ffe03d',
+        visualStyle: 'poop',
+        gravityPull: Boolean(p.synergy.blackHoleGut),
         homing: p.synergy.homing,
-        bouncesLeft: p.synergy.bounce,
-        piercing: p.synergy.piercing,
-        spectral: p.synergy.spectral,
-        poison: p.synergy.poison || p.synergy.acidTrail,
-        explosive: p.synergy.explosive,
-        split: p.synergy.split,
-        chainLightning: p.synergy.chainLightning,
-        stunChance: p.synergy.stunChance,
-        isCrit: isTimeCrit,
-        isFreeze: isTimeCrit,
+        poison: true,
+        explosive: true,
         hitIds: [],
         hitBarrels: [],
         age: 0,
       });
+      this.audio.playPoopSplat();
     }
-    this.addCameraKick(-p.aimX * (isOver ? 1.8 : 0.85), -p.aimY * (isOver ? 1.8 : 0.85));
-    this.audio.playShot(isTimeCrit ? 1.32 : isOver ? 1.15 : 1, p.projectileSize >= 9.5 || isOver);
+
+    // Hyper Quantum Clone: delayed 60%-damage echo shot from trailing clone!
+    this.queueQuantumCloneShot(
+      baseAngle,
+      p.shotSpeed * (isTrip ? 1.15 : 1),
+      this.effectiveDamage() * 0.6,
+      cloneColor,
+      cloneCore,
+      visualStyle,
+      Math.max(4.5, p.projectileSize * 0.82),
+      baseBounces
+    );
+
+    this.addCameraKick(-p.aimX * (isTrip ? 2.2 : isOver ? 1.8 : 0.85), -p.aimY * (isTrip ? 2.2 : isOver ? 1.8 : 0.85));
+    this.audio.playShot(isTimeCrit ? 1.32 : isTrip ? 1.24 : isOver ? 1.15 : 1, p.projectileSize >= 9.5 || isOver);
   }
 
   private firePlasmaRing(withBeamCombo: boolean): void {
@@ -1801,12 +2291,18 @@ export class GameEngine {
     p.recoilTimer = 0.1;
     p.muzzleFlashTimer = 0.06;
     const isTimeCrit = p.synergy.timeLoopCrit && p.shotCounter % 5 === 0;
-    const count = 1 + (p.synergy.tripleShot > 0 ? 2 : 0);
+    const isTrip = p.spaceTripTimer > 0;
+    const count = 1 + (p.synergy.tripleShot > 0 ? 2 : 0) + (isTrip ? 2 : 0);
     const baseAngle = Math.atan2(p.aimY, p.aimX);
     const startR = 14 + p.projectileSize * 0.6;
+    const baseBounces =
+      (p.synergy.mirrorBrain ? Math.max(2, p.synergy.bounce) : p.synergy.bounce) +
+      (this.room.mutator === 'lsd_prism' ? 1 : 0);
+    const ringStyle: ProjectileVisualStyle | undefined =
+      isTrip || p.synergy.mirrorBrain || this.room.mutator === 'lsd_prism' ? 'rainbow' : undefined;
 
     for (let i = 0; i < count; i++) {
-      const off = count > 1 ? (i - 1) * 0.28 : 0;
+      const off = count > 1 ? (i - (count - 1) / 2) * 0.24 : 0;
       const ang = baseAngle + off;
       this.projectiles.push({
         id: allocEntityId(),
@@ -1825,10 +2321,12 @@ export class GameEngine {
         knockback: p.knockback * 0.65,
         rangeLeft: p.range * 1.22,
         initialRange: p.range * 1.22,
-        color: withBeamCombo ? '#46e83a' : '#3ad7f2',
+        color: ringStyle === 'rainbow' ? '#ff47d1' : withBeamCombo ? '#46e83a' : '#3ad7f2',
         coreColor: withBeamCombo ? '#e3ff78' : '#a8ff61',
+        visualStyle: ringStyle,
+        gravityPull: Boolean(p.synergy.blackHoleGut),
         homing: p.synergy.homing,
-        bouncesLeft: p.synergy.bounce,
+        bouncesLeft: baseBounces,
         piercing: true,
         spectral: true,
         poison: p.synergy.poison || p.synergy.acidTrail,
@@ -1843,6 +2341,16 @@ export class GameEngine {
         age: 0,
       });
     }
+    this.queueQuantumCloneShot(
+      baseAngle,
+      p.shotSpeed * 0.9,
+      this.effectiveDamage() * 0.6,
+      withBeamCombo ? '#46e83a' : '#3ad7f2',
+      '#ffffff',
+      ringStyle ?? 'plasma',
+      Math.max(5, p.projectileSize * 0.85),
+      baseBounces
+    );
     if (withBeamCombo) this.audio.playBeam();
     else this.audio.playShot(0.75);
   }
@@ -1856,15 +2364,17 @@ export class GameEngine {
     p.squashY = 0.82;
 
     const isTimeCrit = p.synergy.timeLoopCrit && p.shotCounter % 3 === 0;
-    const count = 1 + (p.synergy.tripleShot > 0 ? 2 : 0);
+    const isTrip = p.spaceTripTimer > 0;
+    const count = 1 + (p.synergy.tripleShot > 0 ? 2 : 0) + (isTrip ? 2 : 0);
     const baseAngle = Math.atan2(p.aimY, p.aimX);
     // Fixed DPS (Agent 7): 3.6x damage makes the legendary 2-heart beam truly legendary!
     const beamDmg = this.effectiveDamage() * 3.6 * (isTimeCrit ? 2.2 : 1);
     const beamW = Math.min(26, 13 + p.projectileSize * 0.7);
     const hitBarrels = new Set<string>();
+    const rainbowCols = ['#ff47d1', '#3ad7f2', '#ffe03d', '#9aff4d', '#c46bff'];
 
     for (let i = 0; i < count; i++) {
-      const off = count > 1 ? (i - 1) * 0.24 : 0;
+      const off = count > 1 ? (i - (count - 1) / 2) * 0.22 : 0;
       const ang = baseAngle + off;
       const dx = Math.cos(ang);
       const dy = Math.sin(ang);
@@ -1899,6 +2409,15 @@ export class GameEngine {
         }
       }
 
+      const beamColor =
+        isTrip || this.room.mutator === 'lsd_prism' || p.synergy.mirrorBrain
+          ? rainbowCols[(Math.floor(this.time * 8) + i) % rainbowCols.length]
+          : isTimeCrit
+            ? '#3ad7f2'
+            : p.synergy.poison
+              ? '#b8ff38'
+              : '#46e83a';
+
       this.beams.push({
         x1: p.x + dx * 12,
         y1: p.y + dy * 12,
@@ -1906,15 +2425,15 @@ export class GameEngine {
         y2: endY,
         midX,
         midY,
-        color: isTimeCrit ? '#3ad7f2' : p.synergy.poison ? '#b8ff38' : '#46e83a',
+        color: beamColor,
         width: beamW,
         ttl: 0.26,
         maxTtl: 0.26,
         fromPlayer: true,
       });
 
-      // Bounce beam segment if rubber_kinetics!
-      if (p.synergy.bounce > 0) {
+      // Bounce beam segment if rubber_kinetics / mirrorBrain / lsd_prism!
+      if (p.synergy.bounce > 0 || p.synergy.mirrorBrain || this.room.mutator === 'lsd_prism') {
         const refAng = endX <= TILE_SIZE + 14 || endX >= ROOM_WIDTH - TILE_SIZE - 14 ? Math.PI - ang : -ang;
         const rx2 = Math.max(TILE_SIZE, Math.min(ROOM_WIDTH - TILE_SIZE, endX + Math.cos(refAng) * 260));
         const ry2 = Math.max(TILE_SIZE, Math.min(ROOM_HEIGHT - TILE_SIZE, endY + Math.sin(refAng) * 260));
@@ -1945,6 +2464,17 @@ export class GameEngine {
         }
       }
     }
+
+    this.queueQuantumCloneShot(
+      baseAngle,
+      p.shotSpeed * 1.1,
+      this.effectiveDamage() * 1.2,
+      '#46e83a',
+      '#ffffff',
+      isTrip || this.room.mutator === 'lsd_prism' ? 'rainbow' : 'plasma',
+      Math.max(5.5, p.projectileSize * 0.9),
+      p.synergy.bounce + (this.room.mutator === 'lsd_prism' ? 1 : 0)
+    );
 
     this.addCameraKick(-p.aimX * 4.5, -p.aimY * 4.5);
     this.triggerShake(0.16, 4.5);
@@ -2060,6 +2590,11 @@ export class GameEngine {
     }
     if (allowSplit && p.synergy.split) {
       const base = Math.atan2(kbY || p.aimY, kbX || p.aimX);
+      const splitBounces =
+        (p.synergy.mirrorBrain ? Math.max(2, p.synergy.bounce) : p.synergy.bounce) +
+        (this.room.mutator === 'lsd_prism' ? 1 : 0);
+      const splitStyle: ProjectileVisualStyle | undefined =
+        p.spaceTripTimer > 0 || p.synergy.mirrorBrain || this.room.mutator === 'lsd_prism' ? 'rainbow' : undefined;
       for (const sAng of [-0.75, 0.75]) {
         const a = base + sAng;
         // Split sub-shots now inherit ALL synergies (except split to prevent infinite recursion)!
@@ -2079,8 +2614,10 @@ export class GameEngine {
           initialRange: 135,
           color: '#7cff57',
           coreColor: '#ffffff',
+          visualStyle: splitStyle,
+          gravityPull: Boolean(p.synergy.blackHoleGut),
           homing: p.synergy.homing,
-          bouncesLeft: p.synergy.bounce,
+          bouncesLeft: splitBounces,
           piercing: p.synergy.piercing,
           spectral: p.synergy.spectral,
           poison: p.synergy.poison || p.synergy.acidTrail,
@@ -2114,6 +2651,91 @@ export class GameEngine {
           if (!e.burrowed && e.spawnGrace <= 0 && Math.hypot(e.x - ox, e.y - oy) < e.radius + 10) {
             this.damageEnemy(e, 16 * dt, 0, 0, false);
           }
+        }
+      }
+    }
+
+    // Hyper Disco Ball Orbital: rotating rainbow laser turret (every 0.75s within 165px)!
+    if (p.synergy.discoOrbital) {
+      if (this.discoFireTimer > 0) this.discoFireTimer = Math.max(0, this.discoFireTimer - dt);
+      if (this.discoFireTimer <= 0 && this.room.enemies.length > 0) {
+        const ang = p.orbitalAngle * 1.4;
+        const ox = p.x + Math.cos(ang) * 36;
+        const oy = p.y + Math.sin(ang) * 36;
+        const target = this.findNearestEnemy(ox, oy);
+        if (target && Math.hypot(target.x - ox, target.y - oy) <= 165) {
+          this.discoFireTimer = 0.75;
+          const discoColors = ['#ff47d1', '#3ad7f2', '#ffe03d', '#9aff4d', '#c46bff', '#ff7e29'];
+          const col = discoColors[Math.floor(this.time * 6) % discoColors.length];
+          this.beams.push({
+            x1: ox,
+            y1: oy,
+            x2: target.x,
+            y2: target.y,
+            color: col,
+            width: 6,
+            ttl: 0.16,
+            maxTtl: 0.16,
+            fromPlayer: true,
+          });
+          const la = Math.atan2(target.y - oy, target.x - ox);
+          this.applyPlayerHitToEnemy(
+            target,
+            this.effectiveDamage() * 0.65,
+            Math.cos(la) * 45,
+            Math.sin(la) * 45,
+            false,
+            false,
+            false
+          );
+          this.spawnBurst(target.x, target.y, col, 5, 95, 'spark');
+          this.audio.playShot(1.45, false);
+        }
+      }
+    }
+
+    // Hyper Quantum Clone delayed 60%-damage shots!
+    if (this.pendingCloneShots.length > 0) {
+      const cx = Number.isFinite(p.cloneX) ? (p.cloneX as number) : p.x - 18;
+      const cy = Number.isFinite(p.cloneY) ? (p.cloneY as number) : p.y + 10;
+      for (let i = this.pendingCloneShots.length - 1; i >= 0; i--) {
+        const shot = this.pendingCloneShots[i];
+        shot.delay -= dt;
+        if (shot.delay <= 0) {
+          this.pendingCloneShots.splice(i, 1);
+          const t = this.findNearestEnemy(cx, cy);
+          const ang = t ? Math.atan2(t.y - cy, t.x - cx) : shot.angle;
+          this.projectiles.push({
+            id: allocEntityId(),
+            fromPlayer: true,
+            x: cx,
+            y: cy,
+            z: 10,
+            vz: 18,
+            vx: Math.cos(ang) * shot.speed,
+            vy: Math.sin(ang) * shot.speed,
+            radius: shot.radius,
+            damage: shot.damage,
+            knockback: p.knockback * 0.6,
+            rangeLeft: p.range * 0.95,
+            initialRange: p.range * 0.95,
+            color: shot.color,
+            coreColor: shot.coreColor,
+            visualStyle: shot.visualStyle,
+            sineWave: Boolean(p.synergy.sineLsd),
+            sinePhase: this.time * 4 + 1.5,
+            gravityPull: Boolean(p.synergy.blackHoleGut),
+            homing: p.synergy.homing,
+            bouncesLeft: shot.bouncesLeft,
+            piercing: Boolean(p.synergy.piercing || p.synergy.rustBorrow || p.synergy.twinClaws),
+            spectral: p.synergy.spectral,
+            poison: p.synergy.poison || p.synergy.acidTrail,
+            chainLightning: p.synergy.chainLightning,
+            stunChance: p.synergy.stunChance,
+            hitIds: [],
+            hitBarrels: [],
+            age: 0,
+          });
         }
       }
     }
@@ -2277,6 +2899,8 @@ export class GameEngine {
       if (e.stunTimer > 0) e.stunTimer = Math.max(0, e.stunTimer - dt);
       if (e.freezeTimer > 0) e.freezeTimer = Math.max(0, e.freezeTimer - dt);
       if (e.shieldOpenTimer && e.shieldOpenTimer > 0) e.shieldOpenTimer = Math.max(0, e.shieldOpenTimer - dt);
+      if (e.vomitMouthTimer && e.vomitMouthTimer > 0) e.vomitMouthTimer = Math.max(0, e.vomitMouthTimer - dt);
+      if (e.slamSweepTimer && e.slamSweepTimer > 0) e.slamSweepTimer = Math.max(0, e.slamSweepTimer - dt);
       if (e.recentDamage && e.recentDamage > 0) e.recentDamage = Math.max(0, e.recentDamage - e.maxHp * 0.16 * dt);
 
       // Parabolic jump Z-axis physics (Glibber-Rex & Head-Crab!)
@@ -2313,8 +2937,9 @@ export class GameEngine {
       const canFly = Boolean(def.flying || e.burrowed || e.z > 6);
       if (Math.hypot(e.kbVx, e.kbVy) > 4) {
         this.moveEnemyWithTiles(e, e.kbVx * dt, e.kbVy * dt, canFly);
-        e.kbVx *= Math.pow(0.012, dt);
-        e.kbVy *= Math.pow(0.012, dt);
+        const kbDamp = this.room.mutator === 'low_grav' ? 0.14 : 0.012;
+        e.kbVx *= Math.pow(kbDamp, dt);
+        e.kbVy *= Math.pow(kbDamp, dt);
 
         // Tactical environmental bonus: knocking enemies into spikes deals bonus damage (Agent 2)!
         if (!canFly && this.tileAtWorld(e.x, e.y) === 'spikes' && Math.hypot(e.kbVx, e.kbVy) > 45) {
@@ -2350,6 +2975,7 @@ export class GameEngine {
         Math.min(0.42, this.floor.loopCount * 0.12) +
         (this.difficulty === 'chaos' ? 0.16 : 0) +
         (e.champion === 'red' ? 0.28 : 0);
+      const glassSpeedMult = p.synergy.glassGod ? 1.25 : 1;
 
       if (e.telegraphTimer > 0) {
         e.telegraphTimer -= dt;
@@ -2359,7 +2985,7 @@ export class GameEngine {
       } else {
         e.attackCooldown -= dt * loopSpeedBoost;
         e.stateTimer -= dt;
-        this.runEnemyAI(e, def.speed * loopSpeedBoost, dx, dy, dist, toPlayerAngle, dt);
+        this.runEnemyAI(e, def.speed * loopSpeedBoost * glassSpeedMult, dx, dy, dist, toPlayerAngle, dt);
       }
 
       this.moveEnemyWithTiles(e, e.vx * dt, e.vy * dt, canFly);
@@ -2421,17 +3047,109 @@ export class GameEngine {
         }
         break;
 
-      case 'acid_spitter':
+      case 'acid_spitter': {
+        const s = this.steerAroundObstacles(e, dist < 85 ? ang + Math.PI : ang, dist > 135 || dist < 85 ? spd : 0);
+        e.vx = s.vx;
+        e.vy = s.vy;
+        if (e.attackCooldown <= 0) {
+          e.telegraphType = 'vomit_fan';
+          e.telegraphX = Math.max(58, Math.min(ROOM_WIDTH - 58, this.player.x));
+          e.telegraphY = Math.max(58, Math.min(ROOM_HEIGHT - 58, this.player.y));
+          e.telegraphTimer = 0.44;
+          e.attackCooldown = 1.6;
+        }
+        break;
+      }
+
       case 'beaker_lobber': {
         const s = this.steerAroundObstacles(e, dist < 85 ? ang + Math.PI : ang, dist > 135 || dist < 85 ? spd : 0);
         e.vx = s.vx;
         e.vy = s.vy;
         if (e.attackCooldown <= 0) {
-          e.telegraphType = e.kind === 'beaker_lobber' ? 'lob' : 'shot';
+          e.telegraphType = 'lob';
           e.telegraphX = Math.max(58, Math.min(ROOM_WIDTH - 58, this.player.x));
           e.telegraphY = Math.max(58, Math.min(ROOM_HEIGHT - 58, this.player.y));
-          e.telegraphTimer = 0.42;
-          e.attackCooldown = e.kind === 'beaker_lobber' ? 1.65 : 1.55;
+          e.telegraphTimer = 0.44;
+          e.attackCooldown = 1.65;
+        }
+        break;
+      }
+
+      case 'puke_hydra': {
+        // Regenbogen-Kotzer: erratic strafing + 7-shot LSD rainbow vomit fan!
+        const jitterAng = ang + Math.sin(this.time * 5.2 + e.animSeed) * 0.95 + (dist < 105 ? Math.PI * 0.75 : 0);
+        const s = this.steerAroundObstacles(e, jitterAng, spd * 1.05);
+        e.vx = s.vx;
+        e.vy = s.vy;
+        if (e.attackCooldown <= 0) {
+          e.telegraphType = 'vomit_fan';
+          e.telegraphTimer = 0.46;
+          e.attackCooldown = 1.75;
+        }
+        break;
+      }
+
+      case 'poop_golem': {
+        // Fäkal-Brocken: lumbers menacingly and lobs 2 arcing cartoon poop globs!
+        const s = this.steerAroundObstacles(e, ang, spd * 0.85);
+        e.vx = s.vx;
+        e.vy = s.vy;
+        if (e.attackCooldown <= 0) {
+          e.telegraphType = 'lob';
+          e.telegraphX = Math.max(58, Math.min(ROOM_WIDTH - 58, this.player.x));
+          e.telegraphY = Math.max(58, Math.min(ROOM_HEIGHT - 58, this.player.y));
+          e.telegraphTimer = 0.52;
+          e.attackCooldown = 1.95;
+        }
+        break;
+      }
+
+      case 'lsd_eyeball': {
+        // Astral-Glotzer: trippy figure-8 flight, periodic portal blink, 4 waving LSD orbs!
+        const t = this.time * 2.1 + e.animSeed;
+        e.vx = Math.cos(t) * spd * 1.15 + (dx / dist) * spd * 0.22;
+        e.vy = Math.sin(t * 2) * spd * 0.95 + (dy / dist) * spd * 0.22;
+        if (e.stateTimer <= 0) {
+          e.stateTimer = 3.2;
+          const candX = this.rng.float(TILE_SIZE + 44, ROOM_WIDTH - TILE_SIZE - 44);
+          const candY = this.rng.float(TILE_SIZE + 44, ROOM_HEIGHT - TILE_SIZE - 44);
+          if (Math.hypot(candX - this.player.x, candY - this.player.y) >= 110) {
+            const safe = this.findSafeFloorPos(candX, candY, e.radius, true);
+            this.wallPortals.push({ x: e.x, y: e.y, ttl: 0.4, maxTtl: 0.4, color: '#c46bff' });
+            e.x = safe.x;
+            e.y = safe.y;
+            this.wallPortals.push({ x: e.x, y: e.y, ttl: 0.4, maxTtl: 0.4, color: '#3ad7f2' });
+            this.audio.playBlink();
+          }
+        }
+        if (e.attackCooldown <= 0) {
+          e.telegraphType = 'shot';
+          e.telegraphTimer = 0.4;
+          e.attackCooldown = 1.65;
+        }
+        break;
+      }
+
+      case 'sarcasm_bot': {
+        // Zyniker-Drohne: mid-range orbit + sarcastic barks before laser or 3-way neon fan!
+        const orbitDir = e.animSeed > 50 ? 1 : -1;
+        const radial = dist > 155 ? 0.65 : dist < 105 ? -0.6 : 0;
+        e.vx = (dx / dist) * spd * radial + Math.cos(ang + orbitDir * Math.PI * 0.5) * spd * 0.92;
+        e.vy = (dy / dist) * spd * radial + Math.sin(ang + orbitDir * Math.PI * 0.5) * spd * 0.92;
+        if (e.attackCooldown <= 0) {
+          if (this.rng.chance(0.65)) {
+            this.addSpeechBubble(e.x, e.y - 24, pickRandom(SARCASM_BOT_QUOTES), false, 'enemy');
+          }
+          if (this.rng.chance(0.48)) {
+            e.telegraphType = 'laser';
+            e.telegraphX = this.player.x;
+            e.telegraphY = this.player.y;
+            e.telegraphTimer = 0.5;
+          } else {
+            e.telegraphType = 'shot';
+            e.telegraphTimer = 0.36;
+          }
+          e.attackCooldown = 1.65;
         }
         break;
       }
@@ -2787,7 +3505,7 @@ export class GameEngine {
         break;
 
       case 'boss_andre': {
-        // === ANDRE — DER ABSOLUTE ENDBOSS (3 Eskalations-Phasen!) ===
+        // === ANDRE — DER ABSOLUTE ENDBOSS (3 Eskalations-Phasen + [ZENSIERT] MEGA-BAR SLAM!) ===
         if (e.hp < e.maxHp * 0.66 && e.phase === 1) {
           e.phase = 2;
           this.addFloatingText(e.x, e.y - 42, 'ANDRE PHASE 2: TURBO-MODUS!', '#ff2e63', 1.42);
@@ -2825,49 +3543,59 @@ export class GameEngine {
         e.vy = Math.sin(this.time * (strafeFreq * 1.18)) * spd * hoverMult + (dy / dist) * spd * 0.52;
 
         if (e.attackCooldown <= 0) {
-          const r = this.rng.next();
-          if (e.phase === 3 && r < 0.34) {
-            // 8-way Star-Laser (+ AND × diagonals!)
-            e.telegraphType = 'andre_cross';
-            e.telegraphX = Math.max(TILE_SIZE + 28, Math.min(ROOM_WIDTH - TILE_SIZE - 28, this.player.x));
-            e.telegraphY = Math.max(TILE_SIZE + 28, Math.min(ROOM_HEIGHT - TILE_SIZE - 28, this.player.y));
-            e.telegraphTimer = 0.82;
-          } else if (e.phase >= 2 && r < 0.58) {
-            // 4-Wall Portal Ambush from N, S, E, W!
-            e.portalSpots = [
-              { x: TILE_SIZE + 8, y: this.rng.float(105, ROOM_HEIGHT - 105) },
-              { x: ROOM_WIDTH - TILE_SIZE - 8, y: this.rng.float(105, ROOM_HEIGHT - 105) },
-              { x: this.rng.float(105, ROOM_WIDTH - 105), y: TILE_SIZE + 8 },
-              { x: this.rng.float(105, ROOM_WIDTH - 105), y: ROOM_HEIGHT - TILE_SIZE - 8 },
-            ];
-            for (const ps of e.portalSpots) {
-              this.wallPortals.push({ x: ps.x, y: ps.y, ttl: 1.25, maxTtl: 1.25, color: '#ff2e63' });
-            }
-            e.telegraphType = 'portal';
-            e.telegraphTimer = 0.72;
-          } else if (e.phase >= 2 && r < 0.76) {
-            // High-speed Blitz-Dash with side-bolt wake!
-            e.telegraphType = 'charge';
-            e.telegraphX = this.player.x;
-            e.telegraphY = this.player.y;
-            e.telegraphTimer = 0.42;
-          } else if (e.phase === 2 && this.room.enemies.length < 3 && r < 0.86) {
-            const minionKind: EnemyKind = this.rng.chance(0.55) ? 'clone_vex' : 'boom_blob';
-            const safe = this.findSafeFloorPos(e.x + this.rng.float(-55, 55), e.y + 40, 13, false);
-            this.room.enemies.push(spawnEnemyEntity(minionKind, safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.5));
-            this.wallPortals.push({ x: safe.x, y: safe.y, ttl: 0.65, maxTtl: 0.65, color: '#ffe03d' });
-            this.spawnBurst(safe.x, safe.y, '#ffe03d', 12, 110, 'spark');
-            this.audio.playPortalWarp();
-          } else if (e.phase === 1 && r < 0.42) {
-            // Phase 1 Cross-Laser Grid
-            e.telegraphType = 'grid';
-            e.telegraphX = Math.max(TILE_SIZE + 28, Math.min(ROOM_WIDTH - TILE_SIZE - 28, this.player.x));
-            e.telegraphY = Math.max(TILE_SIZE + 28, Math.min(ROOM_HEIGHT - TILE_SIZE - 28, this.player.y));
-            e.telegraphTimer = 0.68;
+          const slamRoll = this.rng.next();
+          const wantSlam = (dist <= 210 && slamRoll < 0.28) || (dist > 210 && slamRoll < 0.14);
+          if (wantSlam) {
+            e.telegraphType = 'andre_slam';
+            e.slamAngle = ang;
+            e.telegraphTimer = 0.62;
+            this.addFloatingText(e.x, e.y - 44, pickRandom(ANDRE_SLAM_QUOTES), '#ffe03d', 1.38);
+            this.addSpeechBubble(e.x, e.y - 38, 'FSK 99 — AUS DEM WEG!!', false, 'andre');
           } else {
-            // Signature Aimed Fan + Counter-Rotating Spiral!
-            e.telegraphType = 'shot';
-            e.telegraphTimer = 0.36;
+            const r = this.rng.next();
+            if (e.phase === 3 && r < 0.34) {
+              // 8-way Star-Laser (+ AND × diagonals!)
+              e.telegraphType = 'andre_cross';
+              e.telegraphX = Math.max(TILE_SIZE + 28, Math.min(ROOM_WIDTH - TILE_SIZE - 28, this.player.x));
+              e.telegraphY = Math.max(TILE_SIZE + 28, Math.min(ROOM_HEIGHT - TILE_SIZE - 28, this.player.y));
+              e.telegraphTimer = 0.82;
+            } else if (e.phase >= 2 && r < 0.58) {
+              // 4-Wall Portal Ambush from N, S, E, W!
+              e.portalSpots = [
+                { x: TILE_SIZE + 8, y: this.rng.float(105, ROOM_HEIGHT - 105) },
+                { x: ROOM_WIDTH - TILE_SIZE - 8, y: this.rng.float(105, ROOM_HEIGHT - 105) },
+                { x: this.rng.float(105, ROOM_WIDTH - 105), y: TILE_SIZE + 8 },
+                { x: this.rng.float(105, ROOM_WIDTH - 105), y: ROOM_HEIGHT - TILE_SIZE - 8 },
+              ];
+              for (const ps of e.portalSpots) {
+                this.wallPortals.push({ x: ps.x, y: ps.y, ttl: 1.25, maxTtl: 1.25, color: '#ff2e63' });
+              }
+              e.telegraphType = 'portal';
+              e.telegraphTimer = 0.72;
+            } else if (e.phase >= 2 && r < 0.76) {
+              // High-speed Blitz-Dash with side-bolt wake!
+              e.telegraphType = 'charge';
+              e.telegraphX = this.player.x;
+              e.telegraphY = this.player.y;
+              e.telegraphTimer = 0.42;
+            } else if (e.phase === 2 && this.room.enemies.length < 3 && r < 0.86) {
+              const minionKind: EnemyKind = this.rng.chance(0.55) ? 'clone_vex' : 'boom_blob';
+              const safe = this.findSafeFloorPos(e.x + this.rng.float(-55, 55), e.y + 40, 13, false);
+              this.room.enemies.push(spawnEnemyEntity(minionKind, safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.5));
+              this.wallPortals.push({ x: safe.x, y: safe.y, ttl: 0.65, maxTtl: 0.65, color: '#ffe03d' });
+              this.spawnBurst(safe.x, safe.y, '#ffe03d', 12, 110, 'spark');
+              this.audio.playPortalWarp();
+            } else if (e.phase === 1 && r < 0.42) {
+              // Phase 1 Cross-Laser Grid
+              e.telegraphType = 'grid';
+              e.telegraphX = Math.max(TILE_SIZE + 28, Math.min(ROOM_WIDTH - TILE_SIZE - 28, this.player.x));
+              e.telegraphY = Math.max(TILE_SIZE + 28, Math.min(ROOM_HEIGHT - TILE_SIZE - 28, this.player.y));
+              e.telegraphTimer = 0.68;
+            } else {
+              // Signature Aimed Fan + Counter-Rotating Spiral!
+              e.telegraphType = 'shot';
+              e.telegraphTimer = 0.36;
+            }
           }
           e.attackCooldown = e.phase === 3 ? 1.02 : e.phase === 2 ? 1.18 : 1.35;
         }
@@ -2925,6 +3653,21 @@ export class GameEngine {
       if (e.kind === 'acid_spitter') {
         for (let i = -1 - extraRed; i <= 1 + extraRed; i++) {
           this.spawnEnemyBullet(e.x, e.y, ang + i * 0.21, 174, 5.5, '#ff8a29');
+        }
+      } else if (e.kind === 'lsd_eyeball') {
+        const lsdCols = ['#ff47d1', '#3ad7f2', '#ffe03d', '#c46bff'];
+        const total = 4 + extraRed;
+        for (let i = 0; i < total; i++) {
+          const a = ang + (i - (total - 1) / 2) * 0.3;
+          this.spawnEnemyBullet(e.x, e.y, a, 152, 6, lsdCols[i % lsdCols.length], {
+            visualStyle: 'lsd_orb',
+            sineWave: true,
+            sinePhase: this.time * 4 + i * 1.4,
+          });
+        }
+      } else if (e.kind === 'sarcasm_bot') {
+        for (let i = -1; i <= 1; i++) {
+          this.spawnEnemyBullet(e.x, e.y, ang + i * 0.22, 192, 5.5, i === 0 ? '#ff3d4d' : '#ff47d1');
         }
       } else if (e.kind === 'flesh_turret') {
         const offset = e.phase % 2 === 0 ? Math.PI / 4 : 0;
@@ -2993,12 +3736,76 @@ export class GameEngine {
         }
       }
       this.audio.playEnemyShot();
+    } else if (t === 'vomit_fan') {
+      if (e.kind === 'puke_hydra') {
+        e.vomitMouthTimer = 0.65;
+        const rainbow = ['#ff47d1', '#9aff4d', '#3ad7f2', '#ffe03d'];
+        const half = 3 + extraRed;
+        let idx = 0;
+        for (let i = -half; i <= half; i++) {
+          const col = rainbow[idx % rainbow.length];
+          const spd = 148 + (idx % 3) * 24;
+          this.spawnEnemyBullet(e.x, e.y, ang + i * 0.16, spd, 6.2, col, {
+            visualStyle: 'vomit',
+            coreColor: '#ffffff',
+          });
+          idx++;
+        }
+        if (this.puddles.length < 24) {
+          this.puddles.push({
+            x: e.x + Math.cos(ang) * 18,
+            y: e.y + Math.sin(ang) * 18,
+            radius: 22,
+            ttl: 3.6,
+            maxTtl: 3.6,
+            fromPlayer: false,
+            color: '#ff47d1',
+            dps: 1,
+          });
+        }
+        this.spawnBurst(e.x + Math.cos(ang) * 12, e.y + Math.sin(ang) * 12, '#ff47d1', 10, 110, 'droplet');
+      } else {
+        // acid_spitter („Kotz-Echse“): 5 staggered acid-green vomit globules + puddle!
+        e.vomitMouthTimer = 0.55;
+        const half = 2 + extraRed;
+        let idx = 0;
+        for (let i = -half; i <= half; i++) {
+          const spd = 140 + (idx % 3) * 26;
+          this.spawnEnemyBullet(e.x, e.y, ang + i * 0.18, spd, 5.8 + (idx % 2) * 0.8, '#9aff2e', {
+            visualStyle: 'vomit',
+            coreColor: '#f2ff80',
+          });
+          idx++;
+        }
+        if (this.puddles.length < 24) {
+          this.puddles.push({
+            x: e.x + Math.cos(ang) * 18,
+            y: e.y + Math.sin(ang) * 18,
+            radius: 20,
+            ttl: 3.4,
+            maxTtl: 3.4,
+            fromPlayer: false,
+            color: '#b8e826',
+            dps: 1,
+          });
+        }
+        this.spawnBurst(e.x + Math.cos(ang) * 10, e.y + Math.sin(ang) * 10, '#9aff2e', 8, 95, 'droplet');
+      }
+      this.audio.playVomit();
     } else if (t === 'lob') {
       const tx = e.telegraphX ?? this.player.x;
       const ty = e.telegraphY ?? this.player.y;
-      const count = e.kind === 'boss_kraken' ? 3 : e.kind === 'beaker_lobber' && this.floor.dimension >= 2 ? 2 : 1;
+      const isPoopLob = e.kind === 'beaker_lobber' || e.kind === 'poop_golem';
+      const count =
+        e.kind === 'boss_kraken'
+          ? 3
+          : e.kind === 'poop_golem'
+            ? 2
+            : e.kind === 'beaker_lobber' && this.floor.dimension >= 2
+              ? 2
+              : 1;
       for (let i = 0; i < count; i++) {
-        const lx = Math.max(58, Math.min(ROOM_WIDTH - 58, tx + (i - (count - 1) / 2) * 48));
+        const lx = Math.max(58, Math.min(ROOM_WIDTH - 58, tx + (i - (count - 1) / 2) * 52));
         const ly = Math.max(58, Math.min(ROOM_HEIGHT - 58, ty + (i === 1 ? -22 : 12)));
         const d = Math.hypot(lx - e.x, ly - e.y) || 1;
         const flightTime = 0.68;
@@ -3011,13 +3818,14 @@ export class GameEngine {
           vz: 185,
           vx: (lx - e.x) / flightTime,
           vy: (ly - e.y) / flightTime,
-          radius: 7,
+          radius: e.kind === 'poop_golem' ? 9 : isPoopLob ? 8 : 7,
           damage: 1,
           knockback: 0,
           rangeLeft: d + 30,
           initialRange: d + 30,
-          color: '#ff7e29',
-          coreColor: '#ffe875',
+          color: isPoopLob ? '#8c5327' : '#ff7e29',
+          coreColor: isPoopLob ? '#ffe03d' : '#ffe875',
+          visualStyle: isPoopLob ? 'poop' : undefined,
           spectral: true,
           isLob: true,
           lobTargetX: lx,
@@ -3025,7 +3833,42 @@ export class GameEngine {
           age: 0,
         });
       }
-      this.audio.playEnemyShot();
+      if (isPoopLob) this.audio.playPoopSplat();
+      else this.audio.playEnemyShot();
+    } else if (t === 'andre_slam') {
+      // ENDBOSS ANDRE: Giant Swinging [ZENSIERT] Mega-Bar Slam!
+      const slamAng = e.slamAngle ?? ang;
+      e.slamAngle = slamAng;
+      e.slamSweepTimer = 0.42;
+      this.audio.playCensorBleep();
+      this.triggerShake(0.35, 9);
+      this.spawnBurst(e.x + Math.cos(slamAng) * 52, e.y + Math.sin(slamAng) * 52, '#ffe03d', 18, 175, 'spark');
+      this.particles.push({
+        x: e.x,
+        y: e.y,
+        vx: 0,
+        vy: 0,
+        size: 24,
+        color: '#ffe03d',
+        shape: 'ring',
+        ttl: 0.34,
+        maxTtl: 0.34,
+      });
+
+      const toPlayerDist = Math.hypot(this.player.x - e.x, this.player.y - e.y);
+      const toPlayerAng = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+      if (toPlayerDist <= 135 && Math.abs(this.angleDiff(toPlayerAng, slamAng)) < 1.15) {
+        this.damagePlayer(2, 'ANDRE [ZENSIERT]-Slam');
+      }
+
+      for (let i = 0; i < 8; i++) {
+        const a = slamAng + ((i - 3.5) / 3.5) * 1.15;
+        const isVomit = i % 2 === 0;
+        this.spawnEnemyBullet(e.x, e.y, a, isVomit ? 168 : 194, isVomit ? 6.5 : 6, isVomit ? '#9aff2e' : '#ffe03d', {
+          visualStyle: isVomit ? 'vomit' : 'plasma',
+          coreColor: isVomit ? '#f2ff80' : '#ffffff',
+        });
+      }
     } else if (t === 'charge') {
       const tx = e.telegraphX ?? this.player.x;
       const ty = e.telegraphY ?? this.player.y;
@@ -3069,7 +3912,8 @@ export class GameEngine {
       const tx = e.telegraphX ?? this.player.x;
       const ty = e.telegraphY ?? this.player.y;
       const la = Math.atan2(ty - e.y, tx - e.x);
-      const len = e.kind === 'bureaucrat_bug' ? 250 : 480;
+      const isDroneLaser = e.kind === 'bureaucrat_bug' || e.kind === 'sarcasm_bot';
+      const len = e.kind === 'sarcasm_bot' ? 270 : e.kind === 'bureaucrat_bug' ? 250 : 480;
       const angles = e.kind === 'boss_kraken' && e.phase === 2 ? [la - 0.22, la + 0.22] : [la];
       for (const a of angles) {
         const x2 = e.x + Math.cos(a) * len;
@@ -3080,7 +3924,7 @@ export class GameEngine {
           x2,
           y2,
           color: '#ff3d4d',
-          width: e.kind === 'bureaucrat_bug' ? 9 : 14,
+          width: isDroneLaser ? 9 : 14,
           ttl: 0.26,
           maxTtl: 0.26,
           fromPlayer: false,
@@ -3164,7 +4008,21 @@ export class GameEngine {
     }
   }
 
-  private spawnEnemyBullet(x: number, y: number, angle: number, speed: number, radius: number, color: string): void {
+  private spawnEnemyBullet(
+    x: number,
+    y: number,
+    angle: number,
+    speed: number,
+    radius: number,
+    color: string,
+    opts?: {
+      visualStyle?: ProjectileVisualStyle;
+      coreColor?: string;
+      sineWave?: boolean;
+      sinePhase?: number;
+      bouncesLeft?: number;
+    }
+  ): void {
     const loopSpd = 1.22 + Math.min(0.45, this.floor.loopCount * 0.12) + (this.difficulty === 'chaos' ? 0.15 : 0);
     this.projectiles.push({
       id: allocEntityId(),
@@ -3181,7 +4039,11 @@ export class GameEngine {
       rangeLeft: 460,
       initialRange: 460,
       color,
-      coreColor: '#fff8db',
+      coreColor: opts?.coreColor ?? '#fff8db',
+      visualStyle: opts?.visualStyle,
+      sineWave: opts?.sineWave,
+      sinePhase: opts?.sinePhase,
+      bouncesLeft: opts?.bouncesLeft,
       age: 0,
     });
   }
@@ -3209,25 +4071,70 @@ export class GameEngine {
         }
       }
 
-      // Lobbed beaker potion arc!
+      // Lobbed beaker potion / steaming cartoon poop / monsoon acid drop arc!
       if (pr.isLob) {
         pr.x += pr.vx * dt;
         pr.y += pr.vy * dt;
         pr.z += pr.vz * dt;
         pr.vz -= 520 * dt;
         if (pr.z <= 0) {
-          this.puddles.push({
-            x: pr.x,
-            y: pr.y,
-            radius: 25,
-            ttl: 3.8,
-            maxTtl: 3.8,
-            fromPlayer: false,
-            color: '#ff7e29',
-            dps: 1,
-          });
-          this.spawnBurst(pr.x, pr.y, '#ff7e29', 10, 95, 'droplet');
-          this.audio.playSquelch(1.1);
+          if (pr.visualStyle === 'poop') {
+            this.addDecal(pr.x, pr.y, 20, '#6e3f1c', 'splat', 0.48);
+            this.puddles.push({
+              x: pr.x,
+              y: pr.y,
+              radius: 24,
+              ttl: 3.8,
+              maxTtl: 3.8,
+              fromPlayer: false,
+              color: '#8c5327',
+              dps: 1,
+            });
+            this.spawnBurst(pr.x, pr.y, '#8c5327', 12, 105, 'droplet');
+            // Swarming cartoon flies around poop splat!
+            for (let f = 0; f < 5; f++) {
+              const fa = Math.random() * Math.PI * 2;
+              this.particles.push({
+                x: pr.x + Math.cos(fa) * 6,
+                y: pr.y + Math.sin(fa) * 6,
+                vx: Math.cos(fa) * 65,
+                vy: Math.sin(fa) * 65 - 25,
+                size: 2.4,
+                color: '#1b1e1c',
+                shape: 'circle',
+                ttl: 0.55,
+                maxTtl: 0.55,
+              });
+            }
+            this.audio.playPoopSplat();
+          } else if (pr.visualStyle === 'vomit') {
+            this.addDecal(pr.x, pr.y, 20, pr.color, 'acid_stain', 0.42);
+            this.puddles.push({
+              x: pr.x,
+              y: pr.y,
+              radius: 24,
+              ttl: 4.0,
+              maxTtl: 4.0,
+              fromPlayer: false,
+              color: pr.color,
+              dps: 1,
+            });
+            this.spawnBurst(pr.x, pr.y, pr.color, 10, 95, 'droplet');
+            this.audio.playVomit();
+          } else {
+            this.puddles.push({
+              x: pr.x,
+              y: pr.y,
+              radius: 25,
+              ttl: 3.8,
+              maxTtl: 3.8,
+              fromPlayer: false,
+              color: '#ff7e29',
+              dps: 1,
+            });
+            this.spawnBurst(pr.x, pr.y, '#ff7e29', 10, 95, 'droplet');
+            this.audio.playSquelch(1.1);
+          }
           removeProjectile(pr);
         }
         continue;
@@ -3260,17 +4167,40 @@ export class GameEngine {
         }
       }
 
+      // Cursed Black Hole Gut: player bullets gently pull enemies within 78px!
+      if (pr.fromPlayer && pr.gravityPull) {
+        for (const e of this.room.enemies) {
+          if (e.burrowed || e.dyingFuse || e.spawnGrace > 0) continue;
+          const gdx = pr.x - e.x;
+          const gdy = pr.y - e.y;
+          const gd = Math.hypot(gdx, gdy);
+          if (gd < 78 && gd > 6) {
+            const pullSpd = ENEMY_DEFS[e.kind].isBoss ? 36 : 95;
+            this.moveEnemyWithTiles(e, (gdx / gd) * pullSpd * dt, (gdy / gd) * pullSpd * dt, Boolean(ENEMY_DEFS[e.kind].flying));
+          }
+        }
+      }
+
       if (pr.isRing && pr.ringRadius !== undefined) {
         const maxR = 32 + p.projectileSize * 0.9;
         pr.ringRadius = Math.min(maxR, pr.ringRadius + dt * 24);
         pr.radius = pr.ringRadius;
       }
 
-      const stepX = pr.vx * dt;
-      const stepY = pr.vy * dt;
+      let stepX = pr.vx * dt;
+      let stepY = pr.vy * dt;
+      // Cosmo-Klaus & LSD Eyeball psychedelic sine-wave perpendicular weave!
+      if (pr.sineWave) {
+        const spd = Math.hypot(pr.vx, pr.vy) || 1;
+        const perpX = -pr.vy / spd;
+        const perpY = pr.vx / spd;
+        const waveVel = Math.cos(pr.age * 14 + (pr.sinePhase ?? 0)) * 125;
+        stepX += perpX * waveVel * dt;
+        stepY += perpY * waveVel * dt;
+      }
       pr.x += stepX;
       pr.y += stepY;
-      pr.rangeLeft -= Math.hypot(stepX, stepY);
+      pr.rangeLeft -= Math.hypot(pr.vx * dt, pr.vy * dt);
 
       // Deterministic RNG for acidTrail (Agent 10 fix!)
       if (pr.fromPlayer && (p.synergy.acidTrail || p.transformations.includes('cronenberg')) && pr.age > 0.08 && this.rng.chance(0.08)) {
@@ -3323,6 +4253,20 @@ export class GameEngine {
           this.spawnBurst(pr.x, pr.y, pr.color, 3, 55, 'spark');
           continue;
         } else {
+          // Cursed Rust Borrow-Checker: wall miss without hitting any enemy drains Hype!
+          if (pr.fromPlayer && p.synergy.rustBorrow && tile === 'wall' && !(pr.hitIds && pr.hitIds.length > 0)) {
+            p.hypeMeter = Math.max(0, p.hypeMeter - 8);
+            if (this.rustBorrowWarnTimer <= 0) {
+              this.rustBorrowWarnTimer = 0.8;
+              this.addFloatingText(
+                Math.max(TILE_SIZE + 34, Math.min(ROOM_WIDTH - TILE_SIZE - 34, pr.x)),
+                Math.max(TILE_SIZE + 18, Math.min(ROOM_HEIGHT - TILE_SIZE - 18, pr.y - 12)),
+                'LIFETIME ERROR!',
+                '#ff7e29',
+                0.95
+              );
+            }
+          }
           this.onProjectileExpire(pr);
           removeProjectile(pr);
           continue;
@@ -3404,8 +4348,9 @@ export class GameEngine {
         }
       } else {
         if (p.invulnTimer <= 0 && Math.hypot(p.x - pr.x, p.y - pr.y) < p.radius + pr.radius - 1) {
-          this.damagePlayer(pr.damage, 'Feindliches Projektil');
+          this.damagePlayer(pr.damage, pr.visualStyle === 'poop' ? 'Dampfender Kack-Treffer' : 'Feindliches Projektil');
           this.spawnBurst(pr.x, pr.y, pr.color, 6, 80, 'spark');
+          if (pr.visualStyle === 'poop') this.audio.playPoopSplat();
           removeProjectile(pr);
           if (!this.running || this.dyingPlayerTimer > 0) return;
         }
@@ -3415,8 +4360,54 @@ export class GameEngine {
 
   private onProjectileExpire(pr: ProjectileEntity): void {
     this.spawnBurst(pr.x, pr.y, pr.color, 5, 65, 'droplet');
+    if (pr.visualStyle === 'poop') {
+      this.addDecal(pr.x, pr.y, 16, '#6e3f1c', 'splat', 0.48);
+      this.spawnBurst(pr.x, pr.y, '#8c5327', 10, 105, 'droplet');
+      this.audio.playPoopSplat();
+      if (this.puddles.length < 24) {
+        this.puddles.push({
+          x: pr.x,
+          y: pr.y,
+          radius: pr.fromPlayer ? 22 : 18,
+          ttl: 3.2,
+          maxTtl: 3.2,
+          fromPlayer: pr.fromPlayer,
+          color: '#8c5327',
+          dps: pr.fromPlayer ? Math.max(6, this.effectiveDamage() * 1.4) : 1,
+        });
+      }
+      if (pr.fromPlayer) {
+        for (let k = 0; k < 2 && this.minions.length < 10; k++) {
+          this.minions.push({
+            id: allocEntityId(),
+            kind: 'spider',
+            x: pr.x + (k === 0 ? -10 : 10),
+            y: pr.y,
+            vx: 0,
+            vy: 0,
+            hp: 8,
+            ttl: 11,
+            color: '#c78c44',
+          });
+        }
+      }
+    }
     if (pr.fromPlayer) {
-      this.addDecal(pr.x, pr.y, Math.min(10, pr.radius * 0.9), pr.color, 'splat', 0.2);
+      if (pr.visualStyle !== 'poop') {
+        this.addDecal(pr.x, pr.y, Math.min(10, pr.radius * 0.9), pr.color, 'splat', 0.2);
+      }
+      if (pr.visualStyle === 'vomit' && this.puddles.length < 24) {
+        this.puddles.push({
+          x: pr.x,
+          y: pr.y,
+          radius: 17,
+          ttl: 2.6,
+          maxTtl: 2.6,
+          fromPlayer: true,
+          color: '#9aff2e',
+          dps: Math.max(5.5, this.effectiveDamage() * 1.4),
+        });
+      }
       if (pr.explosive && !pr.piercing) {
         this.detonateExplosion(pr.x, pr.y, 44, pr.damage * 0.85, true, false);
       }
@@ -3513,8 +4504,9 @@ export class GameEngine {
 
     // Dedicated Knockback vector (Agent 8 Fix)!
     const kbResist = def.isBoss ? 0.16 : 1;
-    e.kbVx += kbX * kbResist;
-    e.kbVy += kbY * kbResist;
+    const lowGravKb = this.room.mutator === 'low_grav' ? 1.6 : 1;
+    e.kbVx += kbX * kbResist * lowGravKb;
+    e.kbVy += kbY * kbResist * lowGravKb;
 
     if (isCrit) {
       this.addFloatingText(e.x, e.y - 16, `KRIT! ${Math.round(dmg)}`, '#3ad7f2', 1.15);
@@ -3577,11 +4569,23 @@ export class GameEngine {
 
     // Comic Sound-Word Popups (BÄM! ZAP! SPLORTCH! WUBBA!)
     if (!def.isBoss && (isCrit || e.champion || this.player.overdriveTimer > 0 || this.rng.chance(0.46))) {
-      const onomaColor = this.player.overdriveTimer > 0 ? '#ff47d1' : e.champion ? '#ffe03d' : isCrit ? '#3ad7f2' : '#d2ff4d';
+      const onomaColor =
+        this.player.spaceTripTimer > 0
+          ? '#3ad7f2'
+          : this.player.overdriveTimer > 0
+            ? '#ff47d1'
+            : e.champion
+              ? '#ffe03d'
+              : isCrit
+                ? '#3ad7f2'
+                : '#d2ff4d';
       this.addFloatingText(e.x + this.rng.float(-10, 10), e.y - 20, pickRandom(COMIC_ONOMA), onomaColor, e.champion ? 1.32 : 1.2);
     }
 
-    const scoreMult = (this.difficulty === 'chaos' ? 1.5 : 1) * (this.player.overdriveTimer > 0 ? 1.5 : 1);
+    const scoreMult =
+      (this.difficulty === 'chaos' ? 1.5 : 1) *
+      (this.player.spaceTripTimer > 0 ? 2 : this.player.overdriveTimer > 0 ? 1.5 : 1) *
+      (this.room.mutator === 'hyper_speed' ? 1.35 : 1);
     if (!def.isBoss) {
       this.score += Math.round(35 * this.floor.dimension * scoreMult);
     }
@@ -3628,6 +4632,9 @@ export class GameEngine {
     this.triggerShake(def.isBoss ? 0.32 : e.champion ? 0.16 : 0.11, def.isBoss ? 7.5 : e.champion ? 4.8 : 3.4);
     this.spawnBurst(e.x, e.y, def.primaryColor, def.isBoss ? 28 : 15, def.isBoss ? 185 : 140, 'droplet');
     this.spawnBurst(e.x, e.y, this.player.overdriveTimer > 0 ? '#ff47d1' : '#ffe03d', e.champion ? 10 : 5, 130, 'spark');
+    if (this.room.mutator === 'puke_monsoon') {
+      this.spawnBurst(e.x, e.y, '#9aff4d', 8, 120, 'droplet');
+    }
     this.audio.playEnemyDie();
 
     // Special enemy deaths
@@ -3642,6 +4649,27 @@ export class GameEngine {
       for (let k = 0; k < 10; k++) {
         this.spawnEnemyBullet(e.x, e.y, (k * Math.PI * 2) / 10, 146, 5.5, '#ff6378');
       }
+    } else if (e.kind === 'poop_golem') {
+      this.addDecal(e.x, e.y, 34, '#6e3f1c', 'splat', 0.55);
+      this.puddles.push({
+        x: e.x,
+        y: e.y,
+        radius: 30,
+        ttl: 4.2,
+        maxTtl: 4.2,
+        fromPlayer: false,
+        color: '#8c5327',
+        dps: 1,
+      });
+      for (let k = 0; k < 6; k++) {
+        this.spawnEnemyBullet(e.x, e.y, (k * Math.PI * 2) / 6 + 0.2, 148, 7, '#8c5327', {
+          visualStyle: 'poop',
+          coreColor: '#ffe03d',
+          bouncesLeft: 1,
+        });
+      }
+      this.addFloatingText(e.x, e.y - 22, 'PFUI!!', '#c78c44', 1.35);
+      this.audio.playPoopSplat();
     }
 
     // Champion Guaranteed Bonus Drops (Agent 7)!
@@ -3704,16 +4732,44 @@ export class GameEngine {
     p.invulnTimer = 1.05;
     p.squashX = 1.25;
     p.squashY = 0.78;
-    // Taking a hit drains ADHS Hype momentum!
+    // Taking a hit drains ADHS / Space-Trip Hype momentum!
+    if (p.spaceTripTimer > 0) {
+      p.spaceTripTimer = Math.max(0, p.spaceTripTimer - 0.8);
+      if (p.spaceTripTimer <= 0) this.syncRoomMusic();
+    }
     if (p.overdriveTimer > 0) {
       p.overdriveTimer = Math.max(0, p.overdriveTimer - 1.0);
-      p.hypeMeter = (p.overdriveTimer / 6.5) * 100;
+      p.hypeMeter =
+        p.spaceTripTimer > 0
+          ? Math.min(100, (p.spaceTripTimer / 7.5) * 100)
+          : Math.min(100, (p.overdriveTimer / 6.5) * 100);
     } else {
       p.hypeMeter = Math.max(0, p.hypeMeter - 15);
     }
     this.tookDamageInBossRoom = true;
     this.killerName = sourceName;
     if (p.synergy.blinkSlime) p.hitSpeedBoost = 1.6;
+
+    // Cursed Greed Crown: scatter up to 5 coins onto the floor when hit!
+    if (p.synergy.greedCrown && p.coins > 0) {
+      const lost = Math.min(5, p.coins);
+      p.coins -= lost;
+      for (let k = 0; k < lost; k++) {
+        const ca = (k * Math.PI * 2) / Math.max(1, lost) + this.rng.float(-0.3, 0.3);
+        this.room.pickups.push({
+          id: allocEntityId(),
+          kind: 'coin',
+          x: p.x + Math.cos(ca) * 14,
+          y: p.y + Math.sin(ca) * 14,
+          vx: Math.cos(ca) * 95,
+          vy: Math.sin(ca) * 95,
+          pickupDelay: 0.75,
+          bobPhase: k,
+        });
+      }
+      this.callbacks.onHudPulse('coin');
+      this.addFloatingText(p.x, p.y - 34, `-${lost}◉ KRONEN-SCHULDEN!`, '#f4cc3e', 1.05);
+    }
 
     // Swallowed Coin Trinket drops 1-2 Smeckles when hit!
     if (p.trinketId === 'tr_swallowed_coin') {
@@ -4053,35 +5109,61 @@ export class GameEngine {
     let nearestPrompt: InspectPrompt | null = null;
     let nearestPromptDist = 74;
 
-    // Machines (Reroll, Blood Donation, Slot) — NEVER drain accidentally on brush-by!
+    // Machines (Reroll, Blood Donation, Slot, Smelter, Mutator Pod) — NEVER drain accidentally on brush-by!
     for (const m of this.room.machines) {
       if (m.cooldown > 0) m.cooldown = Math.max(0, m.cooldown - dt);
       if (m.broken) continue;
       const d = Math.hypot(p.x - m.x, p.y - m.y);
       if (d < nearestPromptDist) {
         nearestPromptDist = d;
-        const can =
-          m.kind === 'reroll'
-            ? p.coins >= m.cost && this.room.pedestals.some((x) => !x.taken)
-            : m.kind === 'slot'
-              ? p.coins >= m.cost
-              : p.redHearts + p.shieldHearts > 1;
-        nearestPrompt = {
-          title: m.kind === 'reroll' ? 'Reroll-Maschine' : m.kind === 'blood' ? 'Blutspende-Automat' : 'Blorgs Slot-Automat',
-          tag: 'AUTOMAT',
-          subtitle:
+        if (m.kind === 'smelter') {
+          nearestPrompt = {
+            title: 'Schrott-Schmelzofen',
+            tag: 'FLOHMARKT',
+            subtitle: `Schmilzt ${m.cost}◉ zu Fluch-Item, Relikt/Chip oder Dauer-Upgrade (${3 - m.uses}× übrig)!`,
+            priceText: `${m.cost} ◉`,
+            canAfford: p.coins >= m.cost && m.uses < 3,
+            actionLabel: 'SCHMELZEN',
+            accentColor: '#ff7e29',
+            targetId: m.id,
+            targetKind: 'machine',
+          };
+        } else if (m.kind === 'mutator_pod') {
+          nearestPrompt = {
+            title: 'Mutagen-Kapsel',
+            tag: 'MUTATIONS-LABOR',
+            subtitle: 'Zerschmettern: vernichtet alle Fluch-Podeste für +7◉ & +45 Hype!',
+            priceText: 'GRATIS',
+            canAfford: true,
+            actionLabel: 'ZERSCHMETTERN',
+            accentColor: '#c46bff',
+            targetId: m.id,
+            targetKind: 'machine',
+          };
+        } else {
+          const can =
             m.kind === 'reroll'
-              ? 'Würfelt alle Shop-Podeste neu'
-              : m.kind === 'blood'
-                ? '½ Herz gegen 2–4 Smeckles (Chance auf Item!)'
-                : '1 Smeckle für zufälligen Jackpot-Loot!',
-          priceText: m.kind === 'blood' ? '½ ❤' : `${m.cost} ◉`,
-          canAfford: can,
-          actionLabel: m.kind === 'reroll' ? 'REROLLEN' : m.kind === 'blood' ? 'SPENDEN' : 'DREHEN',
-          accentColor: m.kind === 'blood' ? '#ef3f51' : '#f4cc3e',
-          targetId: m.id,
-          targetKind: 'machine',
-        };
+              ? p.coins >= m.cost && this.room.pedestals.some((x) => !x.taken)
+              : m.kind === 'slot'
+                ? p.coins >= m.cost
+                : p.redHearts + p.shieldHearts > 1;
+          nearestPrompt = {
+            title: m.kind === 'reroll' ? 'Reroll-Maschine' : m.kind === 'blood' ? 'Blutspende-Automat' : 'Blorgs Slot-Automat',
+            tag: 'AUTOMAT',
+            subtitle:
+              m.kind === 'reroll'
+                ? 'Würfelt alle Shop-Podeste neu'
+                : m.kind === 'blood'
+                  ? '½ Herz gegen 2–4 Smeckles (Chance auf Item!)'
+                  : '1 Smeckle für zufälligen Jackpot-Loot!',
+            priceText: m.kind === 'blood' ? '½ ❤' : `${m.cost} ◉`,
+            canAfford: can,
+            actionLabel: m.kind === 'reroll' ? 'REROLLEN' : m.kind === 'blood' ? 'SPENDEN' : 'DREHEN',
+            accentColor: m.kind === 'blood' ? '#ef3f51' : '#f4cc3e',
+            targetId: m.id,
+            targetKind: 'machine',
+          };
+        }
       }
     }
 
@@ -4144,10 +5226,12 @@ export class GameEngine {
       const d = Math.hypot(p.x - ped.x, p.y - ped.y);
       const isPaid = Boolean((ped.priceCoins && ped.priceCoins > 0) || (ped.priceHearts && ped.priceHearts > 0));
       const isSwapActive = ped.itemKind === 'active' && Boolean(p.activeItemId);
+      const passiveDef = ped.itemKind === 'passive' ? PASSIVE_BY_ID[ped.itemId] : undefined;
+      const isCursed = Boolean(passiveDef?.cursedTradeoff);
 
       if (d < nearestPromptDist) {
         nearestPromptDist = d;
-        const def = ped.itemKind === 'passive' ? PASSIVE_BY_ID[ped.itemId] : ACTIVE_BY_ID[ped.itemId];
+        const def = passiveDef ?? ACTIVE_BY_ID[ped.itemId];
         if (def) {
           const costCoins = ped.priceCoins ? this.effectiveShopPrice(ped.priceCoins) : 0;
           const shieldCost = ped.priceHearts ? (ped.priceHearts === 1 ? 4 : 6) : 0;
@@ -4165,11 +5249,15 @@ export class GameEngine {
             tag:
               ped.priceHearts
                 ? 'PAKT-DEAL'
-                : ped.choiceGroup
-                  ? 'WÄHLE 1'
-                  : ped.itemKind === 'active'
-                    ? 'AKTIV'
-                    : `PASSIV · Q${def.quality}`,
+                : isCursed
+                  ? ped.choiceGroup
+                    ? 'FLUCH · WÄHLE 1'
+                    : 'FLUCH-DEAL'
+                  : ped.choiceGroup
+                    ? 'WÄHLE 1'
+                    : ped.itemKind === 'active'
+                      ? 'AKTIV'
+                      : `PASSIV · Q${def.quality}`,
             subtitle: def.subtitle,
             statHint: ped.itemKind === 'passive' ? this.buildPassiveInspectHint(ped.itemId) : undefined,
             priceText: ped.priceCoins
@@ -4191,23 +5279,27 @@ export class GameEngine {
                 : isSwapActive
                   ? 'TAUSCHEN'
                   : 'NEHMEN',
-            accentColor: ped.priceHearts ? '#ef3f51' : def.color,
+            accentColor: ped.priceHearts ? '#ef3f51' : isCursed ? '#c46bff' : def.color,
+            isCursed: isCursed || undefined,
+            proText: passiveDef?.proText,
+            conText: passiveDef?.conText,
             targetId: ped.id,
             targetKind: 'pedestal',
           };
         }
       }
 
-      // Free passive pedestals pick up immediately on touch; paid items ALWAYS require explicit button confirm!
-      if (!isPaid && !isSwapActive && !ped.choiceGroup && p.pedestalCooldown <= 0 && d < p.radius + 16) {
+      // Free non-cursed passive pedestals pick up immediately on touch; paid & cursed items ALWAYS require explicit confirm!
+      if (!isPaid && !isSwapActive && !ped.choiceGroup && !isCursed && p.pedestalCooldown <= 0 && d < p.radius + 16) {
         this.tryCollectPedestal(ped, false);
         break;
       }
     }
 
-    // Smooth stand-close auto-confirm (0.6s hold) ONLY for free non-paid pedestals (NEVER auto-buy shop/pact/machines!)
+    // Smooth stand-close auto-confirm (0.6s hold) ONLY for free non-paid, non-cursed pedestals!
     const allowHoldAutoConfirm =
       nearestPrompt?.targetKind === 'pedestal' &&
+      !nearestPrompt.isCursed &&
       this.room.pedestals.some(
         (ped) =>
           ped.id === nearestPrompt!.targetId &&
@@ -4240,7 +5332,7 @@ export class GameEngine {
 
     this.activeInspect = nearestPrompt;
     const sig = nearestPrompt
-      ? `${nearestPrompt.targetKind}:${nearestPrompt.targetId}:${nearestPrompt.canAfford}:${nearestPrompt.priceText ?? ''}:${nearestPrompt.statHint ?? ''}:${Math.round((nearestPrompt.holdProgress ?? 0) * 10)}`
+      ? `${nearestPrompt.targetKind}:${nearestPrompt.targetId}:${nearestPrompt.canAfford}:${nearestPrompt.priceText ?? ''}:${nearestPrompt.statHint ?? ''}:${nearestPrompt.isCursed ? 1 : 0}:${Math.round((nearestPrompt.holdProgress ?? 0) * 10)}`
       : '';
     if (sig !== this.lastInspectSig) {
       this.lastInspectSig = sig;
@@ -4289,8 +5381,8 @@ export class GameEngine {
         parts.push(this.player.onlyShieldHearts ? `+${st.maxRedHearts / 2} SCHILD` : `+${st.maxRedHearts / 2} ❤`);
       }
       if (st.shieldHearts && !subUp.includes('SCHILD')) parts.push(`+${st.shieldHearts / 2} SCHILD`);
-      if (st.range && !subUp.includes('REICHWEITE')) parts.push(`+${st.range} RNG`);
-      if (st.luck && !subUp.includes('GLÜCK')) parts.push(`+${st.luck} GLÜCK`);
+      if (st.range && !subUp.includes('REICHWEITE')) parts.push(`${st.range > 0 ? '+' : ''}${st.range} RNG`);
+      if (st.luck && !subUp.includes('GLÜCK')) parts.push(`${st.luck > 0 ? '+' : ''}${st.luck} GLÜCK`);
     }
     const setProgress = this.formatTransformationProgress(def.tags, 1);
     if (setProgress) parts.push(`SET: ${setProgress}`);
@@ -4415,6 +5507,126 @@ export class GameEngine {
         this.addFloatingText(m.x, m.y - 22, 'RELIKT-JACKPOT!', '#b7ff4a', 1.2);
       }
       this.callbacks.onStateDirty();
+    } else if (m.kind === 'smelter') {
+      if (m.uses >= 3) {
+        m.broken = true;
+        return;
+      }
+      if (p.coins < m.cost) {
+        this.audio.playError();
+        this.addFloatingText(m.x, m.y - 20, 'ZU WENIG ◉!', '#ff7e29', 0.95);
+        return;
+      }
+      p.coins -= m.cost;
+      m.uses++;
+      this.callbacks.onHudPulse('coin');
+      this.audio.playKaChing();
+      this.spawnBurst(m.x, m.y, '#ff7e29', 16, 135, 'spark');
+      this.triggerShake(0.18, 4.5);
+
+      const roll = this.rng.next();
+      if (roll < 0.34) {
+        const unusedCursed = CURSED_PASSIVE_IDS.filter((id) => !this.usedItemIds.has(id) && Boolean(PASSIVE_BY_ID[id]));
+        const fallbackCursed = CURSED_PASSIVE_IDS.filter((id) => Boolean(PASSIVE_BY_ID[id]));
+        let itemKind: 'passive' | 'active' = 'passive';
+        let itemId: string;
+        if (unusedCursed.length > 0) {
+          itemId = this.rng.pick(unusedCursed);
+          this.usedItemIds.add(itemId);
+        } else if (fallbackCursed.length > 0) {
+          itemId = this.rng.pick(fallbackCursed);
+        } else {
+          const rolled = rollItemFromPool('pact', this.rng, this.usedItemIds, false, this.meta.unlockedAchievements, this.effectiveLuck());
+          itemKind = rolled.itemKind;
+          itemId = rolled.itemId;
+        }
+        const offsetX = (m.uses - 2) * 34;
+        const safe = this.findSafeFloorPos(m.x + offsetX, m.y + 44, 14, false);
+        this.room.pedestals.push({
+          id: allocEntityId(),
+          x: safe.x,
+          y: safe.y,
+          itemKind,
+          itemId,
+          taken: false,
+        });
+        this.spawnBurst(safe.x, safe.y, '#c46bff', 14, 110, 'spark');
+        this.addFloatingText(m.x, m.y - 22, 'FLUCH-SCHMIEDE!!', '#c46bff', 1.2);
+      } else if (roll < 0.67) {
+        if (this.rng.chance(0.5)) {
+          this.room.pickups.push({
+            id: allocEntityId(),
+            kind: 'trinket',
+            trinketId: this.rng.pick(TRINKETS).id,
+            x: m.x,
+            y: m.y + 22,
+            vx: this.rng.float(-42, 42),
+            vy: 56,
+            pickupDelay: 0.25,
+            bobPhase: 0,
+          });
+          this.addFloatingText(m.x, m.y - 22, 'RELIKT GESCHMOLZEN!', '#b7ff4a', 1.15);
+        } else {
+          this.room.pickups.push({
+            id: allocEntityId(),
+            kind: 'chip',
+            chipId: this.rng.pick(CHIPS).id,
+            x: m.x,
+            y: m.y + 22,
+            vx: this.rng.float(-42, 42),
+            vy: 56,
+            pickupDelay: 0.25,
+            bobPhase: 0,
+          });
+          this.addFloatingText(m.x, m.y - 22, 'CHIP GESCHMOLZEN!', '#f4cc3e', 1.15);
+        }
+      } else {
+        this.audio.playPickup('item');
+        if (this.rng.chance(0.5)) {
+          p.damage += 0.8;
+          this.addFloatingText(m.x, m.y - 22, '+0.8 DMG SCHMELZE!', '#ffe03d', 1.2);
+        } else {
+          p.fireRate += 0.6;
+          this.addFloatingText(m.x, m.y - 22, '+0.6 FEUER SCHMELZE!', '#9aff4d', 1.2);
+        }
+      }
+
+      if (m.uses >= 3) {
+        m.broken = true;
+        this.spawnBurst(m.x, m.y, '#ff5266', 18, 140, 'shard');
+        this.addFloatingText(m.x, m.y - 38, 'OFEN ÜBERHITZT!', '#ff5266', 1.02);
+      }
+      this.callbacks.onStateDirty();
+    } else if (m.kind === 'mutator_pod') {
+      m.broken = true;
+      m.uses++;
+      for (const ped of this.room.pedestals) {
+        if (!ped.taken) {
+          ped.taken = true;
+          this.spawnBurst(ped.x, ped.y, '#c46bff', 16, 130, 'shard');
+        }
+      }
+      for (let i = 0; i < 7; i++) {
+        const ang = (Math.PI * 2 * i) / 7 + this.rng.float(-0.22, 0.22);
+        const spd = this.rng.float(55, 95);
+        this.room.pickups.push({
+          id: allocEntityId(),
+          kind: 'coin',
+          x: m.x,
+          y: m.y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          pickupDelay: 0.24,
+          bobPhase: i,
+        });
+      }
+      this.addHype(45);
+      this.audio.playExplosion();
+      this.triggerShake(0.26, 6.5);
+      this.spawnBurst(m.x, m.y, '#c46bff', 22, 160, 'spark');
+      this.addFloatingText(m.x, m.y - 24, '+7◉ · +45 HYPE!', '#f4cc3e', 1.25);
+      this.addSpeechBubble(p.x, p.y - 34, '„Feige, aber klug!“', true, 'vex');
+      this.callbacks.onStateDirty();
     }
   }
 
@@ -4469,20 +5681,24 @@ export class GameEngine {
     }
 
     switch (pk.kind) {
-      case 'coin':
-        p.coins += 1;
-        this.score += 10;
+      case 'coin': {
+        const gain = p.synergy.bloodTax ? 2 : 1;
+        p.coins += gain;
+        this.score += 10 * gain;
         this.audio.playPickup('coin');
         this.callbacks.onHudPulse('coin');
-        this.addFloatingText(pk.x, pk.y - 12, '+1 ◉', '#f4cc3e', 0.9);
+        this.addFloatingText(pk.x, pk.y - 12, `+${gain} ◉`, '#f4cc3e', gain > 1 ? 1.0 : 0.9);
         return true;
-      case 'coin_5':
-        p.coins += 5;
-        this.score += 45;
+      }
+      case 'coin_5': {
+        const gain = p.synergy.bloodTax ? 10 : 5;
+        p.coins += gain;
+        this.score += 45 * (p.synergy.bloodTax ? 2 : 1);
         this.audio.playPickup('coin');
         this.callbacks.onHudPulse('coin');
-        this.addFloatingText(pk.x, pk.y - 12, '+5 ◉', '#ff9f29', 1.1);
+        this.addFloatingText(pk.x, pk.y - 12, `+${gain} ◉`, '#ff9f29', 1.15);
         return true;
+      }
       case 'bomb':
         p.bombs += 1;
         this.audio.playPickup('key');
@@ -4675,12 +5891,20 @@ export class GameEngine {
       this.spawnBurst(ped.x, ped.y, '#ef3f51', 18, 130, 'droplet');
     }
 
-    // Choice Pedestals (Choice Treasure / Allianz Vault): vanish sibling pedestals!
+    // Choice Pedestals (Choice Treasure / Allianz Vault / Mutation Lab): vanish sibling pedestals!
     if (ped.choiceGroup !== undefined) {
       for (const other of this.room.pedestals) {
         if (other.id !== ped.id && other.choiceGroup === ped.choiceGroup && !other.taken) {
           other.taken = true;
           this.spawnBurst(other.x, other.y, '#46e83a', 14, 110, 'spark');
+        }
+      }
+      if (this.room.type === 'mutation_lab') {
+        for (const m of this.room.machines) {
+          if (m.kind === 'mutator_pod' && !m.broken) {
+            m.broken = true;
+            this.spawnBurst(m.x, m.y, '#c46bff', 12, 100, 'shard');
+          }
         }
       }
     }
@@ -4788,6 +6012,29 @@ export class GameEngine {
         p.synergy.shrinkHitbox = true;
         p.radius = Math.max(7, p.radius - 2.2);
       }
+      // v4.0 Cursed Tradeoffs, Hyper Items & New Character Gimmicks
+      if (s.glassGod) p.synergy.glassGod = true;
+      if (s.adhsDrip) p.synergy.adhsDrip = true;
+      if (s.blackHoleGut) p.synergy.blackHoleGut = true;
+      if (s.bloodTax) p.synergy.bloodTax = true;
+      if (s.mirrorBrain) p.synergy.mirrorBrain = true;
+      if (s.vomitCannon) p.synergy.vomitCannon = true;
+      if (s.greedCrown) p.synergy.greedCrown = true;
+      if (s.rustBorrow) {
+        p.synergy.rustBorrow = true;
+        p.synergy.piercing = true;
+      }
+      if (s.discoOrbital) p.synergy.discoOrbital = true;
+      if (s.poopMortar) p.synergy.poopMortar = true;
+      if (s.quantumClone) {
+        p.synergy.quantumClone = true;
+        p.cloneX = p.x - p.facingX * 22;
+        p.cloneY = p.y - p.facingY * 22;
+      }
+      if (s.warpBoots) p.synergy.warpBoots = true;
+      if (s.sineLsd) p.synergy.sineLsd = true;
+      if (s.twinClaws) p.synergy.twinClaws = true;
+      if (s.blinkShockRing) p.synergy.blinkShockRing = true;
     }
 
     const deltas: Array<{ text: string; color: string }> = [];
@@ -4810,12 +6057,15 @@ export class GameEngine {
         deltas.push({ text: `+${st.shieldHearts / 2} SCHILD`, color: '#3ad7f2' });
       }
       if (st.damage) {
-        p.damage += st.damage;
+        p.damage = Math.max(0.8, p.damage + st.damage);
         deltas.push({ text: `${st.damage > 0 ? '+' : ''}${st.damage.toFixed(1)} DMG`, color: st.damage > 0 ? '#ffe03d' : '#ff7e29' });
       }
       if (st.damageMult) {
-        p.damage *= st.damageMult;
-        deltas.push({ text: `×${Number(st.damageMult.toFixed(2))} DMG`, color: '#ffe03d' });
+        p.damage = Math.max(0.8, p.damage * st.damageMult);
+        deltas.push({
+          text: `×${Number(st.damageMult.toFixed(2))} DMG`,
+          color: st.damageMult >= 1 ? '#ffe03d' : '#ff7e29',
+        });
       }
       if (st.fireRate) {
         p.fireRate = Math.max(1.1, p.fireRate + st.fireRate);
@@ -4826,16 +6076,16 @@ export class GameEngine {
         deltas.push({ text: `${st.shotSpeed > 0 ? '+' : ''}${st.shotSpeed} SHOT`, color: st.shotSpeed > 0 ? '#b7ff4a' : '#ff7e29' });
       }
       if (st.range) {
-        p.range += st.range;
-        deltas.push({ text: `+${st.range} RNG`, color: '#b7ff4a' });
+        p.range = Math.max(110, p.range + st.range);
+        deltas.push({ text: `${st.range > 0 ? '+' : ''}${st.range} RNG`, color: st.range > 0 ? '#b7ff4a' : '#ff7e29' });
       }
       if (st.moveSpeed) {
-        p.moveSpeed = Math.min(235, p.moveSpeed + st.moveSpeed);
-        deltas.push({ text: `${st.moveSpeed > 0 ? '+' : ''}${st.moveSpeed} SPD`, color: '#6beeff' });
+        p.moveSpeed = Math.max(92, Math.min(235, p.moveSpeed + st.moveSpeed));
+        deltas.push({ text: `${st.moveSpeed > 0 ? '+' : ''}${st.moveSpeed} SPD`, color: st.moveSpeed > 0 ? '#6beeff' : '#ff7e29' });
       }
       if (st.luck) {
         p.luck += st.luck;
-        deltas.push({ text: `+${st.luck} GLÜCK`, color: '#9aff4d' });
+        deltas.push({ text: `${st.luck > 0 ? '+' : ''}${st.luck} GLÜCK`, color: st.luck > 0 ? '#9aff4d' : '#ff7e29' });
       }
       if (st.projectileSize) p.projectileSize = Math.min(14, p.projectileSize + st.projectileSize);
       if (st.knockback) p.knockback += st.knockback;
@@ -4853,10 +6103,22 @@ export class GameEngine {
       }
     }
 
+    // Enforce Cursed Glass God 2-Heart-Container cap!
+    if (p.synergy.glassGod && !p.onlyShieldHearts) {
+      p.maxRedHearts = Math.min(p.maxRedHearts, 4);
+      p.redHearts = Math.min(p.redHearts, p.maxRedHearts);
+    }
+
     if (!silent) {
       deltas.slice(0, 3).forEach((d, idx) => {
         this.addFloatingText(p.x, p.y - 30 - idx * 18, d.text, d.color, 1.0);
       });
+      if (def.cursedTradeoff) {
+        this.edgeFlashColor = '#c46bff';
+        this.edgeFlashTimer = 0.36;
+        this.spawnBurst(p.x, p.y, '#c46bff', 22, 155, 'spark');
+        this.addSpeechBubble(p.x, p.y - 34, pickRandom(CURSED_PICKUP_QUOTES), true, 'vex');
+      }
       const setHint = this.formatTransformationProgress(def.tags, 0);
       const toastSubtitle = setHint ? `${def.subtitle} · ${setHint}` : def.subtitle;
       this.callbacks.onToast({
@@ -4970,7 +6232,7 @@ export class GameEngine {
       this.audio.playDoorOpen();
       this.syncRoomMusic();
 
-      if (r.type === 'combat' && Math.random() < 0.35) {
+      if ((r.type === 'combat' || r.type === 'warp_arena') && Math.random() < 0.35) {
         this.addSpeechBubble(this.player.x, this.player.y - 30, pickRandom(ROOM_CLEAR_QUOTES), true, 'vex');
       }
 
@@ -4982,6 +6244,19 @@ export class GameEngine {
           if (this.player.synergy.doubleBattery && this.rng.chance(0.5)) add++;
           else if (this.player.trinketId === 'tr_rusty_cell' && this.rng.chance(0.35)) add++;
           this.player.activeCharge = Math.min(adef.maxCharge, this.player.activeCharge + add);
+        }
+      }
+
+      // Cursed Blood Tax: deduct 2 Smeckles on clearing combat/warp/glitch rooms (or 1 half-heart seizure!)
+      if (this.player.synergy.bloodTax && (r.type === 'combat' || r.type === 'warp_arena' || r.type === 'glitch')) {
+        if (this.player.coins >= 2) {
+          this.player.coins -= 2;
+          this.callbacks.onHudPulse('coin');
+          this.addFloatingText(this.player.x, this.player.y - 26, '-2◉ STEUER!', '#ffe03d', 1.05);
+        } else {
+          this.player.invulnTimer = 0;
+          this.addFloatingText(this.player.x, this.player.y - 34, 'FINANZAMT-PFÄNDUNG!', '#ef3f51', 1.15);
+          this.damagePlayer(1, 'Finanzamt-Blutsteuer');
         }
       }
 
@@ -5002,13 +6277,42 @@ export class GameEngine {
           quote: '„Realität stabilisiert. Zeit für Beute!“',
           duration: 2.6,
         });
+      } else if (r.type === 'warp_arena') {
+        this.addHype(50);
+        const prize = rollItemFromPool('treasure', this.rng, this.usedItemIds, true, this.meta.unlockedAchievements, this.effectiveLuck());
+        const cx = r.vortexCenter?.x ?? ROOM_WIDTH * 0.5;
+        const cy = r.vortexCenter?.y ?? ROOM_HEIGHT * 0.5;
+        r.pedestals.push({
+          id: allocEntityId(),
+          x: cx,
+          y: cy,
+          itemKind: prize.itemKind,
+          itemId: prize.itemId,
+          taken: false,
+        });
+        this.spawnBurst(cx, cy, '#c46bff', 22, 155, 'spark');
+        this.addFloatingText(cx, cy - 28, '+50 HYPE · WARP-BEUTE!', '#ffe03d', 1.2);
+        this.callbacks.onToast({
+          title: 'WARP-ARENA GEMEISTERT!',
+          subtitle: '+50 Hype & garantiertes Dimensions-Artefakt freigeschaltet!',
+          quote: '„Vortex gezähmt — Zeit für den Hauptgewinn!“',
+          duration: 2.7,
+        });
       } else if (r.type === 'boss') {
         this.onBossRoomCleared();
       } else if (this.rng.chance(0.75 + this.effectiveLuck() * 0.04)) {
         spawnRoomReward(r, this.rng, this.effectiveLuck());
       }
 
-      this.saveAutoSnapshot();
+      // Blood Chaos Mutator: guaranteed bonus pickup drop on room clear!
+      if (r.mutator === 'blood_chaos') {
+        spawnRoomReward(r, this.rng, this.effectiveLuck() + 2, ROOM_WIDTH * 0.5 + 26, ROOM_HEIGHT * 0.5 + 14);
+        this.addFloatingText(ROOM_WIDTH * 0.5, ROOM_HEIGHT * 0.5 - 24, 'CHAOS-BONUS-LOOT!', '#ff2e63', 1.05);
+      }
+
+      if (this.dyingPlayerTimer <= 0) {
+        this.saveAutoSnapshot();
+      }
       this.callbacks.onStateDirty();
     }
 
@@ -5163,6 +6467,8 @@ export class GameEngine {
     this.player.lastSafeY = safeSpawn.y;
     this.player.sawX = safeSpawn.x;
     this.player.sawY = safeSpawn.y;
+    this.player.cloneX = safeSpawn.x - 18;
+    this.player.cloneY = safeSpawn.y + 10;
 
     this.transition = { prevRoom, dir, progress: 0 };
     this.doorCooldown = 0.34;
@@ -5232,10 +6538,40 @@ export class GameEngine {
           this.audio.playBossIntro();
         }
         this.callbacks.onBossIntro(bName, bKind);
-      } else if (nextRoom.type === 'combat' && Math.random() < 0.55) {
-        const barker = nextRoom.enemies[Math.floor(Math.random() * nextRoom.enemies.length)];
-        if (barker) {
-          this.addSpeechBubble(barker.x, barker.y - 24, pickRandom(ENEMY_BARK_QUOTES), false, 'enemy');
+      } else if (nextRoom.type === 'warp_arena') {
+        if (!this.shopGreetingShown.has(nextRoom.key)) {
+          this.shopGreetingShown.add(nextRoom.key);
+          const mutInfo = nextRoom.mutator ? MUTATOR_INFO[nextRoom.mutator] : null;
+          this.callbacks.onToast({
+            title: mutInfo ? `WARP-ARENA · ${mutInfo.name}` : 'WARP-ARENA!',
+            subtitle: mutInfo
+              ? `Zentraler Gravity-Vortex aktiv! ${mutInfo.desc}`
+              : 'Zentraler Gravity-Vortex! Überlebe für +50 Hype & ein Bonus-Artefakt!',
+            quote: '„Schwerkraft im Mixer — bloß nicht reinziehen lassen!“',
+            duration: 2.9,
+          });
+        }
+        if (Math.random() < 0.55) {
+          const barker = nextRoom.enemies[Math.floor(Math.random() * nextRoom.enemies.length)];
+          if (barker) {
+            this.addSpeechBubble(barker.x, barker.y - 24, pickRandom(ENEMY_BARK_QUOTES), false, 'enemy');
+          }
+        }
+      } else {
+        if (nextRoom.mutator && !this.shopGreetingShown.has(`mut_${nextRoom.key}`)) {
+          this.shopGreetingShown.add(`mut_${nextRoom.key}`);
+          const mutInfo = MUTATOR_INFO[nextRoom.mutator];
+          this.callbacks.onToast({
+            title: `MUTATOR: ${mutInfo.name}`,
+            subtitle: mutInfo.desc,
+            duration: 2.5,
+          });
+        }
+        if (nextRoom.type === 'combat' && Math.random() < 0.55) {
+          const barker = nextRoom.enemies[Math.floor(Math.random() * nextRoom.enemies.length)];
+          if (barker) {
+            this.addSpeechBubble(barker.x, barker.y - 24, pickRandom(ENEMY_BARK_QUOTES), false, 'enemy');
+          }
         }
       }
     } else {
@@ -5257,6 +6593,22 @@ export class GameEngine {
           subtitle: 'Blutspende-Automat & Blorgs Slot-Automat!',
           quote: pickRandom(ARCADE_GREETINGS),
           duration: 2.6,
+        });
+      } else if (nextRoom.type === 'mutation_lab' && !this.shopGreetingShown.has(nextRoom.key)) {
+        this.shopGreetingShown.add(nextRoom.key);
+        this.callbacks.onToast({
+          title: 'MUTATIONS-LABOR',
+          subtitle: 'Wähle 1 von 2 VERFLUCHTEN Items — oder zerschmettere die Kapsel für +7◉ & +45 Hype!',
+          quote: '„Zweimal überlegen? Pff, erst schlucken, dann mutieren!“',
+          duration: 3.0,
+        });
+      } else if (nextRoom.type === 'flea_market' && !this.shopGreetingShown.has(nextRoom.key)) {
+        this.shopGreetingShown.add(nextRoom.key);
+        this.callbacks.onToast({
+          title: 'GALAKTISCHER FLOHMARKT',
+          subtitle: 'Schrott-Schmelzofen (6◉) & billige Chaos-Deals!',
+          quote: '„Alles leicht radioaktiv, dafür unschlagbar günstig!“',
+          duration: 2.8,
         });
       } else if (nextRoom.type === 'pact' && !this.shopGreetingShown.has(nextRoom.key)) {
         this.shopGreetingShown.add(nextRoom.key);
