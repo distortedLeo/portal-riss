@@ -33,8 +33,8 @@
       href="https://fonts.googleapis.com/css2?family=Bungee&family=Chakra+Petch:wght@600;700&family=Fredoka:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="./assets/index-BE_HBl44.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-qdJwYUIq.css">
+    <script type="module" crossorigin src="./assets/index-xzJG-ePT.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-rIv37jw3.css">
   </head>
   <body>
     <main id="app" class="handheld-shell">
@@ -87,7 +87,7 @@
       <!-- Compact Live Found-HUD Stat Bar + Room Mutator Badge + ADHS-Overdrive / Space-Trip Meter + Rival Target -->
       <div id="sub-hud" class="sub-hud hidden">
         <div id="live-stats-bar" class="live-stats-bar"></div>
-        <span id="mutator-pill" class="mutator-pill hidden" title="Aktiver Raum-Mutator"></span>
+        <button id="mutator-pill" class="mutator-pill hidden" type="button" title="Aktiver Raum-Mutator (Tippen für Info)" aria-label="Raum-Mutator Info"></button>
         <div id="hype-pill" class="hype-pill" title="ADHS-Overdrive Leiste">
           <span id="hype-label" class="hype-label">ADHS 0%</span>
           <div class="hype-track">
@@ -102,6 +102,9 @@
         <div id="arena-frame" class="arena-frame">
           <canvas id="game-canvas"></canvas>
 
+          <!-- Floating Arena Combo Pill (keeps #sub-hud strictly single-row!) -->
+          <div id="combo-pill" class="combo-pill hidden" aria-hidden="true"></div>
+
           <!-- Non-blocking Toast Banner docked cleanly at TOP inside arena frame (never occludes #sub-hud or bottom #boss-bar/#inspect-card!) -->
           <div id="toast-banner" class="toast-banner hidden" aria-live="polite">
             <div class="toast-head-row">
@@ -114,19 +117,23 @@
 
           <!-- Context Pre-Buy / Pedestal / Machine Inspector Card (zero blind buys + cursed Pro/Con!) -->
           <div id="inspect-card" class="inspect-card hidden">
-            <div class="inspect-meta">
-              <div class="inspect-head">
+            <div class="inspect-top-row">
+              <div class="inspect-badges">
                 <span id="inspect-tag" class="inspect-tag">SHOP</span>
-                <span id="inspect-title" class="inspect-title">ITEM</span>
                 <span id="inspect-cursed-badge" class="inspect-cursed-badge hidden">⚠ RISIKO-DEAL</span>
               </div>
-              <div id="inspect-sub" class="inspect-sub"></div>
-              <div id="inspect-tradeoff" class="inspect-tradeoff hidden">
-                <div id="inspect-pro" class="tradeoff-pro"></div>
-                <div id="inspect-con" class="tradeoff-con"></div>
-              </div>
+              <span id="inspect-title" class="inspect-title">ITEM</span>
             </div>
-            <button id="btn-inspect-confirm" class="inspect-act-btn" type="button">KAUFEN</button>
+            <div class="inspect-body-row">
+              <div class="inspect-meta">
+                <div id="inspect-sub" class="inspect-sub"></div>
+                <div id="inspect-tradeoff" class="inspect-tradeoff hidden">
+                  <div id="inspect-pro" class="tradeoff-pro"></div>
+                  <div id="inspect-con" class="tradeoff-con"></div>
+                </div>
+              </div>
+              <button id="btn-inspect-confirm" class="inspect-act-btn" type="button">KAUFEN</button>
+            </div>
           </div>
 
           <!-- Boss HP Bar with Delayed White Drain -->
