@@ -30,7 +30,7 @@ import {
   SPACE_TRIP_QUOTES,
   pickRandom,
 } from '../content/dialogue';
-import { DIMENSION_THEMES, ENEMY_DEFS } from '../content/enemies';
+import { CHAMPION_INFO, DIMENSION_THEMES, ENEMY_DEFS } from '../content/enemies';
 import {
   ACTIVE_BY_ID,
   CHIP_BY_ID,
@@ -1717,12 +1717,16 @@ export class GameEngine {
     let d = p.damage + (p.trinketId === 'tr_acid_coil' ? 1.1 : 0);
     if (p.transformations.includes('cronenberg')) d *= 1.25;
     d *= 1 + p.roomDamageBoost;
-    if (p.flaskBuffTimer > 0) d *= 1.45;
-    if (p.parryBuffTimer && p.parryBuffTimer > 0) d *= 1.65;
-    if (p.spaceTripTimer > 0) d *= 1.45;
-    else if (p.overdriveTimer > 0) d *= 1.28;
+    if (p.flaskBuffTimer > 0) d *= 1.32;
+    if (p.parryBuffTimer && p.parryBuffTimer > 0) d *= 1.5;
+    if (p.spaceTripTimer > 0) d *= 1.28;
+    else if (p.overdriveTimer > 0) d *= 1.18;
     if (p.synergy.greedCrown) {
-      d *= 1 + Math.min(1.2, Math.floor(p.coins / 10) * 0.3);
+      d *= 1 + Math.min(0.9, Math.floor(p.coins / 10) * 0.22);
+    }
+    // Soft diminishing returns on extreme stacked multipliers so builds stay punchy without 1-frame instamelts!
+    if (d > 14) {
+      d = 14 + Math.pow(d - 14, 0.78) * 1.45;
     }
     return d;
   }
@@ -1730,11 +1734,53 @@ export class GameEngine {
   effectiveFireRate(): number {
     const p = this.player;
     let fr = p.fireRate + (p.trinketId === 'tr_crab_claw' ? 0.85 : 0);
-    if (p.flaskBuffTimer > 0) fr *= 1.45;
-    if (p.blinkBuffTimer > 0) fr *= 1.2;
-    if (p.spaceTripTimer > 0) fr *= 1.65;
-    else if (p.overdriveTimer > 0) fr *= 1.4;
-    return Math.max(0.9, Math.min(16, fr));
+    if (p.flaskBuffTimer > 0) fr *= 1.28;
+    if (p.blinkBuffTimer > 0) fr *= 1.16;
+    if (p.spaceTripTimer > 0) fr *= 1.35;
+    else if (p.overdriveTimer > 0) fr *= 1.24;
+    if (fr > 8.5) {
+      fr = 8.5 + Math.pow(fr - 8.5, 0.75) * 1.15;
+    }
+    return Math.max(0.9, Math.min(11.5, fr));
+  }
+
+  /**
+   * Measures permanent build strength (items + synergies + weapon overrides, excluding transient bursts)
+   * so rooms & bosses adaptively escalate with your powerups instead of evaporating in 0.2s!
+   */
+  public computePlayerBuildPower(): number {
+    const p = this.player;
+    if (!p) return 1;
+    let baseDmg = p.damage + (p.trinketId === 'tr_acid_coil' ? 1.1 : 0);
+    if (p.transformations.includes('cronenberg')) baseDmg *= 1.25;
+    if (p.synergy.greedCrown) baseDmg *= 1 + Math.min(0.9, Math.floor(p.coins / 10) * 0.22);
+    if (baseDmg > 14) baseDmg = 14 + Math.pow(baseDmg - 14, 0.78) * 1.45;
+    let baseFr = p.fireRate + (p.trinketId === 'tr_crab_claw' ? 0.85 : 0);
+    if (baseFr > 8.5) baseFr = 8.5 + Math.pow(baseFr - 8.5, 0.75) * 1.15;
+    baseFr = Math.max(0.9, Math.min(11.5, baseFr));
+
+    let synMult = 1;
+    if (p.synergy.tripleShot > 0) synMult += Math.min(2.2, p.synergy.tripleShot * 0.65);
+    if (p.synergy.vomitCannon) synMult += 0.75;
+    if (p.synergy.twinClaws) synMult += 0.35;
+    if (p.synergy.split) synMult *= 1.32;
+    if (p.synergy.explosive) synMult *= 1.28;
+    if (p.synergy.chainLightning) synMult *= 1.22;
+    if (p.synergy.pinealBurst) synMult *= 1.22;
+    if (p.synergy.shroomSpores) synMult *= 1.18;
+    if (p.synergy.acidBlotter) synMult *= 1.15;
+    if (p.synergy.timeLoopCrit) synMult *= 1.25;
+    if (p.synergy.quantumClone) synMult *= 1.3;
+    if (p.synergy.discoOrbital) synMult *= 1.15;
+    if (p.synergy.helperDrones > 0) synMult *= 1 + Math.min(0.6, p.synergy.helperDrones * 0.22);
+    if (p.weaponOverrides.includes('beam')) synMult *= 1.45;
+    if (p.weaponOverrides.includes('ring')) synMult *= 1.28;
+    if (p.weaponOverrides.includes('saw')) synMult *= 1.25;
+
+    const estDps = baseDmg * baseFr * synMult;
+    const dpsRatio = Math.max(1, estDps / 12.5);
+    const itemFloor = 1 + p.passiveIds.length * 0.24;
+    return Math.max(dpsRatio, itemFloor);
   }
 
   effectiveMoveSpeed(): number {
@@ -3245,7 +3291,7 @@ export class GameEngine {
       if (e.shieldOpenTimer && e.shieldOpenTimer > 0) e.shieldOpenTimer = Math.max(0, e.shieldOpenTimer - dt);
       if (e.vomitMouthTimer && e.vomitMouthTimer > 0) e.vomitMouthTimer = Math.max(0, e.vomitMouthTimer - dt);
       if (e.slamSweepTimer && e.slamSweepTimer > 0) e.slamSweepTimer = Math.max(0, e.slamSweepTimer - dt);
-      if (e.recentDamage && e.recentDamage > 0) e.recentDamage = Math.max(0, e.recentDamage - e.maxHp * 0.22 * dt);
+      if (e.recentDamage && e.recentDamage > 0) e.recentDamage = Math.max(0, e.recentDamage - e.maxHp * 0.18 * dt);
 
       // Parabolic jump Z-axis physics (Glibber-Rex & Head-Crab!)
       if (e.z > 0 || e.vz !== 0) {
@@ -3371,22 +3417,42 @@ export class GameEngine {
     invuln: number;
     grace: number;
   } {
+    const power = this.computePlayerBuildPower();
+    // Adaptive Multiverse Pushback: stronger powerup builds make enemies faster & deadlier too!
+    const pSpd = Math.min(0.24, Math.max(0, (power - 1.35) * 0.032));
+    const pBul = Math.min(0.26, Math.max(0, (power - 1.35) * 0.036));
+    const pLead = Math.min(0.08, Math.max(0, (power - 1.5) * 0.014));
+
     if (this.difficulty === 'chaos' || this.floor.loopCount > 0 || this.floor.dimension === 3) {
-      return { tier: 3, speed: 1.3, bullet: 1.42, lead: 0.22, invuln: 0.62, grace: 0.34 };
+      return {
+        tier: 3,
+        speed: 1.32 + pSpd,
+        bullet: 1.44 + pBul,
+        lead: Math.min(0.28, 0.22 + pLead),
+        invuln: 0.6,
+        grace: 0.34,
+      };
     }
     if (this.floor.dimension === 2) {
-      return { tier: 2, speed: 1.15, bullet: 1.24, lead: 0.15, invuln: 0.78, grace: 0.44 };
+      return {
+        tier: 2,
+        speed: 1.2 + pSpd,
+        bullet: 1.28 + pBul,
+        lead: Math.min(0.24, 0.16 + pLead),
+        invuln: 0.72,
+        grace: 0.42,
+      };
     }
-    // Dim 1 Normal: gentle ramp from Room 1 (dist 1) -> deeper rooms on floor 1!
+    // Dim 1 Normal: fair Room 1 opening, then ramps smoothly with room depth & picked-up powerups!
     const roomDist = Math.abs(this.room.gx) + Math.abs(this.room.gy);
-    const isOpening = roomDist <= 1 && this.room.type !== 'boss';
+    const isOpening = roomDist <= 1 && this.room.type !== 'boss' && power < 1.5;
     return {
       tier: 1,
-      speed: isOpening ? 0.94 : 1.02,
-      bullet: isOpening ? 1.0 : 1.08,
-      lead: isOpening ? 0.04 : 0.08,
-      invuln: 0.96,
-      grace: 0.56,
+      speed: (isOpening ? 1.02 : 1.1) + pSpd,
+      bullet: (isOpening ? 1.1 : 1.18) + pBul,
+      lead: Math.min(0.18, (isOpening ? 0.06 : 0.1) + pLead),
+      invuln: power >= 2.2 ? 0.78 : 0.88,
+      grace: 0.5,
     };
   }
 
@@ -5265,17 +5331,43 @@ export class GameEngine {
     }
 
     const def = ENEMY_DEFS[e.kind];
-    // v5.0 Soft-Boss-Armor: prevents 2-second insta-melts while keeping strong builds feeling awesome!
+    // v5.2 Anti-Instamelt Armor:
+    // - Bosses get strong Soft-Boss-Armor (floor 0.18x) + Phase-Gate Clamping at 66%/33% so OP combos NEVER skip boss phases!
+    // - Champions & Heavy Brutes get lighter Elite Armor (floor 0.36x) so point-blank shotgun bursts don't 1-frame delete them!
     let dmg = rawDmg;
+    const isHeavyElite =
+      Boolean(e.champion) ||
+      e.kind === 'poop_golem' ||
+      e.kind === 'puke_hydra' ||
+      e.kind === 'shield_guard' ||
+      e.kind === 'shredder_bot' ||
+      e.kind === 'clone_vex' ||
+      e.kind === 'lsd_eyeball' ||
+      e.kind === 'sarcasm_bot';
     if (def.isBoss && e.maxHp > 0) {
       const rec = e.recentDamage ?? 0;
-      const armorMult = Math.max(0.28, 1 / (1 + rec / (e.maxHp * 0.22)));
+      const armorMult = Math.max(0.18, 1 / (1 + rec / (e.maxHp * 0.14)));
+      dmg *= armorMult;
+      e.recentDamage = rec + dmg;
+    } else if (isHeavyElite && e.maxHp > 0) {
+      const rec = e.recentDamage ?? 0;
+      const armorMult = Math.max(0.36, 1 / (1 + rec / (e.maxHp * 0.35)));
       dmg *= armorMult;
       e.recentDamage = rec + dmg;
     }
 
     const prevHp = e.hp;
     e.hp -= dmg;
+    // Boss Phase-Gate Clamping: crossing 66% (Phase 1->2) or 33% (Phase 2->3) clamps excess single-hit overkill!
+    if (def.isBoss && e.kind !== 'boss_glibber' && e.kind !== 'boss_glibber_half' && e.maxHp > 0) {
+      const p2Gate = e.maxHp * 0.65;
+      const p3Gate = e.maxHp * 0.32;
+      if (e.phase === 1 && prevHp > p2Gate && e.hp < p2Gate) {
+        e.hp = p2Gate;
+      } else if (e.phase === 2 && prevHp > p3Gate && e.hp < p3Gate) {
+        e.hp = p3Gate;
+      }
+    }
     if (def.isBoss && e.maxHp > 0 && dmg > 0) {
       const prevChunk = Math.floor(((e.maxHp - Math.max(0, prevHp)) / e.maxHp) * 10);
       const nextChunk = Math.floor(((e.maxHp - Math.max(0, e.hp)) / e.maxHp) * 10);
@@ -5341,6 +5433,8 @@ export class GameEngine {
       const s2 = this.findSafeFloorPos(e.x + 28, e.y, 19, false);
       const h1 = spawnEnemyEntity('boss_glibber_half', s1.x, s1.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.45, splitHpMult);
       const h2 = spawnEnemyEntity('boss_glibber_half', s2.x, s2.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.45, splitHpMult);
+      this.scaleSpawnedEnemyToBuild(h1);
+      this.scaleSpawnedEnemyToBuild(h2);
       h1.phase = 2;
       h2.phase = 2;
       this.room.enemies.push(h1, h2);
@@ -6803,6 +6897,7 @@ export class GameEngine {
           this.lockRoomDoors();
           const wave1 = createWaveEnemies(this.floor.dimension, this.floor.loopCount, 1, p.x, p.y, this.difficulty, this.rng);
           for (const we of wave1) {
+            this.scaleSpawnedEnemyToBuild(we);
             we.spawnGrace = 1.0;
             this.wallPortals.push({ x: we.x, y: we.y, ttl: 1.0, maxTtl: 1.0, color: '#ff7e29' });
           }
@@ -7240,7 +7335,9 @@ export class GameEngine {
           }
         }
         const safe = found ? { x: sx, y: sy } : this.findSafeFloorPos(sx, sy, def.radius, Boolean(def.flying));
-        r.enemies.push(spawnEnemyEntity(kind, safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.85));
+        const riftEnemy = spawnEnemyEntity(kind, safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.85);
+        this.scaleSpawnedEnemyToBuild(riftEnemy);
+        r.enemies.push(riftEnemy);
         this.wallPortals.push({ x: safe.x, y: safe.y, ttl: 0.85, maxTtl: 0.85, color: '#8eff4a' });
         this.spawnBurst(safe.x, safe.y, '#8eff4a', 12, 115, 'spark');
       }
@@ -7252,9 +7349,9 @@ export class GameEngine {
 
     if (r.type === 'glitch' && r.glitchWave === 1 && r.enemies.length === 0) {
       r.glitchWave = 2;
-      r.enemies.push(
-        ...createWaveEnemies(this.floor.dimension, this.floor.loopCount, 2, this.player.x, this.player.y, this.difficulty, this.rng)
-      );
+      const wave2 = createWaveEnemies(this.floor.dimension, this.floor.loopCount, 2, this.player.x, this.player.y, this.difficulty, this.rng);
+      for (const we of wave2) this.scaleSpawnedEnemyToBuild(we);
+      r.enemies.push(...wave2);
       this.addFloatingText(ROOM_WIDTH * 0.5, 110, 'WELLE 2 / 2!', '#ff7e29', 1.3);
       this.audio.playDoorOpen();
       return;
@@ -7473,6 +7570,70 @@ export class GameEngine {
     }
   }
 
+  /**
+   * Scales an enemy's HP cleanly against the player's accumulated permanent build power
+   * so stacking 3-10 powerups still feels faster & flashier without 0.2s instamelts!
+   */
+  private scaleSpawnedEnemyToBuild(e: EnemyEntity): number {
+    const power = this.computePlayerBuildPower();
+    if (power <= 1.05) return 1;
+    const def = ENEMY_DEFS[e.kind];
+    const mult = def.isBoss
+      ? Math.min(4.2, Math.pow(power, 0.54))
+      : Math.min(6.0, Math.pow(power, 0.72));
+    const scaledMax = Math.max(e.maxHp, Math.round(e.maxHp * mult));
+    const ratio = e.maxHp > 0 ? e.hp / e.maxHp : 1;
+    e.maxHp = scaledMax;
+    e.hp = Math.max(1, Math.round(scaledMax * ratio));
+    return mult;
+  }
+
+  private scaleRoomToPlayerBuild(room: RoomData): void {
+    if (room.cleared || room.enemies.length === 0) return;
+    const power = this.computePlayerBuildPower();
+    if (power <= 1.08) return;
+
+    let maxAppliedMult = 1;
+    for (const e of room.enemies) {
+      const m = this.scaleSpawnedEnemyToBuild(e);
+      if (m > maxAppliedMult) maxAppliedMult = m;
+    }
+
+    // Dynamic Champion promotions when player build power climbs!
+    if (room.type !== 'boss' && power >= 2.0) {
+      const promoteBudget = power >= 4.5 ? 2 : 1;
+      const nonChamps = room.enemies.filter((e) => !e.champion && !ENEMY_DEFS[e.kind].isBoss);
+      const champPool: NonNullable<EnemyEntity['champion']>[] = ['red', 'cyan', 'green', 'violet', 'shadow'];
+      let promoted = 0;
+      for (const cand of nonChamps) {
+        if (promoted >= promoteBudget) break;
+        const champ = this.rng.pick(champPool);
+        cand.champion = champ;
+        const cMult = CHAMPION_INFO[champ].hpMult;
+        cand.maxHp = Math.round(cand.maxHp * cMult);
+        cand.hp = cand.maxHp;
+        cand.radius = Math.round(ENEMY_DEFS[cand.kind].radius * 1.15);
+        if (champ === 'cyan') cand.shieldHits = 3;
+        promoted++;
+      }
+    }
+
+    // Keep Boss HP bar totalMaxHp cleanly synchronized with adaptively scaled boss HP!
+    if (room.type === 'boss') {
+      room.bossTotalMaxHp = room.enemies.reduce((sum, b) => sum + (ENEMY_DEFS[b.kind].isBoss ? b.maxHp : 0), 0);
+    }
+
+    if (maxAppliedMult >= 1.55) {
+      this.addFloatingText(
+        ROOM_WIDTH * 0.5,
+        104,
+        `⚡ MULTIVERSUM KONTERT ×${maxAppliedMult.toFixed(1).replace('.', ',')}!`,
+        '#ff47d1',
+        1.08
+      );
+    }
+  }
+
   private enterAdjacentRoom(dir: Dir, targetKey: string): void {
     const prevRoom = this.room;
     const nextRoom = this.floor.rooms[targetKey];
@@ -7487,8 +7648,12 @@ export class GameEngine {
       if (nextRoom.cleared) backDoor.open = true;
     }
 
+    const wasVisited = nextRoom.visited;
     this.currentRoomKey = targetKey;
     nextRoom.visited = true;
+    if (!wasVisited && !nextRoom.cleared && nextRoom.enemies.length > 0) {
+      this.scaleRoomToPlayerBuild(nextRoom);
+    }
     this.player.roomDamageBoost = 0;
     this.player.blinkActiveTimer = 0;
     this.player.vx = 0;

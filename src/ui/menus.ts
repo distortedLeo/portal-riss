@@ -703,8 +703,8 @@ export class MenuController {
       <div class="title-screen">
         <div class="hero-portal-wrap">${HERO_PORTAL_SVG}</div>
         <h1 class="game-logo">PORTAL-RISS</h1>
-        <div class="version-pill">v5.1 · STUFEN-TRIP · 1000µg FIEBERTRAUM</div>
-        <p class="game-tagline">STARTET NORMAL · ESKALIERT BIS ELDEN-RING-HÄRTE</p>
+        <div class="version-pill">v5.2 · ADAPTIVER STUFEN-TRIP · 1000µg</div>
+        <p class="game-tagline">WÄCHST MIT DEINEM BUILD · ESKALIERT BIS ELDEN RING</p>
         <div class="speech-bubble">${quote}</div>
 
         <div class="menu-stack">

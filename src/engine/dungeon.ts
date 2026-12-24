@@ -603,26 +603,26 @@ function populateCombatRoom(
     }
   }
 
-  // v5.1 Step-by-Step Difficulty Curve: Normal start in Dim 1 -> Escalation in Dim 2 -> Full Elden Ring in Dim 3 / Chaos!
+  // v5.2 Step-by-Step + Adaptive Curve: Crisp Dim 1 start -> Spicy Dim 2 -> Brutal Dim 3 Elden Ring!
   const theme = DIMENSION_THEMES[dimension];
   const isRoom1Dim1 = dimension === 1 && Math.abs(room.gx) + Math.abs(room.gy) === 1;
   const isInstantElden = difficulty === 'chaos' || loopCount > 0;
   const rawBudget =
-    (dimension === 1 ? (isInstantElden ? 12.2 : 7.6) : dimension === 2 ? 13.8 : 20.5) +
-    Math.min(dimension === 1 ? 4.2 : 6.0, distFromStart * (dimension === 1 ? 1.15 : 1.4)) +
-    loopCount * 4.6 +
-    (difficulty === 'chaos' ? 4.6 : 0);
-  const baseBudget = isRoom1Dim1 && !isInstantElden ? rawBudget * 0.76 : rawBudget;
+    (dimension === 1 ? (isInstantElden ? 13.0 : 9.4) : dimension === 2 ? 15.8 : 22.0) +
+    Math.min(dimension === 1 ? 4.8 : 6.4, distFromStart * (dimension === 1 ? 1.3 : 1.45)) +
+    loopCount * 4.8 +
+    (difficulty === 'chaos' ? 4.8 : 0);
+  const baseBudget = isRoom1Dim1 && !isInstantElden ? rawBudget * 0.82 : rawBudget;
 
-  // Step-by-step enemy HP multiplier & spawnGrace per dimension + room depth!
+  // Step-by-step enemy HP multiplier & spawnGrace per dimension + room depth (adaptively scaled further on entry by player build power!)
   const roomHpMult = isInstantElden
-    ? 1.0
+    ? 1.08
     : dimension === 1
-      ? 0.56 + Math.min(0.14, distFromStart * 0.045)
+      ? 0.72 + Math.min(0.16, distFromStart * 0.05)
       : dimension === 2
-        ? 0.84 + Math.min(0.12, distFromStart * 0.035)
-        : 1.04 + Math.min(0.1, distFromStart * 0.03);
-  const roomSpawnGrace = isInstantElden ? 0.34 : dimension === 1 ? 0.56 : dimension === 2 ? 0.44 : 0.34;
+        ? 0.98 + Math.min(0.14, distFromStart * 0.04)
+        : 1.14 + Math.min(0.12, distFromStart * 0.035);
+  const roomSpawnGrace = isInstantElden ? 0.34 : dimension === 1 ? 0.5 : dimension === 2 ? 0.42 : 0.34;
 
   const doorPoints = [
     { x: DOOR_COL * TILE_SIZE + 20, y: TILE_SIZE + 20 },
@@ -650,7 +650,7 @@ function populateCombatRoom(
       ? 0
       : Math.min(
           0.78,
-          (dimension === 1 ? (isInstantElden ? 0.28 : 0.08) : dimension === 2 ? 0.24 : 0.45) +
+          (dimension === 1 ? (isInstantElden ? 0.3 : 0.14) : dimension === 2 ? 0.3 : 0.48) +
             loopCount * 0.1 +
             (difficulty === 'chaos' ? 0.2 : 0)
         );
@@ -661,8 +661,8 @@ function populateCombatRoom(
   let spotIdx = 0;
   let attempts = 0;
   const maxEnemies = isRoom1Dim1 && !isInstantElden
-    ? 3
-    : Math.min(10, (dimension === 1 ? 5 : dimension === 2 ? 7 : 9) + Math.min(2, loopCount) + (difficulty === 'chaos' ? 1 : 0));
+    ? 4
+    : Math.min(11, (dimension === 1 ? 6 : dimension === 2 ? 8 : 10) + Math.min(2, loopCount) + (difficulty === 'chaos' ? 1 : 0));
 
   while (budgetLeft >= 1.5 && room.enemies.length < maxEnemies && spotIdx < floorSpots.length && attempts < 34) {
     attempts++;
@@ -679,17 +679,17 @@ function populateCombatRoom(
           ? 2
           : 3;
     if ((typeCounts[kind] ?? 0) >= cap) continue;
-    if (def.dangerCost > budgetLeft + 0.5 && room.enemies.length >= (dimension === 1 ? 2 : 4)) continue;
+    if (def.dangerCost > budgetLeft + 0.5 && room.enemies.length >= (dimension === 1 ? 3 : 4)) continue;
 
     const spot = floorSpots[spotIdx++];
     const champion = rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
     room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion, roomSpawnGrace, roomHpMult));
     typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
-    budgetLeft -= def.dangerCost + (champion ? 0.9 : 0);
+    budgetLeft -= def.dangerCost + (champion ? 0.85 : 0);
   }
 
-  // Smooth enemy floor: 2-3 in Dim 1 Room 1, 3 in Dim 1, 4+ in Dim 2/3!
-  const minEnemies = isRoom1Dim1 && !isInstantElden ? 2 : dimension === 1 && !isInstantElden ? 3 : 4;
+  // Smooth enemy floor: 3 in Dim 1 Room 1, 4 in Dim 1+, 4+ everywhere else!
+  const minEnemies = isRoom1Dim1 && !isInstantElden ? 3 : 4;
   while (room.enemies.length < minEnemies && spotIdx < floorSpots.length) {
     const spot = floorSpots[spotIdx++];
     const fallbackPool =
@@ -709,10 +709,10 @@ function populateCombatRoom(
     isRoom1Dim1 && !isInstantElden
       ? 0
       : dimension === 1
-        ? isInstantElden ? 0.38 : 0.14
+        ? isInstantElden ? 0.42 : 0.24
         : dimension === 2
-          ? 0.32
-          : 0.52;
+          ? 0.4
+          : 0.56;
   if (distFromStart >= 1 && riftChance > 0 && rng.chance(riftChance)) {
     room.reinforcementPending = true;
   }
@@ -1519,9 +1519,9 @@ export function generateFloor(
           room.propHp[`${bc},${br}`] = 9;
         }
       }
-      // Spawn boss dead-center with generous 0.85s grace period & step-by-step HP scaling (Dim 1 fair -> Dim 2 hard -> Dim 3 ANDRE full Elden Ring!)
+      // Spawn boss dead-center with generous 0.85s grace period & step-by-step HP scaling (adaptively scaled further on entry by player build!)
       const bossHpMult =
-        difficulty === 'chaos' || loopCount > 0 ? 1.0 : dimension === 1 ? 0.68 : dimension === 2 ? 0.88 : 1.0;
+        difficulty === 'chaos' || loopCount > 0 ? 1.08 : dimension === 1 ? 0.82 : dimension === 2 ? 0.95 : 1.05;
       const boss = spawnEnemyEntity(bossKind, 5.5 * TILE_SIZE, 6.2 * TILE_SIZE, loopCount, rng, difficulty, undefined, 0.85, bossHpMult);
       room.enemies.push(boss);
       room.bossTotalMaxHp = boss.maxHp;
@@ -1794,10 +1794,10 @@ export function spawnRoomReward(
 ): void {
   const roll = rng.next();
   let kind: PickupEntity['kind'];
-  // v5.1 Step-by-step heart economy: forgiving 24% in Dim 1 -> 16% in Dim 2 -> Souls-scarce 10% in Dim 3!
-  const heartTop = dimension === 1 ? 0.56 : dimension === 2 ? 0.48 : 0.42;
+  // v5.2 Balanced heart economy: 18% Dim 1 -> 14% Dim 2 -> Souls-scarce 10% Dim 3!
+  const heartTop = dimension === 1 ? 0.5 : dimension === 2 ? 0.46 : 0.42;
   if (roll < 0.32) kind = rng.chance(0.18 + luck * 0.02) ? 'coin_5' : 'coin';
-  else if (roll < heartTop) kind = rng.chance(dimension === 1 ? 0.55 : 0.4) ? 'heart_full' : 'heart_half';
+  else if (roll < heartTop) kind = rng.chance(dimension === 1 ? 0.48 : 0.36) ? 'heart_full' : 'heart_half';
   else if (roll < heartTop + 0.14) kind = 'bomb';
   else if (roll < heartTop + 0.26) kind = 'key';
   else if (roll < heartTop + 0.34) kind = 'battery';
