@@ -672,7 +672,7 @@ export const PASSIVE_ITEMS: PassiveItemDef[] = [
     synergy: { greedCrown: true },
     pactCostHearts: 1,
     cursedTradeoff: true,
-    proText: '+10◉ sofort, +1 Glück & +30 % DMG pro 10◉ (bis +120 %!)',
+    proText: '+10◉ sofort, +1 Glück & +22 % DMG pro 10◉ (max +90 %)',
     conText: 'Bei jedem Treffer fliegen bis zu 5◉ weg!',
     doseUg: 240,
   },
@@ -855,7 +855,7 @@ export const ACTIVE_ITEMS: ActiveItemDef[] = [
     id: 'vex_flask',
     name: 'Vex’ Kosmo-Flachmann',
     shortName: 'FLASCHE',
-    subtitle: '5 Sek. Rausch: +45 % DMG & +45 % Feuerrate (+ Burp!)',
+    subtitle: '5 Sek. Rausch: +32 % DMG & +28 % Feuerrate (+ Burp!)',
     quote: '„Medizinischer Kosmo-Sirup, *burp*, frag meinen interdimensionalen Apotheker!“',
     iconKey: 'lean_cup',
     color: '#46e83a',
@@ -1201,7 +1201,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'ach_transform', name: '1000µg Endstadium', desc: 'Löse eine 3-Substanz-Überdosis aus', iconKey: 'dna' },
   { id: 'ach_synergy_6', name: 'Synergie-Fiebertraum', desc: 'Trage 6+ Space-Substanzen in einem Run', iconKey: 'beam' },
   { id: 'ach_loop', name: 'Riss-Süchtig', desc: 'Betrete den Endlos-Loop (+1)', iconKey: 'clock' },
-  { id: 'ach_chaos_win', name: 'Elden-Trip-Legende', desc: 'Gewinne einen Run auf CHAOS-HARD', iconKey: 'crown' },
+  { id: 'ach_chaos_win', name: 'Elden-Trip-Legende', desc: 'Gewinne einen Run auf SOFORT ELDEN (2000µg)', iconKey: 'crown' },
   { id: 'ach_counter_blink', name: 'Elden-Konter', desc: 'Pariere erfolgreich ein feindliches Projektil per Blink', iconKey: 'blink' },
 ];
 

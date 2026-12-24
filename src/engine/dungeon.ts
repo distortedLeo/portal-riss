@@ -378,6 +378,166 @@ function clearDoorCorridors(tiles: TileType[][], propHp: Record<string, number>)
   }
 }
 
+const SOLID_GROUND_TILES: ReadonlySet<TileType> = new Set<TileType>([
+  'wall',
+  'rock',
+  'tinted_rock',
+  'barrel',
+  'crate',
+  'slime_pile',
+  'pit',
+]);
+
+function isSolidGroundTile(tiles: TileType[][], col: number, row: number): boolean {
+  if (row <= 0 || row >= ROOM_ROWS - 1 || col <= 0 || col >= ROOM_COLS - 1) return true;
+  return SOLID_GROUND_TILES.has(tiles[row][col]);
+}
+
+function isSpotClearForRadius(tiles: TileType[][], x: number, y: number, r: number): boolean {
+  const minC = Math.floor((x - r) / TILE_SIZE);
+  const maxC = Math.floor((x + r) / TILE_SIZE);
+  const minR = Math.floor((y - r) / TILE_SIZE);
+  const maxR = Math.floor((y + r) / TILE_SIZE);
+  for (let row = minR; row <= maxR; row++) {
+    for (let col = minC; col <= maxC; col++) {
+      if (isSolidGroundTile(tiles, col, row)) {
+        const rx = Math.max(col * TILE_SIZE, Math.min(x, (col + 1) * TILE_SIZE));
+        const ry = Math.max(row * TILE_SIZE, Math.min(y, (row + 1) * TILE_SIZE));
+        if (Math.hypot(x - rx, y - ry) < r) return false;
+      }
+    }
+  }
+  return true;
+}
+
+function minSolidTileDist(tiles: TileType[][], x: number, y: number): number {
+  let minDist = Infinity;
+  const cx = Math.floor(x / TILE_SIZE);
+  const cy = Math.floor(y / TILE_SIZE);
+  for (let row = Math.max(0, cy - 2); row <= Math.min(ROOM_ROWS - 1, cy + 2); row++) {
+    for (let col = Math.max(0, cx - 2); col <= Math.min(ROOM_COLS - 1, cx + 2); col++) {
+      if (isSolidGroundTile(tiles, col, row)) {
+        const rx = Math.max(col * TILE_SIZE, Math.min(x, (col + 1) * TILE_SIZE));
+        const ry = Math.max(row * TILE_SIZE, Math.min(y, (row + 1) * TILE_SIZE));
+        const d = Math.hypot(x - rx, y - ry);
+        if (d < minDist) minDist = d;
+      }
+    }
+  }
+  return minDist;
+}
+
+const SPAWN_NUDGE_OFFSETS: ReadonlyArray<readonly [number, number]> = [
+  [0, -6],
+  [0, 6],
+  [-6, 0],
+  [6, 0],
+  [-6, -6],
+  [6, -6],
+  [-6, 6],
+  [6, 6],
+];
+
+function pickClearSpawnSpot(
+  tiles: TileType[][],
+  spots: Array<{ x: number; y: number }>,
+  spotIdx: number,
+  radius: number,
+  flying: boolean
+): { x: number; y: number } {
+  if (flying) return spots[spotIdx];
+
+  // Prefer the first remaining spot that fits the full spawned radius without touching any solid ground tile.
+  for (let i = spotIdx; i < spots.length; i++) {
+    if (isSpotClearForRadius(tiles, spots[i].x, spots[i].y, radius)) {
+      if (i !== spotIdx) {
+        const tmp = spots[spotIdx];
+        spots[spotIdx] = spots[i];
+        spots[i] = tmp;
+      }
+      return spots[spotIdx];
+    }
+  }
+
+  // Fallback 1: try slight off-center nudges on remaining candidate spots (keeps doorway & vortex exclusions intact).
+  const pad = TILE_SIZE + radius + 1;
+  for (let i = spotIdx; i < spots.length; i++) {
+    for (const [ox, oy] of SPAWN_NUDGE_OFFSETS) {
+      const tx = Math.max(pad, Math.min(ROOM_WIDTH - pad, spots[i].x + ox));
+      const ty = Math.max(pad, Math.min(ROOM_HEIGHT - pad, spots[i].y + oy));
+      if (isSpotClearForRadius(tiles, tx, ty, radius)) {
+        if (i !== spotIdx) {
+          const tmp = spots[spotIdx];
+          spots[spotIdx] = spots[i];
+          spots[i] = tmp;
+        }
+        return { x: tx, y: ty };
+      }
+    }
+  }
+
+  // Fallback 2: room center if completely clear for radius.
+  const centerX = ROOM_WIDTH * 0.5;
+  const centerY = ROOM_HEIGHT * 0.5;
+  if (isSpotClearForRadius(tiles, centerX, centerY, radius)) {
+    return { x: centerX, y: centerY };
+  }
+
+  // Fallback 3: pick the remaining spot with maximum clearance to any solid ground tile.
+  let bestIdx = spotIdx;
+  let bestDist = -1;
+  for (let i = spotIdx; i < spots.length; i++) {
+    const d = minSolidTileDist(tiles, spots[i].x, spots[i].y);
+    if (d > bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+  if (bestIdx !== spotIdx) {
+    const tmp = spots[spotIdx];
+    spots[spotIdx] = spots[bestIdx];
+    spots[bestIdx] = tmp;
+  }
+  return spots[spotIdx];
+}
+
+function findSafePickupPos(tiles: TileType[][], x: number, y: number, r = 10): { x: number; y: number } {
+  const pad = TILE_SIZE + r + 2;
+  const cx = Math.max(pad, Math.min(ROOM_WIDTH - pad, x));
+  const cy = Math.max(pad, Math.min(ROOM_HEIGHT - pad, y));
+  if (isSpotClearForRadius(tiles, cx, cy, r)) return { x: cx, y: cy };
+
+  // Concentric spiral/ring search around desired position
+  for (let rad = 12; rad <= 160; rad += 12) {
+    for (let k = 0; k < 12; k++) {
+      const a = (k * Math.PI * 2) / 12;
+      const tx = Math.max(pad, Math.min(ROOM_WIDTH - pad, cx + Math.cos(a) * rad));
+      const ty = Math.max(pad, Math.min(ROOM_HEIGHT - pad, cy + Math.sin(a) * rad));
+      if (isSpotClearForRadius(tiles, tx, ty, r)) return { x: tx, y: ty };
+    }
+  }
+
+  // Fallback: nearest clear walkable interior tile center in the room
+  let bestClear: { x: number; y: number; dist: number } | null = null;
+  let bestWalkable: { x: number; y: number; dist: number } | null = null;
+  for (let row = 1; row <= ROOM_ROWS - 2; row++) {
+    for (let col = 1; col <= ROOM_COLS - 2; col++) {
+      if (isSolidGroundTile(tiles, col, row)) continue;
+      const tx = col * TILE_SIZE + TILE_SIZE * 0.5;
+      const ty = row * TILE_SIZE + TILE_SIZE * 0.5;
+      const dist = Math.hypot(tx - cx, ty - cy);
+      if (isSpotClearForRadius(tiles, tx, ty, r)) {
+        if (!bestClear || dist < bestClear.dist) bestClear = { x: tx, y: ty, dist };
+      } else if (!bestWalkable || dist < bestWalkable.dist) {
+        bestWalkable = { x: tx, y: ty, dist };
+      }
+    }
+  }
+  if (bestClear) return { x: bestClear.x, y: bestClear.y };
+  if (bestWalkable) return { x: bestWalkable.x, y: bestWalkable.y };
+  return { x: ROOM_WIDTH * 0.5, y: ROOM_HEIGHT * 0.5 };
+}
+
 export function spawnEnemyEntity(
   kind: EnemyKind,
   x: number,
@@ -386,7 +546,7 @@ export function spawnEnemyEntity(
   rng: SeededRng,
   difficulty: DifficultyMode = 'normal',
   champion?: ChampionKind,
-  spawnGrace = 0.42,
+  spawnGrace?: number,
   hpMult = 1
 ): EnemyEntity {
   const def = ENEMY_DEFS[kind];
@@ -413,7 +573,7 @@ export function spawnEnemyEntity(
     shieldHits: champion === 'cyan' ? 3 : kind === 'boss_hydra' ? 4 : undefined,
     radius: champion ? Math.round(def.radius * 1.15) : def.radius,
     facing: rng.float(0, Math.PI * 2),
-    spawnGrace: def.isBoss ? 0.85 : spawnGrace,
+    spawnGrace: spawnGrace ?? (def.isBoss ? 0.85 : 0.45),
     stateTimer: rng.float(0.45, 1.15),
     attackCooldown: def.isBoss ? 1.05 : rng.float(0.75, 1.45),
     telegraphTimer: 0,
@@ -429,6 +589,8 @@ export function spawnEnemyEntity(
     shieldOpenTimer: 0,
     shieldBlockHits: 0,
     recentDamage: 0,
+    goldDropsLeft: champion === 'gold' ? 4 : undefined,
+    goldDropCooldown: 0,
     animSeed: rng.float(0, 100),
   };
 }
@@ -681,8 +843,10 @@ function populateCombatRoom(
     if ((typeCounts[kind] ?? 0) >= cap) continue;
     if (def.dangerCost > budgetLeft + 0.5 && room.enemies.length >= (dimension === 1 ? 3 : 4)) continue;
 
-    const spot = floorSpots[spotIdx++];
     const champion = rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
+    const spawnRadius = champion ? Math.round(def.radius * 1.15) : def.radius;
+    const spot = pickClearSpawnSpot(room.tiles, floorSpots, spotIdx, spawnRadius, Boolean(def.flying));
+    spotIdx++;
     room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion, roomSpawnGrace, roomHpMult));
     typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
     budgetLeft -= def.dangerCost + (champion ? 0.85 : 0);
@@ -691,7 +855,6 @@ function populateCombatRoom(
   // Smooth enemy floor: 3 in Dim 1 Room 1, 4 in Dim 1+, 4+ everywhere else!
   const minEnemies = isRoom1Dim1 && !isInstantElden ? 3 : 4;
   while (room.enemies.length < minEnemies && spotIdx < floorSpots.length) {
-    const spot = floorSpots[spotIdx++];
     const fallbackPool =
       isRoom1Dim1 && !isInstantElden
         ? theme.enemyPool.filter((k) => k !== 'slime_hive' && k !== 'poop_golem' && k !== 'puke_hydra')
@@ -699,7 +862,11 @@ function populateCombatRoom(
           ? theme.enemyPool.filter((k) => k !== 'slime_hive')
           : theme.enemyPool;
     const kind = rng.pick(fallbackPool.length > 0 ? fallbackPool : theme.enemyPool);
+    const def = ENEMY_DEFS[kind];
     const champion = rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
+    const spawnRadius = champion ? Math.round(def.radius * 1.15) : def.radius;
+    const spot = pickClearSpawnSpot(room.tiles, floorSpots, spotIdx, spawnRadius, Boolean(def.flying));
+    spotIdx++;
     room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion, roomSpawnGrace, roomHpMult));
     typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
   }
@@ -802,16 +969,22 @@ function populateWarpArena(
     const kind = rng.pick(theme.enemyPool);
     const cap = kind === 'slime_hive' && dimension === 1 ? 1 : 2;
     if ((typeCounts[kind] ?? 0) >= cap) continue;
-    const spot = arenaSpots[spotIdx++];
+    const def = ENEMY_DEFS[kind];
     const champion = rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
+    const spawnRadius = champion ? Math.round(def.radius * 1.15) : def.radius;
+    const spot = pickClearSpawnSpot(room.tiles, arenaSpots, spotIdx, spawnRadius, Boolean(def.flying));
+    spotIdx++;
     room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion, warpGrace, warpHpMult));
     typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
   }
 
   while (room.enemies.length < minWarp && spotIdx < arenaSpots.length) {
-    const spot = arenaSpots[spotIdx++];
     const kind = rng.pick(theme.enemyPool);
+    const def = ENEMY_DEFS[kind];
     const champion = rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
+    const spawnRadius = champion ? Math.round(def.radius * 1.15) : def.radius;
+    const spot = pickClearSpawnSpot(room.tiles, arenaSpots, spotIdx, spawnRadius, Boolean(def.flying));
+    spotIdx++;
     room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion, warpGrace, warpHpMult));
   }
 }
@@ -1230,12 +1403,13 @@ export function generateFloor(
         });
       }
     } else if (type === 'shop') {
-      // v5.0 Black-Market Apothecary: Blorg behind counter at (2.8, 3.0), machines at x=6.8 & x=8.5 so North door (x=5.5) stays 100% wide open!
+      // v5.3 Black-Market Apothecary: Blorg behind counter at (2.35, 2.85), reroll top-right (344, 126) & drug_sampler lower-left (124, 368)
+      // Separated by 327px (>> 176px bomb double-hit span) while keeping all 4 doorway buffers wide open!
       room.machines.push(
         {
           id: allocEntityId(),
           kind: 'reroll',
-          x: 8.5 * TILE_SIZE,
+          x: 8.6 * TILE_SIZE,
           y: 3.15 * TILE_SIZE,
           cost: 4,
           uses: 0,
@@ -1245,8 +1419,8 @@ export function generateFloor(
         {
           id: allocEntityId(),
           kind: 'drug_sampler',
-          x: 6.8 * TILE_SIZE,
-          y: 3.15 * TILE_SIZE,
+          x: 3.1 * TILE_SIZE,
+          y: 9.2 * TILE_SIZE,
           cost: 0,
           uses: 0,
           broken: false,
@@ -1270,6 +1444,7 @@ export function generateFloor(
         itemKind: shopItem.itemKind,
         itemId: shopItem.itemId,
         priceCoins: shopItemPrice,
+        isCursedSlot: false,
         taken: false,
       });
 
@@ -1284,11 +1459,12 @@ export function generateFloor(
         itemId: blackMarketItem.itemId,
         priceCoins: isBloodDeal ? undefined : 9,
         priceHearts: isBloodDeal ? 1 : undefined,
+        isCursedSlot: true,
         taken: false,
       });
 
-      // 3 Curated Street-Dealer Pickups cleanly spaced on the right half
-      const pickupXs = [6.25, 7.5, 8.75];
+      // 3 Curated Street-Dealer Pickups cleanly spaced along y = 8.0 * TILE_SIZE (clear of East/South door buffers & funnel magnet!)
+      const pickupXs = [5.5, 6.6, 7.7];
       const shopPickups: Array<{ kind: PickupEntity['kind']; price: number; chipId?: string; trinketId?: string }> = [
         { kind: 'heart_full', price: 4 },
         { kind: 'shield_heart', price: 6 },
@@ -1301,7 +1477,7 @@ export function generateFloor(
           id: allocEntityId(),
           kind: sp.kind,
           x: pickupXs[idx] * TILE_SIZE,
-          y: 6.5 * TILE_SIZE,
+          y: 8.0 * TILE_SIZE,
           vx: 0,
           vy: 0,
           price: sp.price,
@@ -1672,7 +1848,12 @@ export function rerollRoomPedestals(
   unlockedAchievements: string[] = [],
   luck = 0
 ): boolean {
-  const activePedestals = room.pedestals.filter((p) => !p.taken);
+  const activePedestals = room.pedestals.filter(
+    (p) =>
+      !p.taken &&
+      !p.isDroppedActive &&
+      !(room.type === 'shop' && Boolean(p.alreadyScored) && !p.priceCoins && !p.priceHearts)
+  );
   const paidPickups = room.type === 'shop' ? room.pickups.filter((pk) => Boolean(pk.price && pk.price > 0)) : [];
   if (activePedestals.length === 0 && paidPickups.length === 0) return false;
 
@@ -1692,7 +1873,7 @@ export function rerollRoomPedestals(
   for (const ped of activePedestals) {
     const isShopCursedSlot =
       room.type === 'shop' &&
-      (Boolean(ped.priceHearts) || CURSED_PASSIVE_IDS.includes(ped.itemId) || ped.x > 3.5 * TILE_SIZE);
+      Boolean(ped.isCursedSlot || ped.priceHearts || ped.x > 3.5 * TILE_SIZE);
     const rolled =
       room.type === 'mutation_lab' || isShopCursedSlot
         ? rollCursedTradeoffItem(rng, usedItemIds, unlockedAchievements, luck)
@@ -1702,6 +1883,7 @@ export function rerollRoomPedestals(
     ped.itemKind = rolled.itemKind;
     ped.itemId = rolled.itemId;
     ped.storedCharge = undefined;
+    ped.alreadyScored = false;
     // Properly update pact heart cost when rerolling inside Pact room (preserving shop pricing untouched!)
     if (room.type === 'pact') {
       const def = PASSIVE_ITEMS.find((x) => x.id === rolled.itemId);
@@ -1805,11 +1987,15 @@ export function spawnRoomReward(
   else if (roll < 0.97) kind = 'trinket';
   else kind = 'chest_normal';
 
+  const rawX = Math.max(TILE_SIZE + 20, Math.min((ROOM_COLS - 1) * TILE_SIZE - 20, x + rng.float(-16, 16)));
+  const rawY = Math.max(TILE_SIZE + 20, Math.min((ROOM_ROWS - 1) * TILE_SIZE - 20, y + rng.float(-16, 16)));
+  const safePos = findSafePickupPos(room.tiles, rawX, rawY, 10);
+
   room.pickups.push({
     id: allocEntityId(),
     kind,
-    x: Math.max(TILE_SIZE + 20, Math.min((ROOM_COLS - 1) * TILE_SIZE - 20, x + rng.float(-16, 16))),
-    y: Math.max(TILE_SIZE + 20, Math.min((ROOM_ROWS - 1) * TILE_SIZE - 20, y + rng.float(-16, 16))),
+    x: safePos.x,
+    y: safePos.y,
     vx: rng.float(-35, 35),
     vy: rng.float(-35, 35),
     chipId: kind === 'chip' ? rng.pick(CHIPS).id : undefined,

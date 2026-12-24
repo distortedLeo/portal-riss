@@ -530,7 +530,7 @@ export class AudioEngine {
 
   playSquelch(pitch = 1): void {
     if (!this.throttle('squelch', 45)) return;
-    if (!this.ctx || !this.sfxGain || !this.settings.sfxEnabled) return;
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running' || !this.settings.sfxEnabled) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const filt = this.ctx.createBiquadFilter();
@@ -561,7 +561,7 @@ export class AudioEngine {
    * Signature Cartoon Sci-Fi *BURP* for Prof. Vex's Flask & Gurk-Vex (Agent 8)!
    */
   playBurp(): void {
-    if (!this.ctx || !this.sfxGain || !this.settings.sfxEnabled) return;
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running' || !this.settings.sfxEnabled) return;
     const now = this.ctx.currentTime;
     const carrier = this.ctx.createOscillator();
     const mod = this.ctx.createOscillator();
@@ -623,12 +623,6 @@ export class AudioEngine {
     this.sTone(560, 1320, 0.09, 'triangle', 0.065);
     this.sNoise(0.12, 0.06, 1800, 'bandpass');
     this.vibrate(14);
-  }
-
-  playCounterBlink(): void {
-    this.sTone(523.25, 1046.5, 0.12, 'triangle', 0.14);
-    this.sTone(783.99, 1567.98, 0.16, 'sine', 0.11, undefined, 0.05);
-    this.vibrate([15, 15, 25]);
   }
 
   playPortalWarp(): void {

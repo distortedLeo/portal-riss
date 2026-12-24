@@ -124,7 +124,15 @@ export function loadRunSnapshot(): SavedRunSnapshot | null {
     ) {
       return null;
     }
-    return parsed;
+    return {
+      ...parsed,
+      usedItemIds: Array.isArray(parsed.usedItemIds) ? parsed.usedItemIds : [],
+      declinedPactFloors:
+        typeof parsed.declinedPactFloors === 'number' && Number.isFinite(parsed.declinedPactFloors)
+          ? parsed.declinedPactFloors
+          : 0,
+      tookDamageInBossRoom: Boolean(parsed.tookDamageInBossRoom),
+    };
   } catch {
     return null;
   }

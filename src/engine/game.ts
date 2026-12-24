@@ -346,6 +346,8 @@ export class GameEngine {
     this.vomitSfxTimer = 0;
     this.rustBorrowWarnTimer = 0;
     this.monsoonTimer = 2.4;
+    this.comboCount = 0;
+    this.comboTimer = 0;
     this.pendingCloneShots = [];
     this.lockedTargetId = null;
     this.manualFocusId = null;
@@ -500,6 +502,8 @@ export class GameEngine {
       recordSeenItem(this.meta, cdef.startActiveId);
     }
     for (const pid of cdef.startPassiveIds) {
+      this.usedItemIds.add(pid);
+      recordSeenItem(this.meta, pid);
       this.applyPassiveItem(pid, true);
     }
 
@@ -549,11 +553,13 @@ export class GameEngine {
     this.difficulty = snap.difficulty ?? 'normal';
     this.rival = snap.rival ?? null;
     this.declinedPactFloors = snap.declinedPactFloors ?? 0;
+    this.tookDamageInBossRoom = Boolean(snap.tookDamageInBossRoom);
     this.rng = new SeededRng(snap.rngState);
     this.score = snap.score;
     this.elapsedSec = snap.elapsedSec;
     this.kills = snap.kills;
     this.player = snap.player;
+    this.player.synergy = { ...defaultSynergy(), ...this.player.synergy };
     this.floor = snap.floor;
     this.currentRoomKey = snap.currentRoomKey;
     this.usedItemIds = new Set(snap.usedItemIds);
@@ -571,6 +577,9 @@ export class GameEngine {
     this.player.spaceTripTimer = Number.isFinite(this.player.spaceTripTimer) ? this.player.spaceTripTimer : 0;
     this.player.tripDoseUg = Number.isFinite(this.player.tripDoseUg) ? this.player.tripDoseUg : 150;
     this.player.parryBuffTimer = Number.isFinite(this.player.parryBuffTimer) ? this.player.parryBuffTimer : 0;
+    if (this.player.onlyShieldHearts && this.player.synergy.glassGod) {
+      this.player.shieldHearts = Math.min(this.player.shieldHearts, 4);
+    }
     if (!Number.isFinite(this.player.x) || !Number.isFinite(this.player.y) || this.collidesTile(this.player.x, this.player.y, this.player.radius, this.player.synergy.flying)) {
       const safe = this.findSafeFloorPos(
         Number.isFinite(this.player.x) ? this.player.x : ROOM_WIDTH * 0.5,
@@ -751,6 +760,7 @@ export class GameEngine {
       floor: this.floor,
       usedItemIds: Array.from(this.usedItemIds),
       declinedPactFloors: this.declinedPactFloors,
+      tookDamageInBossRoom: this.tookDamageInBossRoom,
     };
     saveRunSnapshot(snap);
   }
@@ -769,8 +779,8 @@ export class GameEngine {
     let best: EnemyEntity | null = null;
     let bestD = Infinity;
     for (const e of this.room.enemies) {
-      if (e.burrowed || e.dyingFuse) continue;
-      const d = Math.hypot(e.x - wx, e.y - wy);
+      if (e.burrowed || e.dyingFuse || e.z > 24) continue;
+      const d = Math.hypot(e.x - wx, e.y - e.z - wy);
       if (d <= e.radius + 32 && d < bestD) {
         bestD = d;
         best = e;
@@ -982,8 +992,27 @@ export class GameEngine {
     }
   }
 
+  private maxShieldHearts(): number {
+    return this.player.onlyShieldHearts && this.player.synergy.glassGod ? 4 : 12;
+  }
+
+  private applyEnemyCC(e: EnemyEntity, kind: 'stun' | 'freeze', duration: number): boolean {
+    const isBoss = Boolean(ENEMY_DEFS[e.kind].isBoss);
+    if (isBoss) {
+      if ((e.ccImmuneTimer ?? 0) > 0) return false;
+      const bossDur = duration * 0.35;
+      if (kind === 'stun') e.stunTimer = Math.max(e.stunTimer, bossDur);
+      else e.freezeTimer = Math.max(e.freezeTimer, bossDur);
+      e.ccImmuneTimer = 4.0;
+      return true;
+    }
+    if (kind === 'stun') e.stunTimer = Math.max(e.stunTimer, duration);
+    else e.freezeTimer = Math.max(e.freezeTimer, duration);
+    return true;
+  }
+
   triggerBomb(): void {
-    if (!this.running || this.paused || this.transition || this.bossIntroTimer > 0 || this.dyingPlayerTimer > 0) return;
+    if (!this.running || this.paused || this.transition || this.bossIntroTimer > 0 || this.dyingPlayerTimer > 0 || this.portalWarpTimer > 0) return;
     const p = this.player;
     if (p.bombs <= 0) {
       this.audio.playError();
@@ -1014,7 +1043,7 @@ export class GameEngine {
   }
 
   triggerActiveItem(): void {
-    if (!this.running || this.paused || this.transition || this.bossIntroTimer > 0 || this.dyingPlayerTimer > 0) return;
+    if (!this.running || this.paused || this.transition || this.bossIntroTimer > 0 || this.dyingPlayerTimer > 0 || this.portalWarpTimer > 0) return;
     const p = this.player;
     if (!p.activeItemId) {
       this.audio.playError();
@@ -1083,17 +1112,17 @@ export class GameEngine {
         });
         this.audio.playPortalWarp();
         break;
-      case 'shock_defib':
-        if (this.room.enemies.length === 0) {
+      case 'shock_defib': {
+        const zappable = this.room.enemies.filter((e) => e.spawnGrace <= 0 && !e.burrowed && !e.dyingFuse);
+        if (zappable.length === 0) {
           consumed = false;
           this.audio.playError();
           this.spawnBurst(p.x, p.y, '#3ad7f2', 10, 110, 'spark');
           this.addFloatingText(p.x, p.y - 26, 'KEIN ZIEL!', '#3ad7f2', 0.95);
           break;
         }
-        p.shieldHearts = Math.min(12, p.shieldHearts + 2);
-        for (const e of [...this.room.enemies]) {
-          if (e.spawnGrace > 0) continue;
+        p.shieldHearts = Math.min(this.maxShieldHearts(), p.shieldHearts + 2);
+        for (const e of zappable) {
           this.beams.push({
             x1: p.x,
             y1: p.y,
@@ -1106,8 +1135,8 @@ export class GameEngine {
             fromPlayer: true,
           });
           this.spawnBurst(e.x, e.y, '#57e3ff', 8, 125, 'spark');
-          this.damageEnemy(e, 20 + this.effectiveDamage() * 2.2, 0, 0, false);
-          e.stunTimer = Math.max(e.stunTimer, 1.15);
+          this.applyPlayerHitToEnemy(e, 20 + this.effectiveDamage() * 2.2, 0, 0, false, false, false);
+          if (e.hp > 0) this.applyEnemyCC(e, 'stun', 1.15);
         }
         this.triggerShake(0.24, 6);
         this.addFloatingText(
@@ -1122,17 +1151,26 @@ export class GameEngine {
         }
         this.audio.playBeam();
         break;
-      case 'scrap_magnet':
-        p.shieldHearts = Math.min(12, p.shieldHearts + 1);
+      }
+      case 'scrap_magnet': {
+        const beforeShield = p.shieldHearts;
+        p.shieldHearts = Math.min(this.maxShieldHearts(), p.shieldHearts + 1);
         for (const pk of this.room.pickups) {
-          if (!pk.price && pk.kind !== 'chest_normal' && pk.kind !== 'chest_gold') {
+          if (!pk.price && pk.kind !== 'chest_normal' && pk.kind !== 'chest_gold' && this.canCollectPickup(pk)) {
             pk.x = p.x + this.rng.float(-10, 10);
             pk.y = p.y + this.rng.float(-10, 10);
           }
         }
-        this.addFloatingText(p.x, p.y - 18, '+½ SCHILD', '#3ad7f2', 1.1);
+        this.addFloatingText(
+          p.x,
+          p.y - 18,
+          p.shieldHearts > beforeShield ? '+½ SCHILD' : 'MAGNET-IMPULS!',
+          '#3ad7f2',
+          1.1
+        );
         this.audio.playPickup('heart');
         break;
+      }
       case 'stasis_watch':
         this.stasisTimer = 4.2;
         this.addFloatingText(p.x, p.y - 18, 'ZEIT-STOPP!', '#f4cc3e', 1.25);
@@ -1151,7 +1189,7 @@ export class GameEngine {
   }
 
   triggerChip(): void {
-    if (!this.running || this.paused || this.transition || this.bossIntroTimer > 0 || this.dyingPlayerTimer > 0) return;
+    if (!this.running || this.paused || this.transition || this.bossIntroTimer > 0 || this.dyingPlayerTimer > 0 || this.portalWarpTimer > 0) return;
     const p = this.player;
     if (!p.chipId) {
       this.audio.playError();
@@ -1238,7 +1276,7 @@ export class GameEngine {
         this.audio.playPickup('item');
         break;
       case 'chip_shield':
-        p.shieldHearts = Math.min(12, p.shieldHearts + 2);
+        p.shieldHearts = Math.min(this.maxShieldHearts(), p.shieldHearts + 2);
         this.addFloatingText(p.x, p.y - 18, '+1 PLASMA-SCHILD!', '#3ad7f2', 1.2);
         this.audio.playPickup('heart');
         break;
@@ -1307,13 +1345,13 @@ export class GameEngine {
         this.audio.playPickup('item');
         break;
       case 'full_heal':
-        if (p.onlyShieldHearts) p.shieldHearts = Math.min(12, p.shieldHearts + 2);
+        if (p.onlyShieldHearts) p.shieldHearts = Math.min(this.maxShieldHearts(), p.shieldHearts + 2);
         else p.redHearts = p.maxRedHearts;
         this.addFloatingText(p.x, p.y - 18, 'VOLLHEILUNG!', '#ef3f51', 1.2);
         this.audio.playPickup('heart');
         break;
       case 'shield_up':
-        p.shieldHearts = Math.min(12, p.shieldHearts + 2);
+        p.shieldHearts = Math.min(this.maxShieldHearts(), p.shieldHearts + 2);
         this.addFloatingText(p.x, p.y - 18, '+1 SCHILD!', '#3ad7f2', 1.15);
         this.audio.playPickup('heart');
         break;
@@ -1383,7 +1421,7 @@ export class GameEngine {
       case 'bad_trip':
         if (p.redHearts + p.shieldHearts <= 2) {
           // Authentic Isaac Bad Trip mercy: heals to full when at 1 heart!
-          if (p.onlyShieldHearts) p.shieldHearts = Math.min(12, p.shieldHearts + 4);
+          if (p.onlyShieldHearts) p.shieldHearts = Math.min(this.maxShieldHearts(), p.shieldHearts + 4);
           else p.redHearts = p.maxRedHearts;
           this.addFloatingText(p.x, p.y - 18, 'NOT-HEILUNG!', '#46e83a', 1.2);
           this.audio.playPickup('heart');
@@ -1414,7 +1452,10 @@ export class GameEngine {
     if (!def) return null;
     if (def.isSyringe && def.syringeColor) {
       const known = p.identifiedSyringes[def.syringeColor] || p.synergy.phdSyringes;
-      const eff = p.syringeMap[def.syringeColor];
+      let eff = p.syringeMap[def.syringeColor];
+      if (p.synergy.phdSyringes && !SYRINGE_EFFECT_INFO[eff].positive) {
+        eff = eff === 'bad_trip' ? 'full_heal' : 'tears_up';
+      }
       const info = SYRINGE_EFFECT_INFO[eff];
       return {
         title: known ? `${SYRINGE_COLORS[def.syringeColor].label}: ${info.name}` : def.name,
@@ -1724,9 +1765,9 @@ export class GameEngine {
     if (p.synergy.greedCrown) {
       d *= 1 + Math.min(0.9, Math.floor(p.coins / 10) * 0.22);
     }
-    // Soft diminishing returns on extreme stacked multipliers so builds stay punchy without 1-frame instamelts!
+    // Monotonic soft diminishing returns on extreme stacked multipliers (strictly <= d, never inflating!)
     if (d > 14) {
-      d = 14 + Math.pow(d - 14, 0.78) * 1.45;
+      d = 14 + Math.pow(d - 14, 0.8);
     }
     return d;
   }
@@ -1739,7 +1780,7 @@ export class GameEngine {
     if (p.spaceTripTimer > 0) fr *= 1.35;
     else if (p.overdriveTimer > 0) fr *= 1.24;
     if (fr > 8.5) {
-      fr = 8.5 + Math.pow(fr - 8.5, 0.75) * 1.15;
+      fr = 8.5 + Math.pow(fr - 8.5, 0.76);
     }
     return Math.max(0.9, Math.min(11.5, fr));
   }
@@ -1754,15 +1795,16 @@ export class GameEngine {
     let baseDmg = p.damage + (p.trinketId === 'tr_acid_coil' ? 1.1 : 0);
     if (p.transformations.includes('cronenberg')) baseDmg *= 1.25;
     if (p.synergy.greedCrown) baseDmg *= 1 + Math.min(0.9, Math.floor(p.coins / 10) * 0.22);
-    if (baseDmg > 14) baseDmg = 14 + Math.pow(baseDmg - 14, 0.78) * 1.45;
+    if (baseDmg > 14) baseDmg = 14 + Math.pow(baseDmg - 14, 0.8);
     let baseFr = p.fireRate + (p.trinketId === 'tr_crab_claw' ? 0.85 : 0);
-    if (baseFr > 8.5) baseFr = 8.5 + Math.pow(baseFr - 8.5, 0.75) * 1.15;
+    if (baseFr > 8.5) baseFr = 8.5 + Math.pow(baseFr - 8.5, 0.76);
     baseFr = Math.max(0.9, Math.min(11.5, baseFr));
 
+    const hasWeaponOverride = p.weaponOverrides.length > 0;
     let synMult = 1;
     if (p.synergy.tripleShot > 0) synMult += Math.min(2.2, p.synergy.tripleShot * 0.65);
     if (p.synergy.vomitCannon) synMult += 0.75;
-    if (p.synergy.twinClaws) synMult += 0.35;
+    if (p.synergy.twinClaws && !hasWeaponOverride) synMult += 0.35;
     if (p.synergy.split) synMult *= 1.32;
     if (p.synergy.explosive) synMult *= 1.28;
     if (p.synergy.chainLightning) synMult *= 1.22;
@@ -1779,7 +1821,10 @@ export class GameEngine {
 
     const estDps = baseDmg * baseFr * synMult;
     const dpsRatio = Math.max(1, estDps / 12.5);
-    const itemFloor = 1 + p.passiveIds.length * 0.24;
+    // Gentle floor ignoring innate starter passives so utility builds & Milo Room 1 aren't unfairly taxed!
+    const startCount = CHARACTERS[p.charId]?.startPassiveIds.length ?? 0;
+    const collectedPassives = Math.max(0, p.passiveIds.length - startCount);
+    const itemFloor = 1 + collectedPassives * 0.08;
     return Math.max(dpsRatio, itemFloor);
   }
 
@@ -2046,7 +2091,7 @@ export class GameEngine {
       p.vy = p.blinkDirY * 470;
       this.afterimages.push({ x: p.x, y: p.y, alpha: 0.6 });
 
-      // v5.0 ELDEN-RING PERFECT BLINK PARRY: within 22px of enemy bullet OR final 0.24s of boss slam/laser telegraph!
+      // v5.3 ELDEN-RING PERFECT BLINK PARRY: near enemy bullet, dashing charger, OR inside danger zone of final 0.26s boss telegraph!
       if (!p.blinkCounteredThisDash) {
         let triggered = false;
         for (let pi = this.projectiles.length - 1; pi >= 0; pi--) {
@@ -2057,19 +2102,50 @@ export class GameEngine {
           }
         }
         if (!triggered) {
-          triggered = this.room.enemies.some(
-            (e) =>
-              ENEMY_DEFS[e.kind].isBoss &&
-              e.telegraphTimer > 0 &&
-              e.telegraphTimer <= 0.24 &&
-              (e.telegraphType === 'andre_slam' ||
-                e.telegraphType === 'laser' ||
-                e.telegraphType === 'grid' ||
-                e.telegraphType === 'andre_cross' ||
-                e.telegraphType === 'sweeping_laser' ||
-                e.telegraphType === 'jump' ||
-                e.telegraphType === 'nova_ring')
-          );
+          triggered = this.room.enemies.some((e) => {
+            if (e.spawnGrace > 0 || e.dyingFuse) return false;
+            const distToEnemy = Math.hypot(e.x - p.x, e.y - p.y);
+            // Active melee charge/dash parry!
+            if ((e.dashTimer ?? 0) > 0 && distToEnemy <= e.radius + p.radius + 54) {
+              return true;
+            }
+            if (e.telegraphTimer <= 0 || e.telegraphTimer > 0.26) return false;
+            const t = e.telegraphType;
+            if (t === 'andre_slam') {
+              return distToEnemy <= 165;
+            }
+            if (t === 'nova_ring') {
+              return distToEnemy <= 155;
+            }
+            if (t === 'jump' || t === 'burrow') {
+              const tx = e.telegraphX ?? e.x;
+              const ty = e.telegraphY ?? e.y;
+              return Math.hypot(tx - p.x, ty - p.y) <= e.radius + 95;
+            }
+            if (t === 'charge') {
+              const tx = e.telegraphX ?? p.x;
+              const ty = e.telegraphY ?? p.y;
+              return distToEnemy <= 145 || this.pointToSegmentDist(p.x, p.y, e.x, e.y, tx, ty) <= 68;
+            }
+            if (t === 'laser' || t === 'sweeping_laser') {
+              const tx = e.telegraphX ?? p.x;
+              const ty = e.telegraphY ?? p.y;
+              const la = t === 'sweeping_laser' ? (e.sweepStartAngle ?? e.facing) : Math.atan2(ty - e.y, tx - e.x);
+              const ex = e.x + Math.cos(la) * 500;
+              const ey = e.y + Math.sin(la) * 500;
+              return this.pointToSegmentDist(p.x, p.y, e.x, e.y, ex, ey) <= (t === 'sweeping_laser' ? 115 : 64);
+            }
+            if (t === 'grid' || t === 'andre_cross') {
+              const gx = e.telegraphX ?? ROOM_WIDTH * 0.5;
+              const gy = e.telegraphY ?? ROOM_HEIGHT * 0.5;
+              const nearAxis = Math.abs(p.x - gx) <= 56 || Math.abs(p.y - gy) <= 56;
+              const nearDiag =
+                t === 'andre_cross' &&
+                (Math.abs((p.x - gx) - (p.y - gy)) <= 68 || Math.abs((p.x - gx) + (p.y - gy)) <= 68);
+              return nearAxis || nearDiag;
+            }
+            return false;
+          });
         }
         if (triggered) {
           p.blinkCounteredThisDash = true;
@@ -2199,6 +2275,9 @@ export class GameEngine {
         this.firePlasmaRing(hasBeam); // Beam + Ring = MEGA LASER RINGS!
       } else if (!hasSaw || p.weaponOverrides.length > 1) {
         this.fireStandardShot();
+      } else {
+        // Sole chainsaw_yoyo still fires secondary proc synergies (vomitCannon, poopMortar, pinealBurst, quantumClone)!
+        this.fireSawSecondaryProcs();
       }
       p.fireCooldown = 1 / this.effectiveFireRate();
     }
@@ -2212,9 +2291,98 @@ export class GameEngine {
     }
   }
 
+  private fireSawSecondaryProcs(): void {
+    const p = this.player;
+    const baseAngle = Math.atan2(p.aimY, p.aimX);
+    const isTrip = p.spaceTripTimer > 0;
+    const baseBounces =
+      (p.synergy.mirrorBrain ? Math.max(2, p.synergy.bounce) : p.synergy.bounce) +
+      (this.room.mutator === 'lsd_prism' ? 1 : 0);
+    p.shotCounter++;
+    if (p.synergy.vomitCannon) {
+      for (let v = 0; v < 3; v++) {
+        const vAng = baseAngle + (v - 1) * 0.24 + (this.rng.next() - 0.5) * 0.16;
+        const vSpd = p.shotSpeed * (0.72 + v * 0.14);
+        this.projectiles.push({
+          id: allocEntityId(),
+          fromPlayer: true,
+          x: p.x + Math.cos(vAng) * 12,
+          y: p.y + Math.sin(vAng) * 12,
+          z: 10,
+          vz: 28 + v * 10,
+          vx: Math.cos(vAng) * vSpd + p.vx * 0.18,
+          vy: Math.sin(vAng) * vSpd + p.vy * 0.18,
+          radius: Math.max(4.5, p.projectileSize * 0.85),
+          damage: this.effectiveDamage() * 0.55,
+          knockback: p.knockback * 0.65,
+          rangeLeft: p.range * 0.85,
+          initialRange: p.range * 0.85,
+          color: '#9aff2e',
+          coreColor: '#f2ff80',
+          visualStyle: 'vomit',
+          homing: p.synergy.homing || isTrip,
+          bouncesLeft: baseBounces,
+          piercing: p.synergy.piercing,
+          spectral: p.synergy.spectral,
+          poison: true,
+          explosive: p.synergy.explosive,
+          chainLightning: p.synergy.chainLightning,
+          stunChance: p.synergy.stunChance,
+          isSubShot: true,
+          hitIds: [],
+          hitBarrels: [],
+          age: 0,
+        });
+      }
+    }
+    if (p.synergy.poopMortar && p.shotCounter % 5 === 0) {
+      this.projectiles.push({
+        id: allocEntityId(),
+        fromPlayer: true,
+        x: p.x + Math.cos(baseAngle) * 14,
+        y: p.y + Math.sin(baseAngle) * 14,
+        z: 14,
+        vz: 48,
+        vx: Math.cos(baseAngle) * (p.shotSpeed * 0.85) + p.vx * 0.18,
+        vy: Math.sin(baseAngle) * (p.shotSpeed * 0.85) + p.vy * 0.18,
+        radius: 10,
+        damage: this.effectiveDamage() * 1.65,
+        knockback: p.knockback * 1.4,
+        rangeLeft: p.range * 1.05,
+        initialRange: p.range * 1.05,
+        color: '#8c5327',
+        coreColor: '#ffe03d',
+        visualStyle: 'poop',
+        homing: p.synergy.homing || isTrip,
+        poison: true,
+        explosive: true,
+        isSubShot: true,
+        hitIds: [],
+        hitBarrels: [],
+        age: 0,
+      });
+      this.audio.playPoopSplat();
+    }
+    if (p.synergy.pinealBurst && p.shotCounter % 4 === 0) {
+      this.firePinealTripNova(baseAngle);
+    }
+    this.queueQuantumCloneShot(
+      baseAngle,
+      p.shotSpeed,
+      this.effectiveDamage() * 0.6,
+      '#ff9c33',
+      '#ffffff',
+      undefined,
+      Math.max(4.5, p.projectileSize * 0.82),
+      baseBounces
+    );
+  }
+
   private triggerBlinkCounter(): void {
     const p = this.player;
     p.parryBuffTimer = 2.6;
+    // Refresh invuln i-frames so the parried slam/laser can NEVER hit 0.25s later!
+    p.invulnTimer = Math.max(p.invulnTimer, 0.58);
     this.parryFlashTimer = 0.45;
     this.zoomPunch = 0.055;
     this.hitStopTimer = 0.075;
@@ -2248,7 +2416,7 @@ export class GameEngine {
       ttl: 0.34,
       maxTtl: 0.34,
     });
-    this.addFloatingText(p.x, p.y - 26, '⚡ ELDEN-KONTER!! +65% DMG', '#ffe03d', 1.32);
+    this.addFloatingText(p.x, p.y - 26, '⚡ ELDEN-KONTER!! +50% DMG', '#ffe03d', 1.32);
     this.addSpeechBubble(p.x, p.y - 34, pickRandom(PARRY_BLINK_QUOTES), true, 'vex');
     this.spawnBurst(p.x, p.y, '#ffe03d', 16, 175, 'spark');
     this.spawnBurst(p.x, p.y, '#ff47d1', 12, 155, 'spark');
@@ -2282,6 +2450,7 @@ export class GameEngine {
         visualStyle: 'rainbow',
         homing: true,
         piercing: true,
+        isSubShot: true,
         hitIds: [],
         age: 0,
       });
@@ -2298,8 +2467,10 @@ export class GameEngine {
       this.manualFocusId = null;
     }
 
-    const enemies = this.room.enemies.filter((e) => !e.burrowed && !e.dyingFuse && e.spawnGrace <= 0);
-    if (enemies.length === 0) return null;
+    const active = this.room.enemies.filter((e) => !e.burrowed && !e.dyingFuse && e.spawnGrace <= 0);
+    if (active.length === 0) return null;
+    const grounded = active.filter((e) => e.z <= 24);
+    const enemies = grounded.length > 0 ? grounded : active;
 
     const ignoresRocks = p.synergy.spectral || p.weaponOverrides.includes('beam') || p.weaponOverrides.includes('ring');
     let best: EnemyEntity | null = null;
@@ -2356,15 +2527,22 @@ export class GameEngine {
   private findNearestEnemy(x: number, y: number): EnemyEntity | null {
     let best: EnemyEntity | null = null;
     let bestDist = Infinity;
+    let fallback: EnemyEntity | null = null;
+    let fallbackDist = Infinity;
     for (const e of this.room.enemies) {
       if (e.burrowed || e.dyingFuse || e.spawnGrace > 0) continue;
       const d = Math.hypot(e.x - x, e.y - y);
-      if (d < bestDist) {
-        bestDist = d;
-        best = e;
+      if (e.z <= 24) {
+        if (d < bestDist) {
+          bestDist = d;
+          best = e;
+        }
+      } else if (d < fallbackDist) {
+        fallbackDist = d;
+        fallback = e;
       }
     }
-    return best;
+    return best ?? fallback;
   }
 
   private queueQuantumCloneShot(
@@ -2474,7 +2652,8 @@ export class GameEngine {
       const perpX = -Math.sin(ang);
       const perpY = Math.cos(ang);
 
-      for (const po of perpOffsets) {
+      for (let pi = 0; pi < perpOffsets.length; pi++) {
+        const po = perpOffsets[pi];
         this.projectiles.push({
           id: allocEntityId(),
           fromPlayer: true,
@@ -2506,6 +2685,7 @@ export class GameEngine {
           stunChance: p.synergy.stunChance,
           isCrit: isTimeCrit,
           isFreeze: isTimeCrit,
+          isSubShot: i > 0 || pi > 0,
           hitIds: [],
           hitBarrels: [],
           age: 0,
@@ -2547,6 +2727,7 @@ export class GameEngine {
           explosive: p.synergy.explosive,
           chainLightning: p.synergy.chainLightning,
           stunChance: p.synergy.stunChance,
+          isSubShot: true,
           hitIds: [],
           hitBarrels: [],
           age: 0,
@@ -2582,6 +2763,7 @@ export class GameEngine {
         bouncesLeft: isTrip ? Math.max(baseBounces, 1) : undefined,
         poison: true,
         explosive: true,
+        isSubShot: true,
         hitIds: [],
         hitBarrels: [],
         age: 0,
@@ -2636,6 +2818,7 @@ export class GameEngine {
         homing: p.synergy.homing || p.spaceTripTimer > 0,
         bouncesLeft: 1,
         piercing,
+        isSubShot: true,
         hitIds: [],
         hitBarrels: [],
         age: 0,
@@ -2662,7 +2845,12 @@ export class GameEngine {
     p.muzzleFlashTimer = 0.06;
     const isTimeCrit = p.synergy.timeLoopCrit && p.shotCounter % 5 === 0;
     const isTrip = p.spaceTripTimer > 0;
-    const count = 1 + (p.synergy.tripleShot > 0 ? 2 : 0) + (isTrip ? 2 : 0);
+    const isOver = p.overdriveTimer > 0;
+    const cyborgBonus = p.transformations.includes('cyborg') ? 2 : 0;
+    const count = Math.min(
+      5,
+      1 + p.synergy.tripleShot * 2 + cyborgBonus + (isTrip ? 2 : isOver ? 1 : 0)
+    );
     const baseAngle = Math.atan2(p.aimY, p.aimX);
     const startR = 14 + p.projectileSize * 0.6;
     const rawBounces =
@@ -2673,7 +2861,7 @@ export class GameEngine {
       isTrip || p.synergy.mirrorBrain || this.room.mutator === 'lsd_prism' ? 'rainbow' : undefined;
 
     for (let i = 0; i < count; i++) {
-      const off = count > 1 ? (i - (count - 1) / 2) * 0.24 : 0;
+      const off = count > 1 ? (i - (count - 1) / 2) * 0.22 : 0;
       const ang = baseAngle + off;
       this.projectiles.push({
         id: allocEntityId(),
@@ -2707,6 +2895,7 @@ export class GameEngine {
         stunChance: p.synergy.stunChance,
         isCrit: isTimeCrit,
         isFreeze: isTimeCrit,
+        isSubShot: i > 0,
         hitIds: [],
         hitCooldowns: {},
         hitBarrels: [],
@@ -2740,7 +2929,12 @@ export class GameEngine {
 
     const isTimeCrit = p.synergy.timeLoopCrit && p.shotCounter % 3 === 0;
     const isTrip = p.spaceTripTimer > 0;
-    const count = 1 + (p.synergy.tripleShot > 0 ? 2 : 0) + (isTrip ? 2 : 0);
+    const isOver = p.overdriveTimer > 0;
+    const cyborgBonus = p.transformations.includes('cyborg') ? 2 : 0;
+    const count = Math.min(
+      5,
+      1 + p.synergy.tripleShot * 2 + cyborgBonus + (isTrip ? 2 : isOver ? 1 : 0)
+    );
     const baseAngle = Math.atan2(p.aimY, p.aimX);
     // Fixed DPS (Agent 7): 3.6x damage makes the legendary 2-heart beam truly legendary!
     const beamDmg = this.effectiveDamage() * 3.6 * (isTimeCrit ? 2.2 : 1);
@@ -2964,19 +3158,20 @@ export class GameEngine {
         });
       }
     }
-    if (isFreeze) {
-      e.freezeTimer = Math.max(e.freezeTimer, 0.9);
+    if (isFreeze && e.hp > 0) {
+      this.applyEnemyCC(e, 'freeze', 0.9);
     }
-    if (p.synergy.stunChance > 0 && this.rng.chance(p.synergy.stunChance)) {
-      e.stunTimer = Math.max(e.stunTimer, 0.78);
-      this.addFloatingText(e.x, e.y - 18, 'ABGELEHNT!', '#ff9b42', 0.85);
+    if (p.synergy.stunChance > 0 && e.hp > 0 && this.rng.chance(p.synergy.stunChance)) {
+      if (this.applyEnemyCC(e, 'stun', 0.78)) {
+        this.addFloatingText(e.x, e.y - 18, 'ABGELEHNT!', '#ff9b42', 0.85);
+      }
     }
     if (p.synergy.chainLightning) {
       this.triggerChainLightning(e, dmg * 0.52);
     }
-    if (p.synergy.explosive && p.synergy.piercing) {
-      // Fixes piercing + explosive synergy!
-      this.detonateExplosion(e.x, e.y, 40, dmg * 0.6, true, false);
+    if (p.synergy.explosive && (p.synergy.piercing || p.weaponOverrides.length > 0 || p.synergy.discoOrbital)) {
+      // Fixes piercing + explosive AND Plasma Ring / Portal Beam / Sawblade / Disco Orbital + explosive!
+      this.detonateExplosion(e.x, e.y, 40, dmg * 0.55, true, false);
     }
     if (allowSplit && p.synergy.split) {
       const base = Math.atan2(kbY || p.aimY, kbX || p.aimX);
@@ -3013,6 +3208,7 @@ export class GameEngine {
           poison: p.synergy.poison || p.synergy.acidTrail,
           chainLightning: p.synergy.chainLightning,
           stunChance: p.synergy.stunChance,
+          isSubShot: true,
           hitIds: [e.id],
           hitBarrels: [],
           age: 0,
@@ -3122,6 +3318,7 @@ export class GameEngine {
             poison: p.synergy.poison || p.synergy.acidTrail,
             chainLightning: p.synergy.chainLightning,
             stunChance: p.synergy.stunChance,
+            isSubShot: true,
             hitIds: [],
             hitBarrels: [],
             age: 0,
@@ -3158,8 +3355,14 @@ export class GameEngine {
               color: '#3ad7f2',
               coreColor: '#ffffff',
               homing: p.synergy.homing,
+              bouncesLeft: p.synergy.bounce,
+              piercing: p.synergy.piercing,
+              spectral: p.synergy.spectral,
               poison: p.synergy.poison,
+              explosive: p.synergy.explosive,
               chainLightning: p.synergy.chainLightning,
+              stunChance: p.synergy.stunChance,
+              isSubShot: true,
               hitIds: [],
               hitBarrels: [],
               age: 0,
@@ -3288,15 +3491,29 @@ export class GameEngine {
       if (e.hitSquash > 0) e.hitSquash = Math.max(0, e.hitSquash - dt * 6);
       if (e.stunTimer > 0) e.stunTimer = Math.max(0, e.stunTimer - dt);
       if (e.freezeTimer > 0) e.freezeTimer = Math.max(0, e.freezeTimer - dt);
+      if (e.dashTimer && e.dashTimer > 0) e.dashTimer = Math.max(0, e.dashTimer - dt);
+      if (e.ccImmuneTimer && e.ccImmuneTimer > 0) e.ccImmuneTimer = Math.max(0, e.ccImmuneTimer - dt);
+      if (e.phaseInvulnTimer && e.phaseInvulnTimer > 0) e.phaseInvulnTimer = Math.max(0, e.phaseInvulnTimer - dt);
+      if (e.goldDropCooldown && e.goldDropCooldown > 0) e.goldDropCooldown = Math.max(0, e.goldDropCooldown - dt);
       if (e.shieldOpenTimer && e.shieldOpenTimer > 0) e.shieldOpenTimer = Math.max(0, e.shieldOpenTimer - dt);
       if (e.vomitMouthTimer && e.vomitMouthTimer > 0) e.vomitMouthTimer = Math.max(0, e.vomitMouthTimer - dt);
       if (e.slamSweepTimer && e.slamSweepTimer > 0) e.slamSweepTimer = Math.max(0, e.slamSweepTimer - dt);
       if (e.recentDamage && e.recentDamage > 0) e.recentDamage = Math.max(0, e.recentDamage - e.maxHp * 0.18 * dt);
 
-      // Parabolic jump Z-axis physics (Glibber-Rex & Head-Crab!)
+      // Always verify boss phase thresholds even while stunned/frozen/telegraphing so phases are NEVER skipped!
+      if (def.isBoss) {
+        this.checkBossPhaseTransition(e);
+      }
+
+      // Parabolic jump Z-axis physics (Glibber-Rex, Slimes & Head-Crab — ironclad ceiling prevents Z-orbit!)
+      const maxZ = def.isBoss ? 56 : 20;
       if (e.z > 0 || e.vz !== 0) {
         e.z += e.vz * dt;
         e.vz -= 520 * dt;
+        if (e.z > maxZ) {
+          e.z = maxZ;
+          if (e.vz > 0) e.vz = 0;
+        }
         if (e.z <= 0) {
           e.z = 0;
           e.vz = 0;
@@ -3324,7 +3541,13 @@ export class GameEngine {
       }
 
       // Apply DEDICATED Knockback even while stunned/frozen (Agent 8 1-Frame Knockback Fix!)
-      const canFly = Boolean(def.flying || e.burrowed || e.z > 6);
+      const canFly = Boolean(def.flying || e.burrowed || e.z > 0.5);
+      // Ground-enemy unsticking safety net (fixes large Champions like poop_golem r=22 getting wedged!)
+      if (!canFly && !e.burrowed && this.collidesTile(e.x, e.y, e.radius, false)) {
+        const safe = this.findSafeFloorPos(e.x, e.y, e.radius, false);
+        e.x = safe.x;
+        e.y = safe.y;
+      }
       if (Math.hypot(e.kbVx, e.kbVy) > 4) {
         this.moveEnemyWithTiles(e, e.kbVx * dt, e.kbVy * dt, canFly);
         const kbDamp = this.room.mutator === 'low_grav' ? 0.14 : 0.012;
@@ -3340,8 +3563,8 @@ export class GameEngine {
 
       if (frozenWorld || e.stunTimer > 0 || e.freezeTimer > 0) continue;
 
-      // Green Toxic Champion leaves damaging acid trail!
-      if (e.champion === 'green' && Math.random() < dt * 2.2) {
+      // Green Toxic Champion leaves damaging acid trail (seeded RNG for full seed determinism!)
+      if (e.champion === 'green' && this.rng.chance(Math.min(1, dt * 2.2))) {
         this.puddles.push({
           x: e.x,
           y: e.y,
@@ -3368,20 +3591,35 @@ export class GameEngine {
         (e.champion === 'red' ? 0.25 : 0);
       const glassSpeedMult = p.synergy.glassGod ? 1.25 : 1;
 
+      const isBossLeaping = (e.kind === 'boss_glibber' || e.kind === 'boss_glibber_half') && e.z > 0;
+      const isDashing = (e.dashTimer ?? 0) > 0;
+
       if (e.telegraphTimer > 0) {
         e.telegraphTimer -= dt;
         if (e.telegraphTimer <= 0) {
           this.executeEnemyTelegraphedAction(e, toPlayerAngle);
         }
-      } else {
+      } else if (!isBossLeaping && !isDashing) {
         e.attackCooldown -= dt * loopSpeedBoost;
         e.stateTimer -= dt;
         this.runEnemyAI(e, def.speed * loopSpeedBoost * glassSpeedMult, dx, dy, dist, toPlayerAngle, dt);
       }
 
       this.moveEnemyWithTiles(e, e.vx * dt, e.vy * dt, canFly);
-      e.vx *= Math.pow(0.06, dt);
-      e.vy *= Math.pow(0.06, dt);
+      if (isBossLeaping) {
+        // Zero horizontal drag during parabolic boss leap so Glibber-Rex lands cleanly on its red telegraph!
+      } else if (isDashing) {
+        const dashDrag = Math.pow(0.32, dt);
+        e.vx *= dashDrag;
+        e.vy *= dashDrag;
+      } else if (e.z > 0) {
+        const airDrag = Math.pow(0.24, dt);
+        e.vx *= airDrag;
+        e.vy *= airDrag;
+      } else {
+        e.vx *= Math.pow(0.06, dt);
+        e.vy *= Math.pow(0.06, dt);
+      }
 
       // v5.1 Step-by-Step Contact Damage: Dim 1 Normal = fair 1 half-heart (bosses 2) -> Dim 2 Escalation -> Dim 3/Chaos Full Elden Ring!
       if (!e.burrowed && e.z < 14 && p.invulnTimer <= 0 && Math.hypot(p.x - e.x, p.y - e.y) < p.radius + e.radius - 2) {
@@ -3474,6 +3712,10 @@ export class GameEngine {
   private triggerBossPhaseTransition(e: EnemyEntity, newPhase: number, bannerText: string, color: string): void {
     e.phase = newPhase;
     e.comboStep = 0;
+    // Brief phase-transition shield prevents same-frame multi-hits from skipping straight to Phase 3 or death!
+    e.phaseInvulnTimer = 0.52;
+    e.stunTimer = 0;
+    e.freezeTimer = 0;
     this.audio.playBossPhaseRoar();
     this.zoomPunch = 0.05;
     this.triggerShake(0.42, 9);
@@ -3492,6 +3734,89 @@ export class GameEngine {
       this.spawnEnemyBullet(e.x, e.y, spin + (i * Math.PI * 2) / ringN, 142, 6, color, { damage: dmg });
     }
     this.syncRoomMusic();
+  }
+
+  /**
+   * Centralized boss phase transition trigger (runs on hit AND before CC early-returns in updateEnemies)
+   * so stuns, freezes, telegraphs, or multi-hits can NEVER skip Phase 2 or Phase 3!
+   */
+  private checkBossPhaseTransition(e: EnemyEntity): void {
+    if (e.maxHp <= 0 || e.hp <= 0) return;
+    const ratio = e.hp / e.maxHp;
+    switch (e.kind) {
+      case 'boss_glibber':
+        if (ratio <= 0.66 && e.phase === 1) {
+          this.triggerBossPhaseTransition(e, 2, 'PHASE 2: SÄURE-RASEREI!', '#9aff4d');
+        }
+        break;
+      case 'boss_glibber_half':
+        if (ratio <= 0.33 && e.phase < 3) {
+          this.triggerBossPhaseTransition(e, 3, 'PHASE 3: LETZTE ZELL-WUT!', '#d2ff4d');
+        }
+        break;
+      case 'boss_kraken':
+        if (ratio <= 0.66 && e.phase === 1) {
+          this.triggerBossPhaseTransition(e, 2, 'PHASE 2: GLAS ZERBROCHEN!', '#ff8a33');
+        } else if (ratio <= 0.33 && e.phase === 2) {
+          this.triggerBossPhaseTransition(e, 3, 'PHASE 3: TINTEN-APOKALYPSE!', '#ff47d1');
+        }
+        break;
+      case 'boss_cronenberg':
+        if (ratio <= 0.66 && e.phase === 1) {
+          this.triggerBossPhaseTransition(e, 2, 'PHASE 2: MUTATION!', '#ffe361');
+        } else if (ratio <= 0.33 && e.phase === 2) {
+          this.triggerBossPhaseTransition(e, 3, 'PHASE 3: FLEISCH-GOTT!', '#ff2e63');
+        }
+        break;
+      case 'boss_worm_king':
+        if (ratio <= 0.66 && e.phase === 1) {
+          this.triggerBossPhaseTransition(e, 2, 'PHASE 2: LEVIATHAN-WUT!', '#b7ff4a');
+        } else if (ratio <= 0.33 && e.phase === 2) {
+          this.triggerBossPhaseTransition(e, 3, 'PHASE 3: ERDBEBEN-BESTIE!', '#ff4d6d');
+        }
+        break;
+      case 'boss_bureaucrat':
+        if (ratio <= 0.66 && e.phase === 1) {
+          this.triggerBossPhaseTransition(e, 2, 'PHASE 2: WAND-PORTALE!', '#ff47d1');
+        } else if (ratio <= 0.33 && e.phase === 2) {
+          this.triggerBossPhaseTransition(e, 3, 'PHASE 3: RAT DER VEXE!', '#f4cc3e');
+          for (const ox of [-55, 55]) {
+            const safe = this.findSafeFloorPos(e.x + ox, e.y + 30, 13, false);
+            this.room.enemies.push(spawnEnemyEntity('clone_vex', safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.55));
+          }
+        }
+        break;
+      case 'boss_hydra':
+        if (ratio <= 0.66 && e.phase === 1) {
+          this.triggerBossPhaseTransition(e, 2, 'PHASE 2: OVERCLOCK 404!', '#ff5c6c');
+        } else if (ratio <= 0.33 && e.phase === 2) {
+          this.triggerBossPhaseTransition(e, 3, 'PHASE 3: SYSTEM-KOLLAPS!', '#ffe03d');
+          for (const ox of [-52, 52]) {
+            const safe = this.findSafeFloorPos(e.x + ox, e.y + 38, 12, true);
+            this.room.enemies.push(spawnEnemyEntity('file_drone', safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.55));
+          }
+        }
+        break;
+      case 'boss_andre':
+        if (ratio <= 0.66 && e.phase === 1) {
+          this.triggerBossPhaseTransition(e, 2, 'ANDRE PHASE 2: BLITZ-KOMBO!!', '#ff2e63');
+          this.addSpeechBubble(e.x, e.y - 38, pickRandom(ANDRE_PHASE2_QUOTES), false, 'andre');
+          this.audio.playAndreRoar();
+        } else if (ratio <= 0.33 && e.phase === 2) {
+          this.triggerBossPhaseTransition(e, 3, 'PHASE 3: EGO-TOD-IMPERATOR!!', '#ffe03d');
+          this.addSpeechBubble(e.x, e.y - 40, pickRandom(ANDRE_PHASE3_QUOTES), false, 'andre');
+          this.audio.playAndreRoar();
+          if (this.room.enemies.length < 3) {
+            const s1 = this.findSafeFloorPos(e.x - 56, e.y + 32, 13, false);
+            const s2 = this.findSafeFloorPos(e.x + 56, e.y + 32, 15, true);
+            this.room.enemies.push(
+              spawnEnemyEntity('clone_vex', s1.x, s1.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.55),
+              spawnEnemyEntity('sarcasm_bot', s2.x, s2.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.55)
+            );
+          }
+        }
+        break;
+    }
   }
 
   /**
@@ -3530,12 +3855,13 @@ export class GameEngine {
     switch (e.kind) {
       case 'lab_slime':
       case 'mini_slime':
-        if (e.stateTimer <= 0) {
-          e.stateTimer = e.kind === 'mini_slime' ? 0.38 : 0.6;
+        // P0 Fix: REQUIRE e.z <= 0 so mini_slime NEVER double-jumps in mid-air into the stratosphere!
+        if (e.stateTimer <= 0 && e.z <= 0) {
+          e.stateTimer = e.kind === 'mini_slime' ? 0.46 : 0.62;
           const s = this.steerAroundObstacles(e, ang + this.rng.float(-0.24, 0.24), spd * 2.35);
           e.vx = s.vx;
           e.vy = s.vy;
-          e.vz = 108;
+          e.vz = e.kind === 'mini_slime' ? 92 : 108;
           this.audio.playSquelch(e.kind === 'mini_slime' ? 1.5 : 1.0);
         }
         break;
@@ -3668,14 +3994,15 @@ export class GameEngine {
       }
 
       case 'head_crab':
-        if (e.stateTimer <= 0 && dist < 210) {
-          // Real lunge jump (Agent 7)!
-          e.stateTimer = 0.86;
-          const s = this.steerAroundObstacles(e, ang, spd * 2.75);
+        if (e.stateTimer <= 0 && e.z <= 0 && dist < 210) {
+          // Real lunge jump (grounded check + dashTimer so velocity carries across the lunge!)
+          e.stateTimer = 0.88;
+          const s = this.steerAroundObstacles(e, ang, spd * 2.5);
           e.vx = s.vx;
           e.vy = s.vy;
-          e.vz = 145;
-        } else {
+          e.vz = 122;
+          e.dashTimer = 0.26;
+        } else if (e.z <= 0) {
           const s = this.steerAroundObstacles(e, ang + Math.sin(this.time * 6.5 + e.animSeed) * 0.45, spd * 0.95);
           e.vx = s.vx;
           e.vy = s.vy;
@@ -3965,25 +4292,19 @@ export class GameEngine {
         break;
 
       case 'boss_bureaucrat':
-        if (e.hp < e.maxHp * 0.66 && e.phase === 1) {
-          this.triggerBossPhaseTransition(e, 2, 'PHASE 2: WAND-PORTALE!', '#ff47d1');
-        } else if (e.hp < e.maxHp * 0.33 && e.phase === 2) {
-          this.triggerBossPhaseTransition(e, 3, 'PHASE 3: RAT DER VEXE!', '#f4cc3e');
-          for (const ox of [-55, 55]) {
-            const safe = this.findSafeFloorPos(e.x + ox, e.y + 30, 13, false);
-            this.room.enemies.push(spawnEnemyEntity('clone_vex', safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.55));
-          }
-        }
         e.vx = Math.cos(this.time * (1.55 + e.phase * 0.25)) * spd + (dx / dist) * spd * 0.4;
         e.vy = Math.sin(this.time * (1.85 + e.phase * 0.25)) * spd + (dy / dist) * spd * 0.4;
         if (e.attackCooldown <= 0) {
           const r = this.rng.next();
-          if (e.phase === 3 && r < 0.34) {
+          const wantCross = e.phase === 3 && r < 0.34;
+          const wantPortal = e.phase === 3 ? r < 0.64 : e.phase === 2 && r < 0.38;
+          const wantGrid = e.phase === 3 ? r < 0.84 : e.phase === 2 ? r < 0.72 : r < 0.56;
+          if (wantCross) {
             e.telegraphType = 'andre_cross';
             e.telegraphX = Math.max(TILE_SIZE + 28, Math.min(ROOM_WIDTH - TILE_SIZE - 28, this.player.x));
             e.telegraphY = Math.max(TILE_SIZE + 28, Math.min(ROOM_HEIGHT - TILE_SIZE - 28, this.player.y));
             e.telegraphTimer = 0.72;
-          } else if (e.phase >= 2 && r < 0.64) {
+          } else if (wantPortal) {
             // 4-Wall Portal Crossfire (3 bullets per portal)!
             e.portalSpots = [
               { x: TILE_SIZE + 8, y: this.rng.float(100, ROOM_HEIGHT - 100) },
@@ -3996,7 +4317,7 @@ export class GameEngine {
             }
             e.telegraphType = 'portal';
             e.telegraphTimer = 0.66;
-          } else if (r < 0.84) {
+          } else if (wantGrid) {
             e.comboStep = 0;
             e.telegraphType = 'grid';
             e.telegraphX = Math.max(TILE_SIZE + 28, Math.min(ROOM_WIDTH - TILE_SIZE - 28, this.player.x));
@@ -4011,26 +4332,21 @@ export class GameEngine {
         break;
 
       case 'boss_hydra':
-        if (e.hp < e.maxHp * 0.66 && e.phase === 1) {
-          this.triggerBossPhaseTransition(e, 2, 'PHASE 2: OVERCLOCK 404!', '#ff5c6c');
-        } else if (e.hp < e.maxHp * 0.33 && e.phase === 2) {
-          this.triggerBossPhaseTransition(e, 3, 'PHASE 3: SYSTEM-KOLLAPS!', '#ffe03d');
-          for (const ox of [-52, 52]) {
-            const safe = this.findSafeFloorPos(e.x + ox, e.y + 38, 12, true);
-            this.room.enemies.push(spawnEnemyEntity('file_drone', safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.55));
-          }
-        }
         e.shieldAngle = (e.shieldAngle ?? 0) + dt * (e.phase === 3 ? 2.9 : e.phase === 2 ? 2.2 : 1.5);
         e.vx = Math.cos(this.time * (1.25 + e.phase * 0.25)) * spd;
         e.vy = Math.sin(this.time * (1.55 + e.phase * 0.25)) * spd;
         if (e.attackCooldown <= 0) {
           const r = this.rng.next();
-          if (e.phase === 3 && r < 0.32) {
+          const wantCross = e.phase === 3 && r < 0.32;
+          const wantPortal = e.phase === 3 ? r < 0.56 : e.phase === 2 && r < 0.34;
+          const wantDrone = this.room.enemies.length < 4 && (e.phase === 3 ? r < 0.72 : e.phase === 2 ? r < 0.54 : r < 0.26);
+          const wantGrid = e.phase === 3 ? r < 0.88 : e.phase === 2 ? r < 0.78 : r < 0.62;
+          if (wantCross) {
             e.telegraphType = 'andre_cross';
             e.telegraphX = Math.max(TILE_SIZE + 28, Math.min(ROOM_WIDTH - TILE_SIZE - 28, this.player.x));
             e.telegraphY = Math.max(TILE_SIZE + 28, Math.min(ROOM_HEIGHT - TILE_SIZE - 28, this.player.y));
             e.telegraphTimer = 0.72;
-          } else if (e.phase >= 2 && r < 0.56) {
+          } else if (wantPortal) {
             e.portalSpots = [
               { x: TILE_SIZE + 8, y: this.rng.float(100, ROOM_HEIGHT - 100) },
               { x: ROOM_WIDTH - TILE_SIZE - 8, y: this.rng.float(100, ROOM_HEIGHT - 100) },
@@ -4042,10 +4358,10 @@ export class GameEngine {
             }
             e.telegraphType = 'portal';
             e.telegraphTimer = 0.66;
-          } else if (this.room.enemies.length < 4 && r < 0.72) {
+          } else if (wantDrone) {
             const safe = this.findSafeFloorPos(e.x, e.y + 42, 12, true);
             this.room.enemies.push(spawnEnemyEntity('file_drone', safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.5));
-          } else if (r < 0.88) {
+          } else if (wantGrid) {
             e.comboStep = 0;
             e.telegraphType = 'grid';
             e.telegraphX = Math.max(TILE_SIZE + 28, Math.min(ROOM_WIDTH - TILE_SIZE - 28, this.player.x));
@@ -4061,24 +4377,6 @@ export class GameEngine {
 
       case 'boss_andre': {
         // === FINAL BOSS ANDRE („GOTT-IMPERATOR DES [ZENSIERT] · FSK 99“) ===
-        if (e.hp < e.maxHp * 0.66 && e.phase === 1) {
-          this.triggerBossPhaseTransition(e, 2, 'ANDRE PHASE 2: BLITZ-KOMBO!!', '#ff2e63');
-          this.addSpeechBubble(e.x, e.y - 38, pickRandom(ANDRE_PHASE2_QUOTES), false, 'andre');
-          this.audio.playAndreRoar();
-        } else if (e.hp < e.maxHp * 0.33 && e.phase === 2) {
-          this.triggerBossPhaseTransition(e, 3, 'PHASE 3: EGO-TOD-IMPERATOR!!', '#ffe03d');
-          this.addSpeechBubble(e.x, e.y - 40, pickRandom(ANDRE_PHASE3_QUOTES), false, 'andre');
-          this.audio.playAndreRoar();
-          if (this.room.enemies.length < 3) {
-            const s1 = this.findSafeFloorPos(e.x - 56, e.y + 32, 13, false);
-            const s2 = this.findSafeFloorPos(e.x + 56, e.y + 32, 15, true);
-            this.room.enemies.push(
-              spawnEnemyEntity('clone_vex', s1.x, s1.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.55),
-              spawnEnemyEntity('sarcasm_bot', s2.x, s2.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.55)
-            );
-          }
-        }
-
         // Fast aggressive hover strafing that escalates per phase
         const hoverMult = e.phase === 3 ? 1.48 : e.phase === 2 ? 1.26 : 1.05;
         const strafeFreq = e.phase === 3 ? 2.9 : e.phase === 2 ? 2.35 : 1.85;
@@ -4097,58 +4395,96 @@ export class GameEngine {
             this.addSpeechBubble(e.x, e.y - 38, e.phase === 3 ? 'OVER-MEGA [ZENSIERT]!!' : 'FSK 99 — AUS DEM WEG!!', false, 'andre');
           } else {
             const r = this.rng.next();
-            if (e.phase === 3 && r < 0.28) {
-              // Phase 3: 8-Way Star-Laser followed immediately by a Blitz-Dash!
-              e.telegraphType = 'andre_cross';
-              e.telegraphX = Math.max(TILE_SIZE + 28, Math.min(ROOM_WIDTH - TILE_SIZE - 28, this.player.x));
-              e.telegraphY = Math.max(TILE_SIZE + 28, Math.min(ROOM_HEIGHT - TILE_SIZE - 28, this.player.y));
-              e.telegraphTimer = 0.74;
-            } else if (e.phase === 3 && r < 0.52) {
-              // Phase 3: Twin Sweeping Lasers!
-              e.telegraphType = 'sweeping_laser';
-              e.sweepStartAngle = ang;
-              e.telegraphX = this.player.x;
-              e.telegraphY = this.player.y;
-              e.telegraphTimer = 0.54;
-            } else if (e.phase >= 2 && r < 0.72) {
-              // ANDRE-BLITZ-KOMBO (Waterfowl 3-Dash Chain!)
-              e.comboStep = 0;
-              e.telegraphType = 'charge';
-              e.telegraphX = this.player.x;
-              e.telegraphY = this.player.y;
-              e.telegraphTimer = 0.38;
-              this.addFloatingText(e.x, e.y - 40, 'ANDRE-BLITZ-KOMBO!!', '#ff2e63', 1.35);
-            } else if (e.phase >= 2 && r < 0.88) {
-              // 4-Wall Portal Ambush (5 bolts per portal!)
-              e.portalSpots = [
-                { x: TILE_SIZE + 8, y: this.rng.float(105, ROOM_HEIGHT - 105) },
-                { x: ROOM_WIDTH - TILE_SIZE - 8, y: this.rng.float(105, ROOM_HEIGHT - 105) },
-                { x: this.rng.float(105, ROOM_WIDTH - 105), y: TILE_SIZE + 8 },
-                { x: this.rng.float(105, ROOM_WIDTH - 105), y: ROOM_HEIGHT - TILE_SIZE - 8 },
-              ];
-              for (const ps of e.portalSpots) {
-                this.wallPortals.push({ x: ps.x, y: ps.y, ttl: 1.25, maxTtl: 1.25, color: '#ff2e63' });
+            if (e.phase === 3) {
+              if (r < 0.28) {
+                // Phase 3: 8-Way Star-Laser followed immediately by a Blitz-Dash!
+                e.telegraphType = 'andre_cross';
+                e.telegraphX = Math.max(TILE_SIZE + 28, Math.min(ROOM_WIDTH - TILE_SIZE - 28, this.player.x));
+                e.telegraphY = Math.max(TILE_SIZE + 28, Math.min(ROOM_HEIGHT - TILE_SIZE - 28, this.player.y));
+                e.telegraphTimer = 0.74;
+              } else if (r < 0.5) {
+                // Phase 3: Twin Sweeping Lasers!
+                e.telegraphType = 'sweeping_laser';
+                e.sweepStartAngle = ang;
+                e.telegraphX = this.player.x;
+                e.telegraphY = this.player.y;
+                e.telegraphTimer = 0.54;
+              } else if (r < 0.72) {
+                // ANDRE-BLITZ-KOMBO (Waterfowl 3-Dash Chain!)
+                e.comboStep = 0;
+                e.telegraphType = 'charge';
+                e.telegraphX = this.player.x;
+                e.telegraphY = this.player.y;
+                e.telegraphTimer = 0.38;
+                this.addFloatingText(e.x, e.y - 40, 'ANDRE-BLITZ-KOMBO!!', '#ff2e63', 1.35);
+              } else if (r < 0.88) {
+                // 4-Wall Portal Ambush (5 bolts per portal!)
+                e.portalSpots = [
+                  { x: TILE_SIZE + 8, y: this.rng.float(105, ROOM_HEIGHT - 105) },
+                  { x: ROOM_WIDTH - TILE_SIZE - 8, y: this.rng.float(105, ROOM_HEIGHT - 105) },
+                  { x: this.rng.float(105, ROOM_WIDTH - 105), y: TILE_SIZE + 8 },
+                  { x: this.rng.float(105, ROOM_WIDTH - 105), y: ROOM_HEIGHT - TILE_SIZE - 8 },
+                ];
+                for (const ps of e.portalSpots) {
+                  this.wallPortals.push({ x: ps.x, y: ps.y, ttl: 1.25, maxTtl: 1.25, color: '#ff2e63' });
+                }
+                e.telegraphType = 'portal';
+                e.telegraphTimer = 0.68;
+              } else {
+                e.telegraphType = 'shot';
+                e.telegraphTimer = 0.34;
               }
-              e.telegraphType = 'portal';
-              e.telegraphTimer = 0.68;
-            } else if (e.phase === 2 && this.room.enemies.length < 3 && r < 0.94) {
-              const minionKind: EnemyKind = this.rng.chance(0.5) ? 'clone_vex' : 'sarcasm_bot';
-              const safe = this.findSafeFloorPos(e.x + this.rng.float(-55, 55), e.y + 40, 14, minionKind === 'sarcasm_bot');
-              this.room.enemies.push(spawnEnemyEntity(minionKind, safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.55));
-              this.wallPortals.push({ x: safe.x, y: safe.y, ttl: 0.65, maxTtl: 0.65, color: '#ffe03d' });
-              this.spawnBurst(safe.x, safe.y, '#ffe03d', 12, 110, 'spark');
-              this.audio.playPortalWarp();
-            } else if (e.phase === 1 && r < 0.44) {
-              // Phase 1 Cross-Laser Grid
-              e.comboStep = 0;
-              e.telegraphType = 'grid';
-              e.telegraphX = Math.max(TILE_SIZE + 28, Math.min(ROOM_WIDTH - TILE_SIZE - 28, this.player.x));
-              e.telegraphY = Math.max(TILE_SIZE + 28, Math.min(ROOM_HEIGHT - TILE_SIZE - 28, this.player.y));
-              e.telegraphTimer = 0.64;
+            } else if (e.phase === 2) {
+              // Balanced Phase 2 kit (fixes 61.5% charge fall-through!)
+              if (r < 0.3) {
+                e.comboStep = 0;
+                e.telegraphType = 'charge';
+                e.telegraphX = this.player.x;
+                e.telegraphY = this.player.y;
+                e.telegraphTimer = 0.38;
+                this.addFloatingText(e.x, e.y - 40, 'ANDRE-BLITZ-KOMBO!!', '#ff2e63', 1.35);
+              } else if (r < 0.54) {
+                e.portalSpots = [
+                  { x: TILE_SIZE + 8, y: this.rng.float(105, ROOM_HEIGHT - 105) },
+                  { x: ROOM_WIDTH - TILE_SIZE - 8, y: this.rng.float(105, ROOM_HEIGHT - 105) },
+                  { x: this.rng.float(105, ROOM_WIDTH - 105), y: TILE_SIZE + 8 },
+                  { x: this.rng.float(105, ROOM_WIDTH - 105), y: ROOM_HEIGHT - TILE_SIZE - 8 },
+                ];
+                for (const ps of e.portalSpots) {
+                  this.wallPortals.push({ x: ps.x, y: ps.y, ttl: 1.25, maxTtl: 1.25, color: '#ff2e63' });
+                }
+                e.telegraphType = 'portal';
+                e.telegraphTimer = 0.68;
+              } else if (r < 0.72) {
+                e.comboStep = 0;
+                e.telegraphType = 'grid';
+                e.telegraphX = Math.max(TILE_SIZE + 28, Math.min(ROOM_WIDTH - TILE_SIZE - 28, this.player.x));
+                e.telegraphY = Math.max(TILE_SIZE + 28, Math.min(ROOM_HEIGHT - TILE_SIZE - 28, this.player.y));
+                e.telegraphTimer = 0.64;
+              } else if (this.room.enemies.length < 3 && r < 0.84) {
+                const minionKind: EnemyKind = this.rng.chance(0.5) ? 'clone_vex' : 'sarcasm_bot';
+                const safe = this.findSafeFloorPos(e.x + this.rng.float(-55, 55), e.y + 40, 14, minionKind === 'sarcasm_bot');
+                this.room.enemies.push(spawnEnemyEntity(minionKind, safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.55));
+                this.wallPortals.push({ x: safe.x, y: safe.y, ttl: 0.65, maxTtl: 0.65, color: '#ffe03d' });
+                this.spawnBurst(safe.x, safe.y, '#ffe03d', 12, 110, 'spark');
+                this.audio.playPortalWarp();
+              } else {
+                // Signature Dual-Cannon Aimed Fan + Bullet-Hell Spiral!
+                e.telegraphType = 'shot';
+                e.telegraphTimer = 0.34;
+              }
             } else {
-              // Signature Aimed Fan + Counter-Rotating Bullet-Hell Spiral!
-              e.telegraphType = 'shot';
-              e.telegraphTimer = 0.34;
+              // Phase 1: Cross-Laser Grid vs Dual-Cannon Fan
+              if (r < 0.44) {
+                e.comboStep = 0;
+                e.telegraphType = 'grid';
+                e.telegraphX = Math.max(TILE_SIZE + 28, Math.min(ROOM_WIDTH - TILE_SIZE - 28, this.player.x));
+                e.telegraphY = Math.max(TILE_SIZE + 28, Math.min(ROOM_HEIGHT - TILE_SIZE - 28, this.player.y));
+                e.telegraphTimer = 0.64;
+              } else {
+                e.telegraphType = 'shot';
+                e.telegraphTimer = 0.34;
+              }
             }
           }
           e.attackCooldown = e.phase === 3 ? 0.86 : e.phase === 2 ? 1.0 : 1.18;
@@ -4284,12 +4620,13 @@ export class GameEngine {
       } else if (e.kind === 'clone_vex') {
         const aim = this.leadAimAngle(e, 0.22);
         for (let i = -1; i <= 1; i++) {
-          this.spawnEnemyBullet(e.x, e.y, aim + i * 0.18, 204, 5.5, '#ff47d1', { damage: 2 });
+          this.spawnEnemyBullet(e.x, e.y, aim + i * 0.18, 204, 5.5, '#ff47d1', { damage: heavyBulletDmg });
         }
-        // Quick lateral juke impulse!
+        // Quick lateral juke impulse (preserved via dashTimer!)
         const side = e.animSeed % 2 > 1 ? 1 : -1;
-        e.vx += Math.cos(ang + side * Math.PI * 0.5) * 205;
-        e.vy += Math.sin(ang + side * Math.PI * 0.5) * 205;
+        e.vx = Math.cos(ang + side * Math.PI * 0.5) * 205;
+        e.vy = Math.sin(ang + side * Math.PI * 0.5) * 205;
+        e.dashTimer = 0.22;
       } else if (e.kind === 'boss_glibber' || e.kind === 'boss_glibber_half') {
         const n = e.kind === 'boss_glibber' ? 10 : 6;
         for (let i = 0; i < n; i++) {
@@ -4301,10 +4638,10 @@ export class GameEngine {
         const spin = this.time * 2.3;
         for (let i = 0; i < n; i++) {
           this.spawnEnemyBullet(e.x, e.y, spin + (i * Math.PI * 2) / n, 156, 6, i % 2 === 0 ? '#ff8a33' : '#ff47d1', {
-            damage: 2,
+            damage: heavyBulletDmg,
           });
           if (e.phase >= 3) {
-            this.spawnEnemyBullet(e.x, e.y, -spin + (i * Math.PI * 2) / n + 0.22, 122, 5.5, '#ffe03d', { damage: 2 });
+            this.spawnEnemyBullet(e.x, e.y, -spin + (i * Math.PI * 2) / n + 0.22, 122, 5.5, '#ffe03d', { damage: heavyBulletDmg });
           }
         }
       } else if (e.kind === 'boss_cronenberg') {
@@ -4388,7 +4725,7 @@ export class GameEngine {
           this.spawnEnemyBullet(e.x, e.y, ang + i * 0.16, spd, 6.2, col, {
             visualStyle: 'vomit',
             coreColor: '#ffffff',
-            damage: 2,
+            damage: heavyBulletDmg,
           });
           idx++;
         }
@@ -4487,7 +4824,7 @@ export class GameEngine {
           vx: (lx - e.x) / flightTime,
           vy: (ly - e.y) / flightTime,
           radius: e.kind === 'poop_golem' ? 9 : isPoopLob ? 8 : 7.5,
-          damage: e.kind === 'boss_kraken' || e.kind === 'poop_golem' || isLethalChamp ? 2 : 1,
+          damage: e.kind === 'boss_kraken' || e.kind === 'poop_golem' || isLethalChamp ? heavyBulletDmg : 1,
           knockback: 0,
           rangeLeft: d + 30,
           initialRange: d + 30,
@@ -4504,7 +4841,7 @@ export class GameEngine {
       if (isPoopLob) this.audio.playPoopSplat();
       else this.audio.playEnemyShot();
     } else if (t === 'andre_slam') {
-      // ENDBOSS ANDRE: Giant Swinging [ZENSIERT] Mega-Bar Slam (145px reach, 12-shot wave or 14 bouncing rainbow/vomit in Phase 3!)
+      // ENDBOSS ANDRE: Giant Swinging [ZENSIERT] Mega-Bar Slam (exact visual match: 135px reach, ±1.15 rad!)
       const slamAng = e.slamAngle ?? ang;
       e.slamAngle = slamAng;
       e.slamSweepTimer = 0.44;
@@ -4526,7 +4863,7 @@ export class GameEngine {
 
       const toPlayerDist = Math.hypot(this.player.x - e.x, this.player.y - e.y);
       const toPlayerAng = Math.atan2(this.player.y - e.y, this.player.x - e.x);
-      if (toPlayerDist <= 145 && Math.abs(this.angleDiff(toPlayerAng, slamAng)) < 1.18) {
+      if (toPlayerDist <= 135 && Math.abs(this.angleDiff(toPlayerAng, slamAng)) < 1.15) {
         this.damagePlayer(2, 'ANDRE [ZENSIERT]-Slam');
       }
 
@@ -4572,6 +4909,7 @@ export class GameEngine {
       const chargeSpeed = e.kind === 'boss_andre' ? 480 : e.kind === 'boss_worm_king' ? 420 : 400;
       e.vx = Math.cos(ca) * chargeSpeed;
       e.vy = Math.sin(ca) * chargeSpeed;
+      e.dashTimer = e.kind === 'boss_andre' ? 0.32 : e.kind === 'boss_worm_king' ? 0.36 : 0.44;
       if (e.kind === 'shredder_bot') {
         this.spawnEnemyBullet(e.x, e.y, ca + Math.PI * 0.5, 155, 5.5, '#ff7e29', { damage: 2 });
         this.spawnEnemyBullet(e.x, e.y, ca - Math.PI * 0.5, 155, 5.5, '#ff7e29', { damage: 2 });
@@ -4661,7 +4999,7 @@ export class GameEngine {
           : e.kind === 'boss_kraken' && e.phase >= 2
             ? [la - 0.22, la + 0.22]
             : [la];
-      const laserDmg = isBoss || isLethalChamp ? 2 : 1;
+      const laserDmg = isBoss || isLethalChamp ? heavyBulletDmg : 1;
       for (const a of angles) {
         const x2 = e.x + Math.cos(a) * len;
         const y2 = e.y + Math.sin(a) * len;
@@ -4712,7 +5050,7 @@ export class GameEngine {
         }
       }
       if (hitPlayer) {
-        this.damagePlayer(2, ENEMY_DEFS[e.kind].name);
+        this.damagePlayer(heavyBulletDmg, ENEMY_DEFS[e.kind].name);
       }
       this.triggerShake(0.24, 6.5);
       this.audio.playBeam();
@@ -5021,7 +5359,7 @@ export class GameEngine {
         let magTarget: EnemyEntity | null = null;
         let targetDist = Infinity;
         for (const e of this.room.enemies) {
-          if (e.burrowed || e.dyingFuse || e.spawnGrace > 0 || e.z > 18) continue;
+          if (e.burrowed || e.dyingFuse || e.spawnGrace > 0 || e.z > 24) continue;
           if (!pr.isRing && pr.hitIds && pr.hitIds.includes(e.id)) continue;
           const d = Math.hypot(e.x - pr.x, e.y - pr.y);
           if (d < targetDist) {
@@ -5123,8 +5461,8 @@ export class GameEngine {
           this.spawnBurst(pr.x, pr.y, pr.color, 3, 55, 'spark');
           continue;
         } else {
-          // Cursed Rust Borrow-Checker: true wall miss (never hit any enemy) drains ADHS!
-          if (pr.fromPlayer && p.synergy.rustBorrow && tile === 'wall' && (!pr.hitIds || pr.hitIds.length === 0)) {
+          // Cursed Rust Borrow-Checker: true primary wall miss (never hit any enemy) drains ADHS!
+          if (pr.fromPlayer && !pr.isSubShot && p.synergy.rustBorrow && tile === 'wall' && (!pr.hitIds || pr.hitIds.length === 0)) {
             p.hypeMeter = Math.max(0, p.hypeMeter - 8);
             this.hypeDrainFlashTimer = 0.45;
             if (this.rustBorrowWarnTimer <= 0) {
@@ -5150,7 +5488,7 @@ export class GameEngine {
         let blockedByShield = false;
 
         for (const e of [...this.room.enemies]) {
-          if (e.burrowed || e.dyingFuse || e.spawnGrace > 0 || e.z > 18) continue;
+          if (e.burrowed || e.dyingFuse || e.spawnGrace > 0 || e.z > 24) continue;
           if (pr.isRing && pr.hitCooldowns && pr.hitCooldowns[e.id] > 0) continue;
           if (!pr.isRing && pr.hitIds && pr.hitIds.includes(e.id)) continue;
 
@@ -5356,16 +5694,23 @@ export class GameEngine {
       e.recentDamage = rec + dmg;
     }
 
+    if ((e.phaseInvulnTimer ?? 0) > 0) {
+      e.hitFlash = 0.08;
+      return;
+    }
+
     const prevHp = e.hp;
     e.hp -= dmg;
-    // Boss Phase-Gate Clamping: crossing 66% (Phase 1->2) or 33% (Phase 2->3) clamps excess single-hit overkill!
+    // Unbreakable Boss Phase-Gate Clamping: clamp ANY hit crossing/at gate and trigger phase transition immediately!
     if (def.isBoss && e.kind !== 'boss_glibber' && e.kind !== 'boss_glibber_half' && e.maxHp > 0) {
       const p2Gate = e.maxHp * 0.65;
       const p3Gate = e.maxHp * 0.32;
-      if (e.phase === 1 && prevHp > p2Gate && e.hp < p2Gate) {
+      if (e.phase === 1 && e.hp <= p2Gate) {
         e.hp = p2Gate;
-      } else if (e.phase === 2 && prevHp > p3Gate && e.hp < p3Gate) {
+        this.checkBossPhaseTransition(e);
+      } else if (e.phase === 2 && e.hp <= p3Gate) {
         e.hp = p3Gate;
+        this.checkBossPhaseTransition(e);
       }
     }
     if (def.isBoss && e.maxHp > 0 && dmg > 0) {
@@ -5378,17 +5723,23 @@ export class GameEngine {
     e.hitFlash = 0.11;
     e.hitSquash = 1;
 
-    // Gold Smuggler Champion drops coins on hit!
-    if (e.champion === 'gold' && this.rng.chance(0.32)) {
-      this.room.pickups.push({
-        id: allocEntityId(),
-        kind: 'coin',
-        x: e.x,
-        y: e.y,
-        vx: this.rng.float(-65, 65),
-        vy: this.rng.float(-65, 65),
-        bobPhase: 0,
-      });
+    // Gold Smuggler Champion drops coins on hit (throttled & capped so 60Hz acid puddles can't print 500 coins!)
+    if (e.champion === 'gold') {
+      if (e.goldDropsLeft === undefined) e.goldDropsLeft = 4;
+      if (e.goldDropsLeft > 0 && (e.goldDropCooldown ?? 0) <= 0 && dmg >= 0.8 && this.rng.chance(0.35)) {
+        e.goldDropsLeft--;
+        e.goldDropCooldown = 0.28;
+        const safeCoin = this.findSafeFloorPos(e.x, e.y, 10, false);
+        this.room.pickups.push({
+          id: allocEntityId(),
+          kind: 'coin',
+          x: safeCoin.x,
+          y: safeCoin.y,
+          vx: this.rng.float(-65, 65),
+          vy: this.rng.float(-65, 65),
+          bobPhase: 0,
+        });
+      }
     }
 
     // Violet Warp Champion teleports briefly when hurt!
@@ -5425,16 +5776,19 @@ export class GameEngine {
       this.audio.playBossPhaseRoar();
       this.audio.playBurp();
       const splitTier = this.getStepScale().tier;
-      const splitHpMult = splitTier === 1 ? 0.66 : splitTier === 2 ? 0.88 : 1.0;
       for (let i = 0; i < 10; i++) {
         this.spawnEnemyBullet(e.x, e.y, (i * Math.PI * 2) / 10, 140, 6, '#9aff4d', { damage: splitTier === 1 ? 1 : 2 });
       }
       const s1 = this.findSafeFloorPos(e.x - 28, e.y, 19, false);
       const s2 = this.findSafeFloorPos(e.x + 28, e.y, 19, false);
-      const h1 = spawnEnemyEntity('boss_glibber_half', s1.x, s1.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.45, splitHpMult);
-      const h2 = spawnEnemyEntity('boss_glibber_half', s2.x, s2.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.45, splitHpMult);
-      this.scaleSpawnedEnemyToBuild(h1);
-      this.scaleSpawnedEnemyToBuild(h2);
+      // Exact 25% + 25% = 50% remaining Boss HP so the Boss HP bar NEVER jumps upward on split!
+      const halfHp = Math.max(60, Math.round(e.maxHp * 0.25));
+      const h1 = spawnEnemyEntity('boss_glibber_half', s1.x, s1.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.45, 1);
+      const h2 = spawnEnemyEntity('boss_glibber_half', s2.x, s2.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.45, 1);
+      h1.maxHp = halfHp;
+      h1.hp = halfHp;
+      h2.maxHp = halfHp;
+      h2.hp = halfHp;
       h1.phase = 2;
       h2.phase = 2;
       this.room.enemies.push(h1, h2);
@@ -5527,6 +5881,7 @@ export class GameEngine {
           visualStyle: 'lsd_orb',
           homing: true,
           poison: true,
+          isSubShot: true,
           hitIds: [],
           hitBarrels: [],
           age: 0,
@@ -5547,15 +5902,17 @@ export class GameEngine {
       this.spawnBurst(e.x, e.y, '#9aff4d', 12, 130, 'droplet');
     }
 
-    // Vampire heal (works for Drone 09 too: +½ shield every 14 kills!)
+    // Vampire heal (works for Drone 09 too: +½ shield every 10 kills, matching item tooltip!)
     if (this.player.synergy.vampire) {
       this.player.killsForVamp++;
-      const thresh = this.player.onlyShieldHearts ? 14 : 10;
-      if (this.player.killsForVamp >= thresh) {
+      if (this.player.killsForVamp >= 10) {
         this.player.killsForVamp = 0;
         if (this.player.onlyShieldHearts) {
-          this.player.shieldHearts = Math.min(12, this.player.shieldHearts + 1);
-          this.addFloatingText(this.player.x, this.player.y - 18, '+½ SCHILD', '#3ad7f2', 1.0);
+          const cap = this.maxShieldHearts();
+          if (this.player.shieldHearts < cap) {
+            this.player.shieldHearts = Math.min(cap, this.player.shieldHearts + 1);
+            this.addFloatingText(this.player.x, this.player.y - 18, '+½ SCHILD', '#3ad7f2', 1.0);
+          }
         } else if (this.player.redHearts < this.player.maxRedHearts) {
           this.player.redHearts = Math.min(this.player.maxRedHearts, this.player.redHearts + 1);
           this.addFloatingText(this.player.x, this.player.y - 18, '+½ ❤', '#ef3f51', 1.0);
@@ -5566,8 +5923,20 @@ export class GameEngine {
     // Last boss in room triggers Elden-Ring Victory Banner + Multi-Stage Dramatic Boss Death Sequence!
     const remainingBosses = this.room.enemies.filter((x) => ENEMY_DEFS[x.kind].isBoss);
     if (def.isBoss && remainingBosses.length === 0) {
-      // Clear all enemy projectiles immediately so no unfair post-mortem hit!
+      // Clear all enemy projectiles AND vaporize surviving summoned boss minions so room ALWAYS clears!
       this.projectiles = this.projectiles.filter((pr) => pr.fromPlayer);
+      for (const minion of this.room.enemies) {
+        this.spawnBurst(minion.x, minion.y, ENEMY_DEFS[minion.kind].primaryColor, 14, 150, 'spark');
+        this.addDecal(minion.x, minion.y, 14, ENEMY_DEFS[minion.kind].primaryColor, 'splat', 0.35);
+      }
+      this.room.enemies = [];
+      // Clean transient boss visuals (no invisible burrowed dyingBoss or frozen danger telegraphs!)
+      e.burrowed = false;
+      e.telegraphTimer = 0;
+      e.slamSweepTimer = 0;
+      e.z = 0;
+      e.vz = 0;
+
       const isAndre = e.kind === 'boss_andre';
       this.eldenBannerKind = isAndre ? 'andre_win' : 'boss_win';
       this.eldenBannerText = isAndre ? 'GOTT-IMPERATOR ANDRE GESTÜRZT!' : 'GROSSER GEGNER ERLEGT';
@@ -5620,12 +5989,13 @@ export class GameEngine {
         color: '#8c5327',
         dps: 1,
       });
+      const poopDeathDmg = this.getStepScale().tier === 1 ? 1 : 2;
       for (let k = 0; k < 6; k++) {
         this.spawnEnemyBullet(e.x, e.y, (k * Math.PI * 2) / 6 + 0.2, 148, 7, '#8c5327', {
           visualStyle: 'poop',
           coreColor: '#ffe03d',
           bouncesLeft: 1,
-          damage: 2,
+          damage: poopDeathDmg,
         });
       }
       this.addFloatingText(e.x, e.y - 22, 'PFUI!!', '#c78c44', 1.35);
@@ -5717,17 +6087,18 @@ export class GameEngine {
     this.killerName = sourceName;
     if (p.synergy.blinkSlime) p.hitSpeedBoost = 1.6;
 
-    // Cursed Greed Crown: scatter up to 5 coins onto the floor when hit!
+    // Cursed Greed Crown: scatter up to 5 coins onto safe floor tiles when hit!
     if (p.synergy.greedCrown && p.coins > 0) {
       const lost = Math.min(5, p.coins);
       p.coins -= lost;
       for (let k = 0; k < lost; k++) {
         const ca = (k * Math.PI * 2) / Math.max(1, lost) + this.rng.float(-0.3, 0.3);
+        const safeCoin = this.findSafeFloorPos(p.x + Math.cos(ca) * 14, p.y + Math.sin(ca) * 14, 10, false);
         this.room.pickups.push({
           id: allocEntityId(),
           kind: 'coin',
-          x: p.x + Math.cos(ca) * 14,
-          y: p.y + Math.sin(ca) * 14,
+          x: safeCoin.x,
+          y: safeCoin.y,
           vx: Math.cos(ca) * 95,
           vy: Math.sin(ca) * 95,
           pickupDelay: 0.75,
@@ -5943,13 +6314,21 @@ export class GameEngine {
         if (m.kind === 'reroll') {
           const did = rerollRoomPedestals(this.room, this.rng, this.usedItemIds, this.meta.unlockedAchievements, this.effectiveLuck());
           if (did) this.addFloatingText(m.x, m.y - 14, 'GRATIS REROLL!', '#f4cc3e', 1.1);
+        } else if (m.kind === 'mutator_pod' && this.room.type === 'mutation_lab') {
+          for (const ped of this.room.pedestals) {
+            if (!ped.taken) {
+              ped.taken = true;
+              this.spawnBurst(ped.x, ped.y, '#c46bff', 12, 110, 'spark');
+            }
+          }
         }
+        const safeCoin = this.findSafeFloorPos(m.x, m.y, 10, false);
         for (let k = 0; k < 3; k++) {
           this.room.pickups.push({
             id: allocEntityId(),
             kind: 'coin',
-            x: m.x,
-            y: m.y,
+            x: safeCoin.x,
+            y: safeCoin.y,
             vx: this.rng.float(-70, 70),
             vy: this.rng.float(-70, 70),
             bobPhase: k,
@@ -6142,9 +6521,11 @@ export class GameEngine {
               m.kind === 'reroll'
                 ? 'Würfelt alle Shop-Podeste & Waren neu'
                 : m.kind === 'blood'
-                  ? '½ Herz gegen 2–4 Smeckles (Chance auf Item!)'
+                  ? p.onlyShieldHearts
+                    ? '½ Schild gegen 2–4 Smeckles (Chance auf Item!)'
+                    : '½ Herz gegen 2–4 Smeckles (Chance auf Item!)'
                   : '1 Smeckle für zufälligen Jackpot-Loot!',
-            priceText: m.kind === 'blood' ? '½ ❤' : `${m.cost} ◉`,
+            priceText: m.kind === 'blood' ? (p.onlyShieldHearts ? '½ 🛡' : '½ ❤') : `${m.cost} ◉`,
             canAfford: can,
             actionLabel: m.kind === 'reroll' ? 'REROLLEN' : m.kind === 'blood' ? 'SPENDEN' : 'DREHEN',
             accentColor: m.kind === 'blood' ? '#ef3f51' : '#f4cc3e',
@@ -6167,13 +6548,14 @@ export class GameEngine {
       pk.vx *= Math.pow(0.05, dt);
       pk.vy *= Math.pow(0.05, dt);
 
-      if (p.synergy.magnet && !pk.price && pk.kind !== 'chest_normal' && pk.kind !== 'chest_gold' && !pk.pickupDelay) {
+      if (p.synergy.magnet && !pk.price && pk.kind !== 'chest_normal' && pk.kind !== 'chest_gold' && !pk.pickupDelay && this.canCollectPickup(pk)) {
         const dx = p.x - pk.x;
         const dy = p.y - pk.y;
         const d = Math.hypot(dx, dy);
         if (d < 140 && d > 4) {
-          pk.x += (dx / d) * 155 * dt;
-          pk.y += (dy / d) * 155 * dt;
+          const magMoved = this.slideCircle(pk.x, pk.y, 9, (dx / d) * 155 * dt, (dy / d) * 155 * dt, false);
+          pk.x = magMoved.x;
+          pk.y = magMoved.y;
         }
       }
 
@@ -6185,13 +6567,14 @@ export class GameEngine {
           nearestPromptDist = d;
           const cost = this.effectiveShopPrice(pk.price);
           const info = this.describePickup(pk);
+          const shieldOnlyRedHeart = p.onlyShieldHearts && (pk.kind === 'heart_full' || pk.kind === 'heart_half');
           nearestPrompt = {
             title: info.title,
             tag: 'SHOP',
-            subtitle: info.desc,
+            subtitle: shieldOnlyRedHeart ? 'Klon-09 nutzt nur Plasma-Schilde (keine roten Herzen).' : info.desc,
             priceText: cost === 0 ? 'GRATIS!' : `${cost} ◉`,
             canAfford: p.coins >= cost && this.canCollectPickup(pk),
-            actionLabel: cost === 0 ? 'NEHMEN' : 'KAUFEN',
+            actionLabel: shieldOnlyRedHeart ? 'NUR SCHILDE' : cost === 0 ? 'NEHMEN' : 'KAUFEN',
             accentColor: '#3ad7f2',
             targetId: pk.id,
             targetKind: 'pickup',
@@ -6229,14 +6612,17 @@ export class GameEngine {
             : ped.priceHearts
               ? useShields
                 ? p.shieldHearts > shieldCost
-                : p.maxRedHearts >= ped.priceHearts * 2 && p.redHearts + p.shieldHearts > 0
+                : p.maxRedHearts >= ped.priceHearts * 2 &&
+                  Math.min(p.redHearts, p.maxRedHearts - ped.priceHearts * 2) + p.shieldHearts > 0
               : true;
 
           nearestPrompt = {
             title: def.name,
             tag:
               ped.priceHearts
-                ? 'PAKT-DEAL'
+                ? this.room.type === 'shop'
+                  ? 'BLUT-DEAL'
+                  : 'PAKT-DEAL'
                 : isCursed
                   ? ped.choiceGroup
                     ? 'FLUCH · WÄHLE 1'
@@ -6465,6 +6851,7 @@ export class GameEngine {
       if (m.uses >= 5 && this.rng.chance(0.45)) {
         m.broken = true;
         this.spawnBurst(m.x, m.y, '#ef3f51', 16, 130, 'shard');
+        this.usedItemIds.add('protein_sludge');
         this.room.pedestals.push({
           id: allocEntityId(),
           x: m.x,
@@ -6675,7 +7062,7 @@ export class GameEngine {
           boostTitle = '+0,6/s FEUER · +250µg!';
           boostSub = 'Dauerhaft +0,6/s Feuerrate durch Blorgs Premium-Pille!';
         } else if (boostRoll === 2) {
-          p.shieldHearts = Math.min(12, p.shieldHearts + 2);
+          p.shieldHearts = Math.min(this.maxShieldHearts(), p.shieldHearts + 2);
           boostTitle = '+1 SCHILD · +250µg!';
           boostSub = '+1 volles Plasma-Schildherz aus dem Hinterzimmer!';
         } else {
@@ -6696,10 +7083,10 @@ export class GameEngine {
           duration: 2.8,
         });
       } else {
-        // 35% Bad Trip Ambush: 2 mini_slimes with 0.6s spawnGrace + non-lethal -1 half-heart (or hype drain)
+        // 35% Bad Trip Ambush: 2 mini_slimes with 0.6s spawnGrace + lock Shop cleanly until defeated!
         for (let i = 0; i < 2; i++) {
           const offsetX = i === 0 ? -74 : 74;
-          const offsetY = 58;
+          const offsetY = m.y > ROOM_HEIGHT * 0.5 ? -58 : 58;
           const safe = this.findSafeFloorPos(m.x + offsetX, m.y + offsetY, ENEMY_DEFS.mini_slime.radius, false);
           this.room.enemies.push(
             spawnEnemyEntity('mini_slime', safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.6)
@@ -6707,14 +7094,19 @@ export class GameEngine {
           this.wallPortals.push({ x: safe.x, y: safe.y, ttl: 0.6, maxTtl: 0.6, color: '#ff47d1' });
           this.spawnBurst(safe.x, safe.y, '#9aff4d', 12, 115, 'droplet');
         }
+        this.room.cleared = false;
+        this.room.shopAmbushActive = true;
+        this.lockRoomDoors();
+        this.syncRoomMusic();
         if (p.redHearts + p.shieldHearts > 1) {
-          if (p.shieldHearts > 0) p.shieldHearts--;
+          const lostShield = p.shieldHearts > 0;
+          if (lostShield) p.shieldHearts--;
           else p.redHearts--;
           this.edgeFlashColor = '#ff2e63';
           this.edgeFlashTimer = 0.28;
           this.audio.playPlayerHit();
           this.callbacks.onHudPulse('hit');
-          this.addFloatingText(p.x, p.y - 26, 'BAD TRIP! -½ ❤', '#ff2e63', 1.2);
+          this.addFloatingText(p.x, p.y - 26, lostShield ? 'BAD TRIP! -½ 🛡' : 'BAD TRIP! -½ ❤', '#ff2e63', 1.2);
         } else {
           p.hypeMeter = 0;
           p.overdriveTimer = 0;
@@ -6742,7 +7134,7 @@ export class GameEngine {
     if (pk.kind === 'heart_full' || pk.kind === 'heart_half') {
       return !p.onlyShieldHearts && p.redHearts < p.maxRedHearts;
     }
-    if (pk.kind === 'shield_heart') return p.shieldHearts < 12;
+    if (pk.kind === 'shield_heart') return p.shieldHearts < this.maxShieldHearts();
     if (pk.kind === 'battery') {
       if (!p.activeItemId) return false;
       const def = ACTIVE_BY_ID[p.activeItemId];
@@ -6834,7 +7226,7 @@ export class GameEngine {
         return true;
       }
       case 'shield_heart':
-        p.shieldHearts = Math.min(12, p.shieldHearts + 2);
+        p.shieldHearts = Math.min(this.maxShieldHearts(), p.shieldHearts + 2);
         this.audio.playPickup('heart');
         this.addFloatingText(pk.x, pk.y - 12, '+1 SCHILD', '#3ad7f2', 1.0);
         return true;
@@ -6994,7 +7386,9 @@ export class GameEngine {
         p.maxRedHearts -= redCost;
         p.redHearts = redAfter;
       }
-      this.floor.pactUsed = true;
+      if (this.room.type === 'pact') {
+        this.floor.pactUsed = true;
+      }
       this.triggerShake(0.22, 6);
       this.spawnBurst(ped.x, ped.y, '#ef3f51', 18, 130, 'droplet');
     }
@@ -7059,7 +7453,7 @@ export class GameEngine {
       p.activeCharge = newCharge;
       p.pickupAnim = { iconKey: def.iconKey, color: def.color, quality: def.quality, timer: 0.72, maxTimer: 0.72 };
 
-      // IN-PLACE Active Item Swap (Agent 3 & 10 Fix — ZERO pedestal staircase, ZERO infinite charge/score!)
+      // IN-PLACE Active Item Swap (Agent 3 & 10 Fix — ZERO pedestal staircase, ZERO infinite charge/score or free Shop reroll!)
       if (oldActive && oldActive !== ped.itemId) {
         ped.itemId = oldActive;
         ped.storedCharge = oldCharge;
@@ -7067,6 +7461,8 @@ export class GameEngine {
         ped.priceHearts = undefined;
         ped.choiceGroup = undefined;
         ped.alreadyScored = true;
+        ped.isDroppedActive = true;
+        ped.isCursedSlot = false;
         ped.taken = false;
       } else {
         ped.taken = true;
@@ -7172,7 +7568,7 @@ export class GameEngine {
     if (def.stats) {
       const st = def.stats;
       if (st.maxRedHearts) {
-        if (p.onlyShieldHearts) p.shieldHearts = Math.min(12, p.shieldHearts + st.maxRedHearts);
+        if (p.onlyShieldHearts) p.shieldHearts = Math.min(this.maxShieldHearts(), p.shieldHearts + st.maxRedHearts);
         else {
           p.maxRedHearts = Math.min(16, p.maxRedHearts + st.maxRedHearts);
           p.redHearts = Math.min(p.maxRedHearts, p.redHearts + st.maxRedHearts);
@@ -7184,7 +7580,7 @@ export class GameEngine {
       }
       if (st.healRed && !p.onlyShieldHearts) p.redHearts = Math.min(p.maxRedHearts, p.redHearts + st.healRed);
       if (st.shieldHearts) {
-        p.shieldHearts = Math.min(12, p.shieldHearts + st.shieldHearts);
+        p.shieldHearts = Math.min(this.maxShieldHearts(), p.shieldHearts + st.shieldHearts);
         deltas.push({ text: `+${st.shieldHearts / 2} SCHILD`, color: '#3ad7f2' });
       }
       if (st.damage) {
@@ -7234,10 +7630,14 @@ export class GameEngine {
       }
     }
 
-    // Enforce Cursed Glass God 2-Heart-Container cap!
-    if (p.synergy.glassGod && !p.onlyShieldHearts) {
-      p.maxRedHearts = Math.min(p.maxRedHearts, 4);
-      p.redHearts = Math.min(p.redHearts, p.maxRedHearts);
+    // Enforce Cursed Glass God 2-Heart/2-Shield cap (applies to Klon-Drohne 09 too!)
+    if (p.synergy.glassGod) {
+      if (p.onlyShieldHearts) {
+        p.shieldHearts = Math.min(p.shieldHearts, 4);
+      } else {
+        p.maxRedHearts = Math.min(p.maxRedHearts, 4);
+        p.redHearts = Math.min(p.redHearts, p.maxRedHearts);
+      }
     }
 
     if (!silent) {
@@ -7280,7 +7680,7 @@ export class GameEngine {
         const info = TRANSFORMATIONS[tid];
         if (tid === 'cosmic') {
           p.synergy.flying = true;
-          p.shieldHearts = Math.min(12, p.shieldHearts + 4);
+          p.shieldHearts = Math.min(this.maxShieldHearts(), p.shieldHearts + 4);
         } else if (tid === 'cyborg') {
           p.synergy.xray = true;
         }
@@ -7365,8 +7765,17 @@ export class GameEngine {
       this.audio.playDoorOpen();
       this.syncRoomMusic();
 
+      // Blorg drug_sampler ambush clears cleanly without double-granting room rewards/charges/blood-tax!
+      if (r.shopAmbushActive) {
+        r.shopAmbushActive = false;
+        this.addFloatingText(this.player.x, this.player.y - 24, 'BAD TRIP ÜBERLEBT!', '#46e83a', 1.15);
+        if (this.dyingPlayerTimer <= 0) this.saveAutoSnapshot();
+        this.callbacks.onStateDirty();
+        return;
+      }
+
       const clearChance = this.player.charId === 'ferris_9000' ? 0.55 : 0.35;
-      if ((r.type === 'combat' || r.type === 'warp_arena') && Math.random() < clearChance) {
+      if ((r.type === 'combat' || r.type === 'warp_arena') && this.rng.chance(clearChance)) {
         const barkPool = this.player.charId === 'ferris_9000' ? FERRIS_RUST_BARKS : ROOM_CLEAR_QUOTES;
         this.addSpeechBubble(this.player.x, this.player.y - 30, this.pickPlayerBark(barkPool), true, 'vex');
       }
@@ -7578,9 +7987,10 @@ export class GameEngine {
     const power = this.computePlayerBuildPower();
     if (power <= 1.05) return 1;
     const def = ENEMY_DEFS[e.kind];
+    // Balanced adaptive ceiling: trash mobs stay punchy (<=4.2x) while bosses & ANDRE stay genuinely epic (<=5.2x)!
     const mult = def.isBoss
-      ? Math.min(4.2, Math.pow(power, 0.54))
-      : Math.min(6.0, Math.pow(power, 0.72));
+      ? Math.min(5.2, Math.pow(power, 0.52))
+      : Math.min(4.2, Math.pow(power, 0.62));
     const scaledMax = Math.max(e.maxHp, Math.round(e.maxHp * mult));
     const ratio = e.maxHp > 0 ? e.hp / e.maxHp : 1;
     e.maxHp = scaledMax;
@@ -7599,7 +8009,7 @@ export class GameEngine {
       if (m > maxAppliedMult) maxAppliedMult = m;
     }
 
-    // Dynamic Champion promotions when player build power climbs!
+    // Dynamic Champion promotions when player build power climbs (safely unstuck after radius bump!)
     if (room.type !== 'boss' && power >= 2.0) {
       const promoteBudget = power >= 4.5 ? 2 : 1;
       const nonChamps = room.enemies.filter((e) => !e.champion && !ENEMY_DEFS[e.kind].isBoss);
@@ -7610,10 +8020,18 @@ export class GameEngine {
         const champ = this.rng.pick(champPool);
         cand.champion = champ;
         const cMult = CHAMPION_INFO[champ].hpMult;
-        cand.maxHp = Math.round(cand.maxHp * cMult);
+        // Blend champion bonus cleanly so promoted mobs never bloat into 11x HP sponges!
+        const effectiveBonus = Math.min(cMult, 1.45);
+        cand.maxHp = Math.round(cand.maxHp * effectiveBonus);
         cand.hp = cand.maxHp;
         cand.radius = Math.round(ENEMY_DEFS[cand.kind].radius * 1.15);
         if (champ === 'cyan') cand.shieldHits = 3;
+        const canFly = Boolean(ENEMY_DEFS[cand.kind].flying);
+        if (!canFly && this.collidesTile(cand.x, cand.y, cand.radius, false)) {
+          const safe = this.findSafeFloorPos(cand.x, cand.y, cand.radius, false);
+          cand.x = safe.x;
+          cand.y = safe.y;
+        }
         promoted++;
       }
     }
@@ -7694,14 +8112,19 @@ export class GameEngine {
     this.transition = { prevRoom, dir, progress: 0 };
     this.doorCooldown = 0.34;
 
-    if (!nextRoom.cleared && nextRoom.enemies.length > 0) {
-      this.lockRoomDoors();
-      // Reset spawn grace on entry & ensure no non-boss enemy ambushes the player's doorway!
+    if (nextRoom.enemies.length > 0) {
+      if (!nextRoom.cleared) this.lockRoomDoors();
+      // Reset spawn grace on entry & ensure no enemy starts embedded or ambushes the player's doorway!
       for (const e of nextRoom.enemies) {
         const def = ENEMY_DEFS[e.kind];
+        const canFly = Boolean(def.flying);
         e.spawnGrace = def.isBoss ? 0.85 : this.getStepScale().grace;
+        if (!canFly && this.collidesTile(e.x, e.y, e.radius, false)) {
+          const safe = this.findSafeFloorPos(e.x, e.y, e.radius, false);
+          e.x = safe.x;
+          e.y = safe.y;
+        }
         if (!def.isBoss && Math.hypot(e.x - this.player.x, e.y - this.player.y) < 115) {
-          const canFly = Boolean(def.flying);
           const distNow = Math.hypot(e.x - this.player.x, e.y - this.player.y);
           const awayAng =
             distNow > 1
@@ -8017,8 +8440,14 @@ export class GameEngine {
       this.beams[i].ttl -= dt;
       if (this.beams[i].ttl <= 0) this.beams.splice(i, 1);
     }
+    const holdPortals = this.room.enemies.some(
+      (e) =>
+        e.telegraphType === 'portal' &&
+        e.telegraphTimer > 0 &&
+        (this.stasisTimer > 0 || e.stunTimer > 0 || e.freezeTimer > 0)
+    );
     for (let i = this.wallPortals.length - 1; i >= 0; i--) {
-      this.wallPortals[i].ttl -= dt;
+      if (!holdPortals) this.wallPortals[i].ttl -= dt;
       if (this.wallPortals[i].ttl <= 0) this.wallPortals.splice(i, 1);
     }
     for (let i = this.afterimages.length - 1; i >= 0; i--) {

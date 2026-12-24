@@ -325,6 +325,8 @@ export interface PedestalEntity {
   priceHearts?: number; // full red containers
   storedCharge?: number;
   alreadyScored?: boolean;
+  isCursedSlot?: boolean; // Blorg shop dedicated cursed/blood pedestal slot
+  isDroppedActive?: boolean; // player's swapped-out active item (never rerolled into free shop loot!)
   choiceGroup?: number; // picking one vanishes siblings in same choiceGroup!
   taken: boolean;
 }
@@ -414,6 +416,11 @@ export interface EnemyEntity {
   shieldBlockHits?: number;
   healTargetId?: number;
   recentDamage?: number; // for Soft-Boss-Armor
+  dashTimer?: number; // v5.3 preserves charge/lunge velocity without 1-frame AI overwrite
+  ccImmuneTimer?: number; // v5.3 boss CC immunity cooldown (prevents perma-stunlock!)
+  phaseInvulnTimer?: number; // v5.3 brief phase-transition protection so multi-hits can't skip phases
+  goldDropsLeft?: number; // v5.3 caps Gold Champion puddle coin drops per enemy
+  goldDropCooldown?: number; // v5.3 throttles Gold Champion hit-drop cadence
   slamAngle?: number; // ANDRE [ZENSIERT] mega-bar sweep angle
   slamSweepTimer?: number; // active sweep animation duration
   vomitMouthTimer?: number; // gaping gross-out vomit mouth animation!
@@ -457,6 +464,7 @@ export interface ProjectileEntity {
   isLob?: boolean; // arc potion/poop
   lobTargetX?: number;
   lobTargetY?: number;
+  isSubShot?: boolean; // secondary/helper/proc projectile (exempt from rustBorrow wall-miss penalty)
   hitIds?: number[];
   hitCooldowns?: Record<number, number>; // dt-based ring tick cooldowns (no setTimeout!)
   hitBarrels?: string[];
@@ -587,6 +595,7 @@ export interface RoomData {
   visited: boolean;
   mapped?: boolean; // revealed by scanner without marking visited!
   cleared: boolean;
+  shopAmbushActive?: boolean; // v5.3 Blorg drug_sampler Bad-Trip ambush locks shop cleanly without room-clear rewards
   reinforcementPending?: boolean; // surprise mid-fight Portal Rift ambush!
   glitchWave: number;
   bossTotalMaxHp?: number;
@@ -686,7 +695,7 @@ export interface PlayerState {
   overdriveTimer: number; // Tier 1 active hyper-chaos duration
   spaceTripTimer: number; // Tier 2 LSD SPACE-TRIP 9000! hyperspace duration!
   tripDoseUg?: number; // v5.0 cumulative psychedelic trip dose (µg, scales visual & audio insanity!)
-  parryBuffTimer?: number; // v5.0 Elden-Ring Perfect Blink-Parry +65% counter-damage timer!
+  parryBuffTimer?: number; // v5.0 Elden-Ring Perfect Blink-Parry +50% counter-damage timer!
   roomDamageBoost: number;
   hitSpeedBoost: number;
   shopVoucherActive: boolean;
@@ -787,6 +796,7 @@ export interface SavedRunSnapshot {
   floor: FloorData;
   usedItemIds: string[];
   declinedPactFloors: number;
+  tookDamageInBossRoom?: boolean;
 }
 
 export interface ToastPayload {

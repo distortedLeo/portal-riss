@@ -351,12 +351,6 @@ body {
   justify-content: center;
 }
 
-.minimap-btn canvas {
-  width: 72px;
-  height: 54px;
-  display: block;
-}
-
 .minimap-btn:active {
   transform: translate(1px, 1px);
   box-shadow: 1px 1px 0 var(--ink);
@@ -549,6 +543,12 @@ body {
 
 .dose-pill.dose-rush {
   transform: scale(1.07);
+}
+
+body.mild-trip .dose-pill.dose-max,
+body.mild-trip .dose-pill.dose-high,
+body.mild-trip .stat-box.dose-stat-box.dose-max {
+  animation: none;
 }
 
 @keyframes doseHighPulse {
@@ -781,21 +781,82 @@ body {
   color: var(--portal-lime);
 }
 
-@media (max-width: 375px) {
+@media (max-width: 410px) {
+  .sub-hud {
+    column-gap: 2px;
+    padding: 2px calc(var(--safe-right) + 3px) 2px calc(var(--safe-left) + 3px);
+  }
   .live-stats-bar {
-    font-size: 8.3px;
+    font-size: 8.5px;
     column-gap: 1.5px;
+    letter-spacing: -0.02em;
+    min-width: 0;
+  }
+  .ls-stat {
+    gap: 1px;
+  }
+  .ls-stat + .ls-stat::before {
+    margin-right: 0.5px;
+  }
+  .mutator-pill {
+    font-size: 7px;
+    padding: 1px 3px;
+    letter-spacing: 0;
+    min-width: 0;
   }
   .dose-pill {
-    font-size: 8px;
-    padding: 1.5px 3.5px;
+    font-size: 7.5px;
+    padding: 1px 3.5px;
+    letter-spacing: 0;
+    min-width: 0;
+  }
+  .hype-pill {
+    gap: 2px;
+    padding: 1px 3px;
+    min-width: 0;
+  }
+  .hype-label {
+    font-size: 7.5px;
+    letter-spacing: 0;
+  }
+  .hype-ico {
+    width: 9px;
+    height: 9px;
   }
   .hype-track {
-    width: 24px;
+    width: 22px;
   }
   .hype-pill.overdrive .hype-track,
   .hype-pill.space-trip .hype-track {
+    width: 16px;
+  }
+  .rival-bar {
+    font-size: 7px;
+    padding: 1px 3px;
+    max-width: 52px;
+    min-width: 0;
+    flex-shrink: 1;
+  }
+}
+
+@media (max-width: 375px) {
+  .live-stats-bar {
+    font-size: 8px;
+    column-gap: 1px;
+  }
+  .dose-pill {
+    font-size: 7.2px;
+    padding: 1px 3px;
+  }
+  .hype-label {
+    font-size: 7.2px;
+  }
+  .hype-track {
     width: 18px;
+  }
+  .hype-pill.overdrive .hype-track,
+  .hype-pill.space-trip .hype-track {
+    width: 13px;
   }
 }
 
@@ -3454,4 +3515,25 @@ input[type="range"],
   font-size: 10.5px;
   color: var(--text-muted);
   text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dose-pill.dose-max,
+  .dose-pill.dose-high,
+  .mutator-pill,
+  .hype-pill.overdrive,
+  .hype-pill.space-trip,
+  .hype-pill.space-trip .hype-ico,
+  .hype-pill.space-trip .hype-fill,
+  .hype-pill.hype-drain,
+  .hud-portrait.hurt,
+  .hud-portrait.low-hp,
+  .hud-hearts.low-hp .heart-svg:first-child,
+  .inspect-card.cursed-card,
+  .elden-banner.kind-andre_win .elden-banner-text,
+  .act-item.charged,
+  .hero-portal-svg,
+  .stat-box.dose-stat-box.dose-max {
+    animation: none !important;
+  }
 }

@@ -334,6 +334,7 @@ export class HudController {
   }
 
   sync(game: GameEngine): void {
+    document.body.classList.toggle('mild-trip', game.meta.settings.psychedelicMax === false);
     if (!this.visible) {
       this.subHud.classList.add('hidden');
       this.comboPill.classList.add('hidden');

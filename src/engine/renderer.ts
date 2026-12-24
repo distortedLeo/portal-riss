@@ -954,7 +954,7 @@ export class CartoonRenderer {
     ctx.font = '700 10px "Chakra Petch", monospace';
     ctx.fillText(`${side}: LAUFEN & AUSWEICHEN · AUTO-FEUER AKTIV`, ROOM_WIDTH * 0.5, 405);
     ctx.fillText('BLINK DURCH KUGELN = RISS-KONTER! · BOMBE = GEHEIMWÄNDE', ROOM_WIDTH * 0.5, 425);
-    ctx.fillText(`SEED: ${game.seedText}${game.difficulty === 'chaos' ? ' · CHAOS-HARD' : ''}`, ROOM_WIDTH * 0.5, 446);
+    ctx.fillText(`SEED: ${game.seedText}${game.difficulty === 'chaos' ? ' · SOFORT ELDEN 2000µg' : ''}`, ROOM_WIDTH * 0.5, 446);
     ctx.restore();
   }
 
@@ -4626,13 +4626,28 @@ export class CartoonRenderer {
         ctx.stroke();
       } else if ((e.telegraphType === 'laser' || e.telegraphType === 'charge') && e.telegraphX !== undefined && e.telegraphY !== undefined) {
         const la = Math.atan2(e.telegraphY - e.y, e.telegraphX - e.x);
-        const len = e.telegraphType === 'charge' ? 180 : e.kind === 'bureaucrat_bug' ? 240 : 480;
+        const len =
+          e.telegraphType === 'charge'
+            ? 180
+            : e.kind === 'sarcasm_bot'
+              ? 280
+              : e.kind === 'bureaucrat_bug'
+                ? 265
+                : 490;
+        const angles =
+          e.telegraphType === 'laser' && e.kind === 'boss_cronenberg'
+            ? [la - 0.28, la, la + 0.28]
+            : e.telegraphType === 'laser' && e.kind === 'boss_kraken' && e.phase >= 2
+              ? [la - 0.22, la + 0.22]
+              : [la];
         ctx.strokeStyle = 'rgba(255, 61, 77, 0.82)';
         ctx.lineWidth = 3;
         ctx.setLineDash([7, 5]);
         ctx.beginPath();
-        ctx.moveTo(e.x, e.y);
-        ctx.lineTo(e.x + Math.cos(la) * len, e.y + Math.sin(la) * len);
+        for (const a of angles) {
+          ctx.moveTo(e.x, e.y);
+          ctx.lineTo(e.x + Math.cos(a) * len, e.y + Math.sin(a) * len);
+        }
         ctx.stroke();
         ctx.setLineDash([]);
       } else if (e.telegraphType === 'grid' && e.telegraphX !== undefined && e.telegraphY !== undefined) {
@@ -4815,11 +4830,11 @@ export class CartoonRenderer {
         ctx.stroke();
         ctx.setLineDash([]);
       } else if (e.telegraphType === 'sweeping_laser') {
-        // Pulsing red-yellow sweeping arc wedge (sweepStartAngle - 0.55 to + 0.55, length 440)!
+        // Pulsing red-yellow sweeping arc wedge (sweepStartAngle - 0.55 to + 0.55, length 500)!
         const centerAng = e.sweepStartAngle ?? e.facing;
         const startA = centerAng - 0.55;
         const endA = centerAng + 0.55;
-        const len = 440;
+        const len = 500;
         const pulse = 0.5 + 0.5 * Math.sin(game.time * 24);
         const blink = Math.floor(game.time * 20) % 2 === 0;
 
@@ -4851,7 +4866,7 @@ export class CartoonRenderer {
         // Pulsing concentric range arcs inside wedge
         ctx.strokeStyle = blink ? 'rgba(255, 224, 61, 0.72)' : 'rgba(255, 46, 99, 0.72)';
         ctx.lineWidth = 2.2;
-        for (const arcR of [120, 230, 340]) {
+        for (const arcR of [140, 270, 400]) {
           ctx.beginPath();
           ctx.arc(e.x, e.y, arcR, startA, endA);
           ctx.stroke();
@@ -4903,14 +4918,16 @@ export class CartoonRenderer {
     }
 
     // Ground Shadow (shrinks slightly when jumping high!)
-    const shadowScale = Math.max(0.45, 1 - e.z / 110);
+    const maxVisZ = def.isBoss ? 64 : Math.max(0, Math.min(24, e.y - TILE_SIZE));
+    const visZ = Math.min(e.z, maxVisZ);
+    const shadowScale = Math.max(0.45, 1 - visZ / 110);
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath();
     ctx.ellipse(0, e.radius * 0.85, e.radius * 0.9 * shadowScale, e.radius * 0.4 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Apply Z height offset for parabolic jumps!
-    ctx.translate(0, -e.z);
+    // Apply clamped Z height offset for parabolic jumps so hoppers never fly above top wall!
+    ctx.translate(0, -visZ);
     ctx.scale((pulse + sq) * teleScale, (2 - pulse - sq) * teleScale);
     ctx.strokeStyle = INK;
     ctx.lineWidth = def.isBoss ? 3.2 : 2.5;
@@ -5058,7 +5075,7 @@ export class CartoonRenderer {
 
     // ENDBOSS ANDRE Active Swing: Gigantic Pixelated [ZENSIERT] Mega-Bar Club!
     if ((e.slamSweepTimer ?? 0) > 0) {
-      this.drawAndreCensorSlam(ctx, game, e);
+      this.drawAndreCensorSlam(ctx, game, e, visZ);
     }
   }
 
@@ -5121,7 +5138,7 @@ export class CartoonRenderer {
     ctx.restore();
   }
 
-  private drawAndreCensorSlam(ctx: CanvasRenderingContext2D, game: GameEngine, e: EnemyEntity): void {
+  private drawAndreCensorSlam(ctx: CanvasRenderingContext2D, game: GameEngine, e: EnemyEntity, visZ: number): void {
     const tRem = Math.max(0, e.slamSweepTimer ?? 0);
     const maxDur = 0.42;
     const prog = Math.max(0, Math.min(1, 1 - tRem / maxDur));
@@ -5132,7 +5149,7 @@ export class CartoonRenderer {
     const barThick = 26;
     const halfThick = barThick * 0.5;
     const ox = e.x;
-    const oy = e.y - e.z;
+    const oy = e.y - visZ;
 
     ctx.save();
     ctx.translate(ox, oy);

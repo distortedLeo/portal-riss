@@ -697,13 +697,14 @@ export class MenuController {
     const streakPart = meta.dailyStreak > 0 ? ` · Serie ${meta.dailyStreak}d` : '';
     const dailySub = `${dailyBest}${streakPart} · Neu in ${dailyCountdownText()}`;
 
+    document.body.classList.toggle('mild-trip', meta.settings.psychedelicMax === false);
     this.layer.classList.remove('hidden', 'modal-dim');
     this.layer.innerHTML = `
       <canvas id="title-bg-canvas" class="title-bg-canvas" aria-hidden="true"></canvas>
       <div class="title-screen">
         <div class="hero-portal-wrap">${HERO_PORTAL_SVG}</div>
         <h1 class="game-logo">PORTAL-RISS</h1>
-        <div class="version-pill">v5.2 · ADAPTIVER STUFEN-TRIP · 1000µg</div>
+        <div class="version-pill">v5.3 · ADAPTIVER STUFEN-TRIP · 1000µg</div>
         <p class="game-tagline">WÄCHST MIT DEINEM BUILD · ESKALIERT BIS ELDEN RING</p>
         <div class="speech-bubble">${quote}</div>
 
@@ -1236,7 +1237,7 @@ export class MenuController {
               <div class="comp-item">
                 <div class="comp-ico">${characterPortraitSvg(h.charId, false, 32)}</div>
                 <div class="comp-meta">
-                  <div class="comp-title">${c.badge} · ${h.score} PKT ${h.difficulty === 'chaos' ? '(CHAOS)' : ''}</div>
+                  <div class="comp-title">${c.badge} · ${h.score} PKT ${h.difficulty === 'chaos' ? '(2000µg)' : ''}</div>
                   <div class="comp-desc">${detail}</div>
                 </div>
                 <button class="back-btn hist-seed-btn" data-seed="${escapeHtml(h.seedText)}" data-char="${h.charId}" data-diff="${h.difficulty}" type="button">
@@ -1632,10 +1633,11 @@ export class MenuController {
 
   showRunEnd(summary: RunEndSummary, meta: MetaSaveData): void {
     this.stopTitleBgAnim();
+    document.body.classList.toggle('mild-trip', meta.settings.psychedelicMax === false);
     this.layer.classList.remove('hidden');
     this.layer.classList.add('modal-dim');
 
-    const quote = summary.won ? pickRandom(VICTORY_QUOTES) : pickRandom(DEATH_QUOTES);
+    const quote = summary.won ? pickRandom(VICTORY_QUOTES) : summary.deathQuote || pickRandom(DEATH_QUOTES);
     const mins = Math.floor(summary.elapsedSec / 60);
     const secs = String(summary.elapsedSec % 60).padStart(2, '0');
 
@@ -1722,7 +1724,7 @@ export class MenuController {
 
         ${rivalHtml}
         ${killerHtml}
-        <div class="speech-bubble" style="max-width:100%;">${quote}</div>
+        <div class="speech-bubble" style="max-width:100%;">${escapeHtml(quote)}</div>
         ${unlockHtml}
 
         <div class="stats-grid">
