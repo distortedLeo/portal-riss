@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   hapticsEnabled: true,
   wobbleEnabled: true,
   showLiveStats: true,
+  psychedelicMax: true,
 };
 
 export function createDefaultMeta(): MetaSaveData {
@@ -70,6 +71,7 @@ export function loadMeta(): MetaSaveData {
       settings: {
         ...DEFAULT_SETTINGS,
         ...(parsed.settings ?? {}),
+        psychedelicMax: parsed.settings?.psychedelicMax ?? true,
       },
     };
   } catch {

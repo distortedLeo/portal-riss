@@ -19,11 +19,16 @@ export class AudioEngine {
   private overdrive = false;
   private isAndreBoss = false;
   private spaceTrip = false;
+  private tripDoseUg = 150;
   private settings: GameSettings;
   private lastPlayedAt = new Map<string, number>();
 
   constructor(settings: GameSettings) {
     this.settings = settings;
+  }
+
+  public setTripDose(ug: number): void {
+    this.tripDoseUg = Math.max(0, ug);
   }
 
   updateSettings(settings: GameSettings): void {
@@ -304,6 +309,39 @@ export class AudioEngine {
       if ((hyper || this.mode === 'boss') && idx % 2 === 1) {
         this.mNoise(t, 0.02, 0.02, 5200);
       }
+
+      // v5.0 Psychedelic Trip-Dose Layer (>= 450µg): resonant 303 acid-squelch accents & shimmering overtones!
+      if (this.tripDoseUg >= 450) {
+        const doseIntensity = Math.max(0, Math.min(1, (this.tripDoseUg - 450) / 550));
+        const acidHit =
+          idx % 4 === 3 ||
+          idx === 6 ||
+          (doseIntensity >= 0.45 && (idx === 1 || idx === 11)) ||
+          (doseIntensity >= 0.8 && idx % 2 === 1);
+        if (acidHit && bass > 0) {
+          const acidOct = idx % 8 === 7 || (isBSection && doseIntensity > 0.6) ? 2 : 1;
+          const acidAccent = idx === 15 || idx === 7 || doseIntensity >= 0.72;
+          const acidVol = 0.028 + doseIntensity * 0.032;
+          const acidDur = 0.092 - doseIntensity * 0.02;
+          this.mAcid303(t, bass * acidOct, acidDur, acidVol, acidAccent, doseIntensity);
+        }
+
+        // Shimmering high-harmonic psychedelic synth overtones scaling up toward 1000µg+!
+        const shimmerStep =
+          idx % 4 === 1 ||
+          (isBSection && idx % 2 === 0) ||
+          (doseIntensity >= 0.65 && idx % 4 === 3);
+        if (shimmerStep) {
+          const shimmerSrc = lead > 0 ? lead : bass > 0 ? bass * 4 : 440;
+          const ratio = step % 3 === 0 ? 2 : step % 3 === 1 ? 1.5 : 2.5;
+          const shimmerFreq = Math.min(2600, shimmerSrc * ratio);
+          const shimmerVol = 0.014 + doseIntensity * 0.022;
+          this.mTone(t, shimmerFreq, shimmerFreq * (1.012 + doseIntensity * 0.018), 0.11, 'sine', shimmerVol, 3200 + doseIntensity * 1600);
+          if (doseIntensity >= 0.5 && idx % 4 === 1) {
+            this.mTone(t + 0.022, shimmerFreq * 1.25, shimmerFreq * 1.27, 0.09, 'triangle', shimmerVol * 0.7, 3800);
+          }
+        }
+      }
     }
   }
 
@@ -339,23 +377,33 @@ export class AudioEngine {
     osc.stop(when + dur + 0.015);
   }
 
-  private mAcid303(when: number, freq: number, dur: number, vol: number, accent: boolean): void {
+  private mAcid303(
+    when: number,
+    freq: number,
+    dur: number,
+    vol: number,
+    accent: boolean,
+    intensity = 0.5
+  ): void {
     if (!this.ctx || !this.musicGain) return;
     const osc = this.ctx.createOscillator();
     const filt = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
 
+    const clamped = Math.max(0, Math.min(1, intensity));
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(Math.max(20, freq), when);
     if (accent) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freq * 1.028), when + dur * 0.55);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freq * (1.022 + clamped * 0.025)), when + dur * 0.55);
     }
 
     filt.type = 'lowpass';
-    filt.Q.value = accent ? 13.5 : 9.5;
-    filt.frequency.setValueAtTime(accent ? 420 : 340, when);
-    filt.frequency.exponentialRampToValueAtTime(accent ? 3600 : 1850, when + 0.014);
-    filt.frequency.exponentialRampToValueAtTime(accent ? 540 : 420, when + dur);
+    filt.Q.value = (accent ? 11.5 : 8.2) + clamped * 5.8;
+    const sweepAttack = Math.max(0.006, 0.018 - clamped * 0.009);
+    const peakFreq = (accent ? 3000 : 1650) + clamped * 1650;
+    filt.frequency.setValueAtTime(accent ? 400 : 320, when);
+    filt.frequency.exponentialRampToValueAtTime(peakFreq, when + sweepAttack);
+    filt.frequency.exponentialRampToValueAtTime(accent ? 520 : 390, when + dur);
 
     gain.gain.setValueAtTime(0.001, when);
     gain.gain.linearRampToValueAtTime(vol, when + 0.004);
@@ -888,5 +936,205 @@ export class AudioEngine {
     this.sTone(130, 42, 0.3, 'sine', 0.18);
     this.sNoise(0.36, 0.085, 2200, 'bandpass', 0.04);
     this.vibrate([25, 15, 35, 15, 55, 15, 75]);
+  }
+
+  /**
+   * Juicy rising bubbly acid-filter chord sweep + sparkling shimmer on psychedelic substance pickup!
+   */
+  public playDrugRush(): void {
+    if (!this.throttle('drugrush', 160)) return;
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running' || !this.settings.sfxEnabled) return;
+    const now = this.ctx.currentTime;
+
+    // Resonant bubbly acid-filter sweep modulated by a fast bubble LFO!
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.Q.setValueAtTime(10.5, now);
+    filt.Q.linearRampToValueAtTime(13.5, now + 0.38);
+    filt.frequency.setValueAtTime(280, now);
+    filt.frequency.exponentialRampToValueAtTime(4200, now + 0.42);
+    filt.frequency.exponentialRampToValueAtTime(980, now + 0.56);
+
+    const bubbleLfo = this.ctx.createOscillator();
+    const bubbleDepth = this.ctx.createGain();
+    bubbleLfo.type = 'sine';
+    bubbleLfo.frequency.setValueAtTime(17, now);
+    bubbleLfo.frequency.linearRampToValueAtTime(30, now + 0.42);
+    bubbleDepth.gain.setValueAtTime(340, now);
+    bubbleDepth.gain.exponentialRampToValueAtTime(60, now + 0.52);
+    bubbleLfo.connect(bubbleDepth);
+    bubbleDepth.connect(filt.frequency);
+    bubbleLfo.start(now);
+    bubbleLfo.stop(now + 0.58);
+
+    const bus = this.ctx.createGain();
+    bus.gain.setValueAtTime(0.001, now);
+    bus.gain.linearRampToValueAtTime(0.135, now + 0.035);
+    bus.gain.exponentialRampToValueAtTime(0.0008, now + 0.56);
+    filt.connect(bus);
+    bus.connect(this.sfxGain);
+
+    const chord = [196, 246.94, 293.66, 392];
+    for (let i = 0; i < chord.length; i++) {
+      const f = chord[i];
+      const osc = this.ctx.createOscillator();
+      osc.type = i % 2 === 0 ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.52, now + 0.46);
+      osc.connect(filt);
+      osc.start(now);
+      osc.stop(now + 0.58);
+    }
+
+    // Sparkling psychedelic shimmer cascade + gentle bubbly pop whoosh
+    const sparkles = [659.25, 880, 1108.73, 1318.51, 1760, 2093];
+    sparkles.forEach((n, i) => {
+      this.sTone(n, n * 1.045, 0.14, i % 2 === 0 ? 'sine' : 'triangle', 0.072, 4800, 0.04 + i * 0.042);
+    });
+    this.sNoise(0.28, 0.055, 2400, 'bandpass', 0.03);
+    this.vibrate([16, 12, 26, 12, 38]);
+  }
+
+  /**
+   * Ultra-crisp Souls-like metallic chime + deep sub-bass punch on Elden-Ring Perfect Blink-Parry!
+   */
+  public playParryBlink(): void {
+    if (!this.throttle('parryblink', 90)) return;
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running' || !this.settings.sfxEnabled) return;
+    const now = this.ctx.currentTime;
+
+    // Deep sub-bass counter-impact punch
+    this.sTone(142, 34, 0.24, 'sine', 0.23);
+    this.sTone(98, 40, 0.11, 'triangle', 0.14, 420);
+    this.sNoise(0.045, 0.12, 3200, 'highpass');
+
+    // Souls-like resonant metallic parry chime (bright harmonic & inharmonic steel partials)
+    const partials: Array<[number, number, number]> = [
+      [1046.5, 0.38, 0.11],
+      [1567.98, 0.44, 0.095],
+      [2349.32, 0.42, 0.082],
+      [3322.44, 0.34, 0.06],
+      [4186.01, 0.24, 0.042],
+    ];
+    for (const [freq, dur, vol] of partials) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.992, now + dur);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + dur + 0.015);
+    }
+
+    // Crisp shimmering golden steel ring overtone
+    this.sTone(1760, 1780, 0.36, 'triangle', 0.065, 5200, 0.014);
+    this.vibrate([18, 12, 42]);
+  }
+
+  /**
+   * Heavy ominous low brass/bell doom-gong + descending dissonant drone for Elden-Ring Death Banner!
+   */
+  public playEldenDeath(): void {
+    if (!this.throttle('eldendeath', 400)) return;
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running' || !this.settings.sfxEnabled) return;
+    const now = this.ctx.currentTime;
+
+    // Massive dark doom-gong bell strike with warm inharmonic bronze partials
+    const gongFilt = this.ctx.createBiquadFilter();
+    gongFilt.type = 'lowpass';
+    gongFilt.Q.value = 1.6;
+    gongFilt.frequency.setValueAtTime(1450, now);
+    gongFilt.frequency.exponentialRampToValueAtTime(240, now + 1.35);
+
+    const gongBus = this.ctx.createGain();
+    gongBus.gain.setValueAtTime(0.001, now);
+    gongBus.gain.linearRampToValueAtTime(0.22, now + 0.012);
+    gongBus.gain.exponentialRampToValueAtTime(0.0008, now + 1.48);
+    gongFilt.connect(gongBus);
+    gongBus.connect(this.sfxGain);
+
+    const gongPartials: Array<[number, OscillatorType]> = [
+      [65.41, 'sine'],
+      [98.0, 'triangle'],
+      [155.56, 'sawtooth'],
+      [226.0, 'sine'],
+      [311.13, 'triangle'],
+    ];
+    for (const [f, wave] of gongPartials) {
+      const osc = this.ctx.createOscillator();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, f * 0.94), now + 1.42);
+      osc.connect(gongFilt);
+      osc.start(now);
+      osc.stop(now + 1.5);
+    }
+
+    // Ominous low brass swell + descending dissonant tritone/minor-2nd drone
+    this.sTone(73.42, 61.74, 1.25, 'sawtooth', 0.145, 440, 0.04);
+    this.sTone(103.83, 87.31, 1.25, 'sawtooth', 0.1, 420, 0.08);
+    this.sTone(146.83, 110.0, 1.32, 'triangle', 0.085, 620, 0.14);
+    this.sTone(138.59, 103.83, 1.32, 'triangle', 0.075, 580, 0.18);
+    this.sNoise(0.55, 0.11, 340, 'lowpass', 0.01);
+    this.vibrate([70, 35, 95]);
+  }
+
+  /**
+   * Massive layered sub-boom + screeching synth-choir crescendo on Boss Phase Transition!
+   */
+  public playBossPhaseRoar(): void {
+    if (!this.throttle('bossphaseroar', 350)) return;
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running' || !this.settings.sfxEnabled) return;
+    const now = this.ctx.currentTime;
+
+    // Massive layered sub-boom impact
+    this.sTone(145, 29, 0.56, 'sine', 0.24);
+    this.sTone(98, 28, 0.52, 'sawtooth', 0.17, 420, 0.01);
+    this.sNoise(0.45, 0.16, 620, 'lowpass', 0.01);
+
+    // Screeching synth-choir crescendo sweeping through a resonant vocal formant bandpass filter!
+    const choirFilt = this.ctx.createBiquadFilter();
+    choirFilt.type = 'bandpass';
+    choirFilt.Q.setValueAtTime(3.8, now);
+    choirFilt.Q.linearRampToValueAtTime(7.2, now + 0.44);
+    choirFilt.frequency.setValueAtTime(520, now);
+    choirFilt.frequency.exponentialRampToValueAtTime(2950, now + 0.44);
+    choirFilt.frequency.exponentialRampToValueAtTime(1150, now + 0.8);
+
+    const choirBus = this.ctx.createGain();
+    choirBus.gain.setValueAtTime(0.001, now);
+    choirBus.gain.linearRampToValueAtTime(0.055, now + 0.08);
+    choirBus.gain.linearRampToValueAtTime(0.18, now + 0.42);
+    choirBus.gain.exponentialRampToValueAtTime(0.0008, now + 0.82);
+    choirFilt.connect(choirBus);
+    choirBus.connect(this.sfxGain);
+
+    const choirVoices: Array<[number, number, OscillatorType]> = [
+      [220.0, 440.0, 'sawtooth'],
+      [277.18, 554.37, 'sawtooth'],
+      [329.63, 659.25, 'triangle'],
+      [415.3, 830.61, 'sawtooth'],
+      [440.0, 885.0, 'sawtooth'],
+    ];
+    for (const [f1, f2, wave] of choirVoices) {
+      const osc = this.ctx.createOscillator();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(f1, now);
+      osc.frequency.exponentialRampToValueAtTime(f2, now + 0.48);
+      osc.frequency.exponentialRampToValueAtTime(f2 * 0.96, now + 0.8);
+      osc.connect(choirFilt);
+      osc.start(now);
+      osc.stop(now + 0.84);
+    }
+
+    // High metallic screech accent at the crescendo peak
+    this.sTone(880, 1760, 0.34, 'sawtooth', 0.075, 3600, 0.16);
+    this.sNoise(0.38, 0.09, 2200, 'bandpass', 0.14);
+    this.vibrate([65, 25, 85, 20, 110]);
   }
 }

@@ -15,7 +15,7 @@ import {
 } from '../content/items';
 import type { GameEngine, RunEndSummary } from '../engine/game';
 import { getDailyDateKey, getDailySeedText, randomSeedText } from '../engine/rng';
-import { escapeHtml, getCharUnlockProgress, loadRunSnapshot } from '../engine/storage';
+import { escapeHtml, getCharUnlockProgress, loadRunSnapshot, saveMeta } from '../engine/storage';
 import type {
   CharacterId,
   DifficultyMode,
@@ -159,6 +159,11 @@ function renderCursedBadgeHtml(compact = false, teaser = false): string {
   return `<span class="risiko-tag ${compact ? 'compact' : ''} ${teaser ? 'teaser' : ''}">⚠ RISIKO</span>`;
 }
 
+function renderDoseBadgeHtml(doseUg?: number, compact = false): string {
+  if (!doseUg || doseUg <= 0) return '';
+  return `<span class="substance-dose-tag ${compact ? 'compact' : ''}">+${Math.round(doseUg)}µg</span>`;
+}
+
 function renderCursedTradeoffHtml(passive: PassiveItemDef, compact = false): string {
   if (!passive.cursedTradeoff && !passive.proText && !passive.conText) return '';
   const proRaw = passive.proText?.trim() ?? '';
@@ -241,43 +246,52 @@ export class MenuController {
     }
   }
 
-  private startTitleBgAnim(): void {
+  private startTitleBgAnim(psychedelicMax = true): void {
     this.stopTitleBgAnim();
     const canvas = document.getElementById('title-bg-canvas') as HTMLCanvasElement | null;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const sparks = Array.from({ length: 30 }, (_, i) => ({
+    const sparks = Array.from({ length: 34 }, (_, i) => ({
       x: (i * 47 + 19) % 420,
       y: (i * 83 + 31) % 860,
-      r: 2.4 + (i % 4) * 1.4,
-      vy: 16 + (i % 5) * 7,
+      r: 2.3 + (i % 4) * 1.35,
+      vy: 15 + (i % 5) * 7,
       phase: i * 0.65,
-      star: i % 3 === 0,
-      col: i % 4 === 0 ? '#b7ff4a' : i % 4 === 1 ? '#46e83a' : i % 4 === 2 ? '#3ad7f2' : '#f4cc3e',
+      star: i % 2 === 0,
+      col:
+        i % 5 === 0
+          ? '#ff47d1'
+          : i % 5 === 1
+            ? '#b7ff4a'
+            : i % 5 === 2
+              ? '#3ad7f2'
+              : i % 5 === 3
+                ? '#ffe03d'
+                : '#b85cff',
     }));
 
-    const flasks = [
-      { xFrac: 0.11, yFrac: 0.24, scale: 0.95, vy: 11, rotBase: -0.28, phase: 0.4, liquid: '#46e83a' },
-      { xFrac: 0.89, yFrac: 0.31, scale: 0.86, vy: 9.5, rotBase: 0.32, phase: 1.9, liquid: '#3ad7f2' },
-      { xFrac: 0.09, yFrac: 0.68, scale: 0.88, vy: 10.5, rotBase: 0.22, phase: 3.1, liquid: '#f4cc3e' },
-      { xFrac: 0.91, yFrac: 0.74, scale: 1.0, vy: 12, rotBase: -0.25, phase: 4.4, liquid: '#b7ff4a' },
-      { xFrac: 0.18, yFrac: 0.91, scale: 0.78, vy: 13, rotBase: 0.16, phase: 5.5, liquid: '#ff47d1' },
+    const pills = [
+      { xFrac: 0.12, yFrac: 0.19, scale: 0.96, vy: 12, rotBase: -0.55, phase: 0.3, topCol: '#ff2ea8', botCol: '#46e83a' },
+      { xFrac: 0.88, yFrac: 0.27, scale: 0.9, vy: 10.5, rotBase: 0.62, phase: 1.7, topCol: '#3ad7f2', botCol: '#ffe03d' },
+      { xFrac: 0.08, yFrac: 0.61, scale: 0.86, vy: 11.5, rotBase: 0.44, phase: 2.9, topCol: '#b85cff', botCol: '#7cff47' },
+      { xFrac: 0.91, yFrac: 0.72, scale: 1.0, vy: 12.5, rotBase: -0.48, phase: 4.2, topCol: '#ff2e63', botCol: '#3ad7f2' },
+      { xFrac: 0.2, yFrac: 0.89, scale: 0.82, vy: 13, rotBase: 0.32, phase: 5.4, topCol: '#ffe03d', botCol: '#ff47d1' },
+    ];
+
+    const eyeballs = [
+      { xFrac: 0.14, yFrac: 0.38, r: 12.5, vy: 8.5, phase: 0.8, irisCol: '#ff2ea8' },
+      { xFrac: 0.86, yFrac: 0.48, r: 13.5, vy: 9.2, phase: 2.4, irisCol: '#3ad7f2' },
+      { xFrac: 0.13, yFrac: 0.78, r: 11.5, vy: 9.8, phase: 4.1, irisCol: '#b7ff4a' },
+      { xFrac: 0.84, yFrac: 0.14, r: 11, vy: 7.8, phase: 5.2, irisCol: '#ffe03d' },
     ];
 
     const portalRings = [
-      { xFrac: 0.15, yFrac: 0.14, rx: 20, ry: 12, vy: 8, tilt: -0.35, phase: 0.2, col: '#46e83a' },
-      { xFrac: 0.86, yFrac: 0.17, rx: 18, ry: 11, vy: 9, tilt: 0.42, phase: 1.5, col: '#b7ff4a' },
-      { xFrac: 0.08, yFrac: 0.47, rx: 22, ry: 13, vy: 7.5, tilt: 0.28, phase: 2.7, col: '#3ad7f2' },
-      { xFrac: 0.92, yFrac: 0.54, rx: 19, ry: 11, vy: 8.5, tilt: -0.38, phase: 3.9, col: '#46e83a' },
-      { xFrac: 0.84, yFrac: 0.88, rx: 21, ry: 12, vy: 10, tilt: 0.22, phase: 5.1, col: '#b7ff4a' },
-    ];
-
-    const slimes = [
-      { x: 56, y: 310, r: 14, col: '#5ee34b', phase: 0 },
-      { x: 340, y: 410, r: 12, col: '#9fe838', phase: 1.8 },
-      { x: 326, y: 740, r: 15, col: '#46e83a', phase: 3.1 },
+      { xFrac: 0.15, yFrac: 0.13, rx: 19, ry: 11, vy: 8, tilt: -0.35, phase: 0.2, col: '#46e83a' },
+      { xFrac: 0.87, yFrac: 0.34, rx: 18, ry: 10.5, vy: 9, tilt: 0.42, phase: 1.5, col: '#ff47d1' },
+      { xFrac: 0.09, yFrac: 0.51, rx: 21, ry: 12, vy: 7.5, tilt: 0.28, phase: 2.7, col: '#3ad7f2' },
+      { xFrac: 0.91, yFrac: 0.84, rx: 20, ry: 11.5, vy: 9.5, tilt: -0.32, phase: 4.4, col: '#b85cff' },
     ];
 
     const drawCartoonStar = (x: number, y: number, r: number, rot: number, col: string, alpha: number) => {
@@ -287,11 +301,11 @@ export class MenuController {
       ctx.globalAlpha = alpha;
       ctx.fillStyle = col;
       ctx.strokeStyle = '#0c1012';
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
         const ang = (i * Math.PI) / 4;
-        const rad = i % 2 === 0 ? r * 1.45 : r * 0.48;
+        const rad = i % 2 === 0 ? r * 1.48 : r * 0.46;
         const sx = Math.cos(ang) * rad;
         const sy = Math.sin(ang) * rad;
         if (i === 0) ctx.moveTo(sx, sy);
@@ -303,61 +317,120 @@ export class MenuController {
       ctx.restore();
     };
 
-    const drawRadioactiveFlask = (x: number, y: number, scale: number, rot: number, liquid: string, t: number, phase: number) => {
+    const drawFloatingPill = (
+      x: number,
+      y: number,
+      scale: number,
+      rot: number,
+      topCol: string,
+      botCol: string,
+      t: number,
+      phase: number
+    ) => {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(rot);
       ctx.scale(scale, scale);
 
-      // Subtle radioactive halo
+      // Subtle neon halo
       ctx.globalAlpha = 0.16 + Math.sin(t * 3 + phase) * 0.05;
-      ctx.fillStyle = liquid;
+      ctx.fillStyle = topCol;
       ctx.beginPath();
-      ctx.arc(0, 6, 22, 0, Math.PI * 2);
+      ctx.arc(0, 0, 19, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.globalAlpha = 0.44;
-      // Glass body (Erlenmeyer)
-      ctx.fillStyle = '#d4f2e6';
+      ctx.globalAlpha = 0.48;
       ctx.strokeStyle = '#0c1012';
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 2.4;
+
+      // Top half capsule
+      ctx.fillStyle = topCol;
       ctx.beginPath();
-      ctx.moveTo(-5, -16);
-      ctx.lineTo(5, -16);
-      ctx.lineTo(5, -7);
-      ctx.lineTo(15, 13);
-      ctx.quadraticCurveTo(16, 17, 11, 17);
-      ctx.lineTo(-11, 17);
-      ctx.quadraticCurveTo(-16, 17, -15, 13);
-      ctx.lineTo(-5, -7);
+      ctx.arc(0, -7, 7.2, Math.PI, 0);
+      ctx.lineTo(7.2, 0);
+      ctx.lineTo(-7.2, 0);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Glowing radioactive fluid
-      ctx.fillStyle = liquid;
+      // Bottom half capsule
+      ctx.fillStyle = botCol;
       ctx.beginPath();
-      ctx.moveTo(-9, 3);
-      ctx.quadraticCurveTo(0, 1 + Math.sin(t * 4 + phase) * 1.8, 9, 3);
-      ctx.lineTo(13.5, 13);
-      ctx.quadraticCurveTo(14, 15.5, 10, 15.5);
-      ctx.lineTo(-10, 15.5);
-      ctx.quadraticCurveTo(-14, 15.5, -13.5, 13);
+      ctx.moveTo(-7.2, 0);
+      ctx.lineTo(7.2, 0);
+      ctx.lineTo(7.2, 7);
+      ctx.arc(0, 7, 7.2, 0, Math.PI);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Rim + bubbling specks
-      ctx.fillStyle = '#c4d8de';
-      ctx.fillRect(-7, -19, 14, 4);
-      ctx.strokeRect(-7, -19, 14, 4);
+      // Specular shine highlight
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-3.4, -8.5);
+      ctx.lineTo(-3.4, -3);
+      ctx.stroke();
+
+      ctx.restore();
+    };
+
+    const drawFloatingEyeball = (x: number, y: number, r: number, irisCol: string, t: number, phase: number) => {
+      ctx.save();
+      ctx.translate(x, y);
+      const bobRot = Math.sin(t * 1.5 + phase) * 0.22;
+      ctx.rotate(bobRot);
+
+      // Trailing optic nerves
+      ctx.globalAlpha = 0.36;
+      ctx.strokeStyle = '#ff5299';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      for (let n = -1; n <= 1; n++) {
+        ctx.beginPath();
+        ctx.moveTo(n * 3.8, r * 0.78);
+        ctx.quadraticCurveTo(
+          n * 5.2 + Math.sin(t * 4 + phase + n) * 2.5,
+          r * 1.35,
+          n * 4.2,
+          r * 1.9
+        );
+        ctx.stroke();
+      }
+
+      // Eyeball sclera
+      ctx.globalAlpha = 0.44;
+      ctx.fillStyle = '#fffaf0';
+      ctx.strokeStyle = '#0c1012';
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Psychedelic concentric iris
+      const lookX = Math.cos(t * 1.6 + phase) * 2.4;
+      const lookY = Math.sin(t * 1.3 + phase) * 2.1;
+      ctx.fillStyle = irisCol;
+      ctx.beginPath();
+      ctx.arc(lookX, lookY, r * 0.56, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffe03d';
+      ctx.beginPath();
+      ctx.arc(lookX, lookY, r * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#0c1012';
+      ctx.beginPath();
+      ctx.arc(lookX, lookY, r * 0.17, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.fillStyle = '#ffffff';
-      const bubY = 12 - ((t * 14 + phase * 6) % 10);
       ctx.beginPath();
-      ctx.arc(-3, bubY, 1.8, 0, Math.PI * 2);
-      ctx.arc(4, 10 - ((t * 11 + phase * 4) % 8), 1.4, 0, Math.PI * 2);
+      ctx.arc(lookX - r * 0.16, lookY - r * 0.16, r * 0.12, 0, Math.PI * 2);
       ctx.fill();
-
       ctx.restore();
     };
 
@@ -368,32 +441,29 @@ export class MenuController {
       const pulse = 1 + Math.sin(t * 2.8 + phase) * 0.08;
       ctx.scale(pulse, pulse);
 
-      // Soft outer glow
-      ctx.globalAlpha = 0.18;
+      ctx.globalAlpha = 0.17;
       ctx.strokeStyle = col;
-      ctx.lineWidth = 7;
+      ctx.lineWidth = 6.5;
       ctx.beginPath();
       ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Dark cartoon ink rim + neon ring
-      ctx.globalAlpha = 0.42;
+      ctx.globalAlpha = 0.38;
       ctx.strokeStyle = '#0c1012';
-      ctx.lineWidth = 4.6;
+      ctx.lineWidth = 4.2;
       ctx.beginPath();
       ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.strokeStyle = col;
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Spinning inner swirl arc
       const a0 = t * 2.4 + phase;
       ctx.strokeStyle = '#d9ff78';
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.ellipse(0, 0, rx * 0.62, ry * 0.62, 0, a0, a0 + Math.PI * 1.15);
       ctx.stroke();
@@ -408,7 +478,9 @@ export class MenuController {
       }
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      const t = now * 0.001;
+      const speedMul = psychedelicMax ? 1 : 0.45;
+      const t = now * 0.001 * speedMul;
+      const hueBase = (now * (psychedelicMax ? 0.045 : 0.015)) % 360;
 
       const w = Math.max(240, Math.floor(canvas.clientWidth));
       const h = Math.max(320, Math.floor(canvas.clientHeight));
@@ -419,7 +491,7 @@ export class MenuController {
 
       ctx.clearRect(0, 0, w, h);
 
-      // Anchor multiverse vortex cleanly behind the actual title portal emblem
+      // Anchor psychedelic fractal/mandala vortex cleanly behind the title portal emblem
       let cx = w * 0.5;
       let cy = Math.min(185, h * 0.22);
       const emblemEl = document.querySelector('.hero-portal-wrap');
@@ -432,75 +504,83 @@ export class MenuController {
         }
       }
 
-      // 1. Swirling glowing portal crack ribbons radiating from emblem vortex
       ctx.save();
       ctx.translate(cx, cy);
-      for (let i = 0; i < 4; i++) {
-        const baseAngle = t * (0.42 + i * 0.09) + (i * Math.PI) / 2;
-        const ribbonCol = i % 3 === 0 ? '#46e83a' : i % 3 === 1 ? '#b7ff4a' : '#3ad7f2';
+
+      // 1. Rotating neon psychedelic fractal / mandala petals & sacred star rings
+      const maxR = Math.min(Math.max(w * 0.62, 230), 300);
+      const petalLayers = psychedelicMax ? 3 : 2;
+      for (let layer = 0; layer < petalLayers; layer++) {
+        const petals = layer === 0 ? 12 : layer === 1 ? 8 : 16;
+        const innerR = 46 + layer * 34;
+        const outerR = innerR + 42 + layer * 22 + Math.sin(t * 2.2 + layer) * 8;
+        const dir = layer % 2 === 0 ? 1 : -1;
+        const rot = t * (0.28 + layer * 0.14) * dir;
+        const hue = (hueBase + layer * 95) % 360;
+
+        ctx.save();
+        ctx.rotate(rot);
+        ctx.strokeStyle = `hsla(${hue}, 95%, 64%, ${psychedelicMax ? 0.22 : 0.13})`;
+        ctx.lineWidth = layer === 0 ? 2.4 : 1.7;
+        for (let p = 0; p < petals; p++) {
+          const a = (p / petals) * Math.PI * 2;
+          const aMid = a + Math.PI / petals;
+          const x1 = Math.cos(a) * innerR;
+          const y1 = Math.sin(a) * innerR;
+          const xm = Math.cos(aMid) * outerR;
+          const ym = Math.sin(aMid) * outerR;
+          const x2 = Math.cos(a + (Math.PI * 2) / petals) * innerR;
+          const y2 = Math.sin(a + (Math.PI * 2) / petals) * innerR;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.quadraticCurveTo(xm, ym, x2, y2);
+          ctx.stroke();
+
+          // Sacred fractal node dot on petal tip
+          if (layer < 2) {
+            ctx.fillStyle = `hsla(${(hue + p * 22) % 360}, 95%, 68%, ${psychedelicMax ? 0.28 : 0.16})`;
+            ctx.beginPath();
+            ctx.arc(xm * 0.92, ym * 0.92, 2.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      // 2. Swirling psychedelic rainbow fractal spiral arms radiating from emblem vortex
+      const arms = 6;
+      for (let i = 0; i < arms; i++) {
+        const baseAngle = t * 0.52 + (i * Math.PI * 2) / arms;
+        const armHue = (hueBase + i * 60) % 360;
         ctx.beginPath();
-        const steps = 16;
+        const steps = 18;
         for (let s = 0; s <= steps; s++) {
           const frac = s / steps;
-          const r = 56 + frac * Math.min(w * 0.56, 230);
-          const ang = baseAngle + frac * 2.15 + Math.sin(t * 2.8 + frac * 5 + i) * 0.14;
+          const r = 48 + frac * maxR;
+          const ang = baseAngle + frac * 2.55 + Math.sin(t * 2.6 + frac * 5 + i) * 0.16;
           const px = Math.cos(ang) * r;
-          const py = Math.sin(ang) * r * 0.92;
+          const py = Math.sin(ang) * r * 0.94;
           if (s === 0) ctx.moveTo(px, py);
           else ctx.lineTo(px, py);
         }
-        ctx.strokeStyle = ribbonCol;
-        ctx.globalAlpha = 0.16;
-        ctx.lineWidth = 9;
+        ctx.strokeStyle = `hsla(${armHue}, 95%, 60%, ${psychedelicMax ? 0.14 : 0.08})`;
+        ctx.lineWidth = 8.5;
         ctx.lineCap = 'round';
         ctx.stroke();
 
-        ctx.strokeStyle = '#d9ff78';
-        ctx.globalAlpha = 0.26;
-        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = `hsla(${(armHue + 35) % 360}, 100%, 74%, ${psychedelicMax ? 0.25 : 0.15})`;
+        ctx.lineWidth = 1.9;
         ctx.stroke();
       }
 
-      // 2. Jagged dimensional rift crack lines darting out into multiverse corners
-      const crackAngles = [-2.55, -0.58, 0.52, 2.62];
-      for (let ci = 0; ci < crackAngles.length; ci++) {
-        const dir = crackAngles[ci];
-        const flicker = 0.55 + 0.45 * Math.sin(t * 5.2 + ci * 1.9);
-        ctx.beginPath();
-        let rx = Math.cos(dir) * 58;
-        let ry = Math.sin(dir) * 58;
-        ctx.moveTo(rx, ry);
-        for (let seg = 1; seg <= 6; seg++) {
-          const jitter = Math.sin(t * 7 + seg * 2.3 + ci * 3.1) * (10 + seg * 2);
-          const dist = 58 + seg * 34;
-          const perpX = -Math.sin(dir) * jitter;
-          const perpY = Math.cos(dir) * jitter;
-          rx = Math.cos(dir) * dist + perpX;
-          ry = Math.sin(dir) * dist + perpY;
-          ctx.lineTo(rx, ry);
-        }
-        ctx.strokeStyle = ci % 2 === 0 ? '#46e83a' : '#3ad7f2';
-        ctx.globalAlpha = 0.17 * flicker;
-        ctx.lineWidth = 6.5;
-        ctx.lineJoin = 'round';
-        ctx.stroke();
-
-        ctx.strokeStyle = '#e8ff99';
-        ctx.globalAlpha = 0.34 * flicker;
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-      }
-
-      // 3. Subtle glitch-pulse energy aura around the title emblem
-      const glitchCycle = (t * 0.9) % 2.2;
-      const glitchActive = glitchCycle > 1.92;
-      const pulseR = 72 + Math.sin(t * 3.4) * 5;
+      // 3. Pulsing sacred geometry ring + glitch-pulse energy aura around the title emblem
+      const pulseR = 68 + Math.sin(t * 3.2) * 5;
       for (let ring = 0; ring < 3; ring++) {
         ctx.save();
-        ctx.rotate(t * (ring % 2 === 0 ? 0.55 : -0.42) + ring * 1.1);
-        ctx.strokeStyle = ring === 0 ? '#46e83a' : ring === 1 ? '#b7ff4a' : '#3ad7f2';
-        ctx.globalAlpha = ring === 0 ? 0.28 : 0.18;
-        ctx.lineWidth = ring === 0 ? 4.5 : 3;
+        ctx.rotate(t * (ring % 2 === 0 ? 0.6 : -0.46) + ring * 1.05);
+        const rHue = (hueBase + ring * 110) % 360;
+        ctx.strokeStyle = `hsla(${rHue}, 95%, 65%, ${ring === 0 ? 0.28 : 0.19})`;
+        ctx.lineWidth = ring === 0 ? 4 : 2.6;
         ctx.beginPath();
         ctx.arc(0, 0, pulseR + ring * 21, 0, Math.PI * 1.25);
         ctx.stroke();
@@ -509,45 +589,55 @@ export class MenuController {
         ctx.stroke();
         ctx.restore();
       }
-      if (glitchActive) {
+      const glitchCycle = (t * 0.9) % 2.2;
+      if (psychedelicMax && glitchCycle > 1.94) {
         const gShift = Math.sin(t * 95) * 8;
-        ctx.globalAlpha = 0.28;
+        ctx.globalAlpha = 0.24;
         ctx.fillStyle = '#3ad7f2';
-        ctx.fillRect(-78 + gShift, -26, 156, 3);
+        ctx.fillRect(-78 + gShift, -26, 156, 2.8);
         ctx.fillStyle = '#ff2e63';
-        ctx.fillRect(-72 - gShift, 18, 144, 2.5);
-        ctx.fillStyle = '#b7ff4a';
+        ctx.fillRect(-72 - gShift, 18, 144, 2.4);
+        ctx.fillStyle = '#ffe03d';
         ctx.fillRect(-62 + gShift * 0.6, -4, 124, 2);
       }
       ctx.restore();
 
       // 4. Drifting glowing portal rings
       for (const pr of portalRings) {
-        pr.yFrac -= (pr.vy * dt) / Math.max(400, h);
+        pr.yFrac -= (pr.vy * dt * speedMul) / Math.max(400, h);
         if (pr.yFrac < -0.06) pr.yFrac = 1.06;
         const px = pr.xFrac * w + Math.sin(t * 1.1 + pr.phase) * 10;
         const py = pr.yFrac * h;
         drawPortalRing(px, py, pr.rx, pr.ry, pr.tilt, pr.col, t, pr.phase);
       }
 
-      // 5. Drifting neon radioactive flasks along margins
-      for (const fl of flasks) {
-        fl.yFrac -= (fl.vy * dt) / Math.max(420, h);
-        if (fl.yFrac < -0.08) fl.yFrac = 1.08;
-        const fx = fl.xFrac * w + Math.sin(t * 1.3 + fl.phase) * 9;
-        const fy = fl.yFrac * h;
-        const rot = fl.rotBase + Math.sin(t * 1.7 + fl.phase) * 0.18;
-        drawRadioactiveFlask(fx, fy, fl.scale, rot, fl.liquid, t, fl.phase);
+      // 5. Drifting neon space-pills along margins
+      for (const pl of pills) {
+        pl.yFrac -= (pl.vy * dt * speedMul) / Math.max(420, h);
+        if (pl.yFrac < -0.08) pl.yFrac = 1.08;
+        const fx = pl.xFrac * w + Math.sin(t * 1.35 + pl.phase) * 10;
+        const fy = pl.yFrac * h;
+        const rot = pl.rotBase + Math.sin(t * 1.8 + pl.phase) * 0.26;
+        drawFloatingPill(fx, fy, pl.scale, rot, pl.topCol, pl.botCol, t, pl.phase);
       }
 
-      // 6. Floating neon portal sparks & 4-point cartoon starbursts
+      // 6. Drifting psychedelic floating eyeballs
+      for (const eb of eyeballs) {
+        eb.yFrac -= (eb.vy * dt * speedMul) / Math.max(420, h);
+        if (eb.yFrac < -0.08) eb.yFrac = 1.08;
+        const ex = eb.xFrac * w + Math.sin(t * 1.15 + eb.phase) * 11;
+        const ey = eb.yFrac * h;
+        drawFloatingEyeball(ex, ey, eb.r, eb.irisCol, t, eb.phase);
+      }
+
+      // 7. Floating neon portal sparks & 4-point cartoon starbursts
       for (const p of sparks) {
-        p.y -= p.vy * dt;
+        p.y -= p.vy * dt * speedMul;
         if (p.y < -14) p.y = h + 14;
         const px = ((p.x / 420) * w + Math.sin(t * 1.5 + p.phase) * 16 + w) % w;
-        const alpha = 0.36 + Math.sin(t * 3.1 + p.phase) * 0.22;
+        const alpha = 0.34 + Math.sin(t * 3.1 + p.phase) * 0.2;
         if (p.star) {
-          drawCartoonStar(px, p.y, p.r * 1.3, t * 1.8 + p.phase, p.col, alpha);
+          drawCartoonStar(px, p.y, p.r * 1.25, t * 1.8 + p.phase, p.col, alpha);
         } else {
           ctx.fillStyle = p.col;
           ctx.globalAlpha = alpha;
@@ -557,35 +647,6 @@ export class MenuController {
         }
       }
       ctx.globalAlpha = 1;
-
-      // 7. Bobbing cartoon mini-slimes in background
-      for (const s of slimes) {
-        const sx = (s.x / 390) * w;
-        const sy = (s.y / 844) * h + Math.sin(t * 2.2 + s.phase) * 9;
-        const sq = 1 + Math.sin(t * 4.4 + s.phase) * 0.08;
-        ctx.save();
-        ctx.translate(sx, sy);
-        ctx.scale(sq, 2 - sq);
-        ctx.globalAlpha = 0.28;
-        ctx.fillStyle = s.col;
-        ctx.strokeStyle = '#0c1012';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(0, 0, s.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff';
-        ctx.beginPath();
-        ctx.arc(-4.5, -2, 3, 0, Math.PI * 2);
-        ctx.arc(4.5, -2, 3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#0c1012';
-        ctx.beginPath();
-        ctx.arc(-4.5, -2, 1.2, 0, Math.PI * 2);
-        ctx.arc(4.5, -2, 1.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
 
       this.titleRaf = requestAnimationFrame(tick);
     };
@@ -642,8 +703,8 @@ export class MenuController {
       <div class="title-screen">
         <div class="hero-portal-wrap">${HERO_PORTAL_SVG}</div>
         <h1 class="game-logo">PORTAL-RISS</h1>
-        <div class="version-pill">v4.1 · RUST-OVERKILL · KOSMISCHER FIEBERTRAUM</div>
-        <p class="game-tagline">MULTIVERSUM IM KELLER · 100% NEBENWIRKUNGEN</p>
+        <div class="version-pill">v5.0 · ELDEN-TRIP · 1000µg FIEBERTRAUM</div>
+        <p class="game-tagline">ELDEN-RING-HÄRTE · 1000µg KOSMO-STOFF · NULL GNADE</p>
         <div class="speech-bubble">${quote}</div>
 
         <div class="menu-stack">
@@ -675,7 +736,7 @@ export class MenuController {
       </div>
     `;
 
-    this.startTitleBgAnim();
+    this.startTitleBgAnim(meta.settings.psychedelicMax !== false);
 
     document.getElementById('m-resume-save')?.addEventListener('click', () => {
       this.cb.onUiClick();
@@ -737,7 +798,7 @@ export class MenuController {
 
         <div class="stats-grid">
           <div class="stat-box"><div class="stat-label">Ziel-Score</div><div class="stat-val">${rival.rivalScore} PKT</div></div>
-          <div class="stat-box"><div class="stat-label">Modus / Forscher</div><div class="stat-val">${diff === 'chaos' ? 'CHAOS' : 'NORMAL'} · ${cdef.badge}</div></div>
+          <div class="stat-box"><div class="stat-label">Modus / Forscher</div><div class="stat-val">${diff === 'chaos' ? '2000µg' : 'ELDEN-TRIP'} · ${cdef.badge}</div></div>
         </div>
 
         <button id="riv-accept" class="comic-btn primary" type="button">
@@ -817,8 +878,8 @@ export class MenuController {
     const infoUnlocked = meta.unlockedChars.includes(this.previewChar);
     const isChaos = this.selectedDiff === 'chaos';
     const diffSummaryText = isChaos
-      ? 'CHAOS-HARD: +25% Gegner-HP · +16% Tempo · Mehr Champions & Riss-Wellen · +50% Score!'
-      : 'NORMAL: Ausbalanciertes ADHS-Tempo · Voller Endboss ANDRE in Dimension 3';
+      ? 'ALBTRAUM 2000µg: Brutale Boss-Combos · +25% HP · +16% Tempo · Mehr Champions · +50% Score!'
+      : 'ELDEN-TRIP (BRUTAL): Gnadenlose Souls-Härte · Perfektes Blink-Parieren · 1000µg Space-Trip';
     const diffSummaryStyle = isChaos
       ? 'background:#2a121a;border:2px solid #ef3f51;color:#ff9ba6;'
       : 'background:#13241d;border:2px solid #2d664a;color:#a7e8c4;';
@@ -843,10 +904,10 @@ export class MenuController {
         <div style="display:flex;flex-direction:column;gap:6px;">
           <div class="diff-toggle-row" role="group" aria-label="Schwierigkeitsgrad">
             <button id="diff-normal" class="diff-pill ${!isChaos ? 'active-normal' : ''}" style="white-space:nowrap;" type="button">
-              NORMAL
+              ELDEN-TRIP (BRUTAL)
             </button>
             <button id="diff-chaos" class="diff-pill ${isChaos ? 'active-chaos' : ''}" style="white-space:nowrap;" type="button">
-              CHAOS-HARD (+50%)
+              ALBTRAUM 2000µg
             </button>
           </div>
           <div id="diff-modifier-strip" style="${diffSummaryStyle}border-radius:9px;padding:5px 8px;font-family:var(--font-mono);font-size:9.8px;font-weight:700;text-align:center;line-height:1.3;">
@@ -962,6 +1023,7 @@ export class MenuController {
           const isCursedFound = found && hasCursedDef;
           const isCursedTeaser = !found && hasCursedDef;
           const cursedBadgeHtml = hasCursedDef ? renderCursedBadgeHtml(true, !found) : '';
+          const doseBadgeHtml = found ? renderDoseBadgeHtml(it.passive?.doseUg, true) : '';
           const cursedTradeoffHtml = isCursedFound && it.passive ? renderCursedTradeoffHtml(it.passive, true) : '';
           const hasCursedRows = Boolean(cursedTradeoffHtml);
           const setTagsHtml = found ? renderTransformationBadgesHtml(it.tags, undefined, true) : '';
@@ -977,6 +1039,7 @@ export class MenuController {
               <div class="comp-meta">
                 <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
                   <span class="comp-title">${found ? it.name : 'Unentdecktes Artefakt'}</span>
+                  ${doseBadgeHtml}
                   ${cursedBadgeHtml}
                   ${setTagsHtml}
                 </div>
@@ -1033,6 +1096,8 @@ export class MenuController {
             : found
               ? e.desc
               : 'Begegne dieser Kreatur im Multiversum.';
+          const titleEpithetHtml =
+            found && e.title ? `<div class="comp-epithet">${escapeHtml(e.title)}</div>` : '';
 
           if (isAndre) {
             return `
@@ -1042,6 +1107,7 @@ export class MenuController {
                 </div>
                 <div class="comp-meta">
                   <div class="comp-title" style="color:#ffe03d;text-shadow:1.5px 1.5px 0 #0c1012;letter-spacing:0.04em;">${e.name}</div>
+                  ${titleEpithetHtml}
                   <div class="comp-desc" style="color:#e6cfd6;">${escapeHtml(descText)}</div>
                 </div>
                 <span class="comp-tag boss" style="border-color:#ffe03d;color:#ffe03d;background:linear-gradient(180deg,#ff2e63,#a80f38);">ENDBOSS</span>
@@ -1054,6 +1120,7 @@ export class MenuController {
               <div class="comp-ico">${found ? enemyPortraitSvg(e.kind, 28) : svgIcon('question', 22)}</div>
               <div class="comp-meta">
                 <div class="comp-title">${found ? e.name : 'Unbekannte Anomalie'}</div>
+                ${titleEpithetHtml}
                 <div class="comp-desc">${escapeHtml(descText)}</div>
               </div>
               <span class="comp-tag ${e.isBoss ? 'boss' : ''}">${e.isBoss ? 'BOSS' : `DIM ${e.dimensions[0]}`}</span>
@@ -1224,17 +1291,26 @@ export class MenuController {
   showSettings(meta: MetaSaveData, activeGame: GameEngine | null): void {
     this.stopTitleBgAnim();
     const s = meta.settings;
+    const psychedelicMax = s.psychedelicMax !== false;
     this.layer.classList.remove('hidden');
     this.layer.classList.toggle('modal-dim', this.returnToPause);
 
-    const toggleRow = (key: 'leftHanded' | 'showLiveStats' | 'hapticsEnabled' | 'wobbleEnabled', name: string, desc: string, val: boolean) => `
+    const toggleRow = (
+      key: 'leftHanded' | 'showLiveStats' | 'hapticsEnabled' | 'wobbleEnabled' | 'psychedelicMax',
+      name: string,
+      desc: string,
+      val: boolean,
+      onLabel = 'AN',
+      offLabel = 'AUS',
+      extraCls = ''
+    ) => `
       <div class="setting-row">
         <div class="setting-info">
           <div class="setting-name">${name}</div>
           <div class="setting-desc">${desc}</div>
         </div>
-        <button class="pill-switch ${val ? 'on' : ''}" data-key="${key}" type="button">
-          ${val ? 'AN' : 'AUS'}
+        <button class="pill-switch ${val ? 'on' : ''} ${extraCls}" data-key="${key}" type="button">
+          ${val ? onLabel : offLabel}
         </button>
       </div>
     `;
@@ -1245,6 +1321,16 @@ export class MenuController {
           <h2 class="screen-title">EINSTELLUNGEN</h2>
           <button id="m-back-set" class="back-btn" type="button">← ZURÜCK</button>
         </div>
+
+        ${toggleRow(
+          'psychedelicMax',
+          '1000µg TRIP-OPTIK',
+          'Voller 1000µg-Psychedelik-Warp, Mandala & Rainbow-Overdrive (MILD reduziert Flackern)',
+          psychedelicMax,
+          'MAX 1000µg',
+          'MILD',
+          'psychedelic-switch'
+        )}
 
         ${toggleRow('leftHanded', 'Linkshänder-Layout', 'Spiegelt Move-Stick & Blink-Cluster horizontal', s.leftHanded)}
 
@@ -1278,7 +1364,7 @@ export class MenuController {
           </div>
         </div>
 
-        ${toggleRow('showLiveStats', 'Live-Statistik-Leiste', 'Zeigt DMG, Feuerrate, Tempo & Glück im Spiel an', s.showLiveStats)}
+        ${toggleRow('showLiveStats', 'Live-Statistik-Leiste', 'Zeigt DMG, Feuerrate, Tempo & Trip-Dosis im Spiel an', s.showLiveStats)}
         ${toggleRow('hapticsEnabled', 'Handy-Vibration', 'Haptik auf Android & unterstützten Browsern', s.hapticsEnabled)}
         ${toggleRow('wobbleEnabled', 'Cartoon-Wobble (8 FPS)', 'Handgezeichneter Sci-Fi-Comic-Linienstil', s.wobbleEnabled)}
 
@@ -1302,8 +1388,20 @@ export class MenuController {
 
     this.layer.querySelectorAll<HTMLButtonElement>('.pill-switch').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const key = btn.dataset.key as 'leftHanded' | 'sfxEnabled' | 'musicEnabled' | 'hapticsEnabled' | 'wobbleEnabled' | 'showLiveStats';
-        meta.settings[key] = !meta.settings[key];
+        const key = btn.dataset.key as
+          | 'leftHanded'
+          | 'sfxEnabled'
+          | 'musicEnabled'
+          | 'hapticsEnabled'
+          | 'wobbleEnabled'
+          | 'showLiveStats'
+          | 'psychedelicMax';
+        if (key === 'psychedelicMax') {
+          meta.settings.psychedelicMax = !(meta.settings.psychedelicMax !== false);
+        } else {
+          meta.settings[key] = !meta.settings[key];
+        }
+        saveMeta(meta);
         this.cb.onSettingsChanged(meta.settings);
         this.cb.onUiClick();
         this.showSettings(meta, activeGame);
@@ -1373,21 +1471,23 @@ export class MenuController {
       ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;">${renderTransformationBadgesHtml(selItem.tags, tagCounts, false)}</div>`
       : '';
     const selItemCursedBadge = selItem?.cursedTradeoff ? ` ${renderCursedBadgeHtml(true)}` : '';
+    const selItemDoseBadge = selItem?.doseUg ? ` ${renderDoseBadgeHtml(selItem.doseUg, true)}` : '';
     const selItemTradeoffHtml = selItem ? renderCursedTradeoffHtml(selItem, true) : '';
     const selHasCursedRows = Boolean(selItem?.cursedTradeoff && selItemTradeoffHtml);
     const selItemStatsHtml = selItem && !selHasCursedRows ? renderStatBoniHtml(selItem, true) : '';
+    const curDoseUg = Math.max(0, Math.round(p.tripDoseUg ?? 0));
 
     this.layer.innerHTML = `
       <div class="screen-card">
         <div class="screen-header">
           <h2 class="screen-title">PAUSE · ${escapeHtml(game.floor.code)}</h2>
-          <span class="comp-tag">${game.difficulty === 'chaos' ? 'CHAOS · ' : ''}${escapeHtml(game.seedText)}</span>
+          <span class="comp-tag">${game.difficulty === 'chaos' ? '2000µg · ' : ''}${escapeHtml(game.seedText)}</span>
         </div>
 
         <div class="stats-grid">
           <div class="stat-box"><div class="stat-label">Schaden</div><div class="stat-val">${game.effectiveDamage().toFixed(1)}</div></div>
           <div class="stat-box"><div class="stat-label">Feuerrate</div><div class="stat-val">${game.effectiveFireRate().toFixed(1)}/s</div></div>
-          <div class="stat-box"><div class="stat-label">Tempo</div><div class="stat-val">${Math.round(game.effectiveMoveSpeed())}</div></div>
+          <div class="stat-box"><div class="stat-label">Tempo · Dosis</div><div class="stat-val">${Math.round(game.effectiveMoveSpeed())} · ${curDoseUg}µg</div></div>
           <div class="stat-box"><div class="stat-label">Glück · Score</div><div class="stat-val">${game.effectiveLuck()} · ${game.score}</div></div>
         </div>
 
@@ -1410,7 +1510,7 @@ export class MenuController {
         ${
           selItem
             ? `<div class="pause-item-detail ${selItem.cursedTradeoff ? 'cursed-detail' : ''}">
-                 <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;"><strong>${selItem.name} (Q${selItem.quality})</strong>${selItemCursedBadge}</div>
+                 <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;"><strong>${selItem.name} (Q${selItem.quality})</strong>${selItemDoseBadge}${selItemCursedBadge}</div>
                  ${selHasCursedRows ? '' : `<div style="margin-top:2px;">${selItem.subtitle}</div>`}
                  ${selItemTradeoffHtml}
                  ${selItemStatsHtml}
@@ -1487,6 +1587,7 @@ export class MenuController {
     const ownedCounts = ownedIds ? countTransformationTags(ownedIds) : undefined;
     const isCursed = Boolean(passive?.cursedTradeoff);
     const cursedBadgeHtml = isCursed ? renderCursedBadgeHtml(false) : '';
+    const doseBadgeHtml = renderDoseBadgeHtml(passive?.doseUg, false);
     const cursedTradeoffHtml = passive ? renderCursedTradeoffHtml(passive, false) : '';
     const hasCursedRows = Boolean(isCursed && cursedTradeoffHtml);
     const statBoniHtml = passive && !hasCursedRows ? renderStatBoniHtml(passive, false) : '';
@@ -1508,6 +1609,7 @@ export class MenuController {
         <div class="screen-header">
           <h2 class="screen-title" style="display:flex;align-items:center;gap:8px;min-width:0;">${iconHtml}<span>${escapeHtml(title)}</span></h2>
           <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+            ${doseBadgeHtml}
             ${cursedBadgeHtml}
             <span class="comp-tag" style="white-space:nowrap;">${escapeHtml(tag)}</span>
           </div>
@@ -1537,10 +1639,32 @@ export class MenuController {
     const mins = Math.floor(summary.elapsedSec / 60);
     const secs = String(summary.elapsedSec % 60).padStart(2, '0');
 
+    const s5 = summary as RunEndSummary & { peakDoseUg?: number; tripDoseUg?: number };
+    const handle = (window as unknown as { __PORTAL_RISS__?: { game?: GameEngine } }).__PORTAL_RISS__;
+    const liveDose = handle?.game?.player?.tripDoseUg;
+    const passiveDoseSum = summary.passiveIds.reduce((sum, id) => sum + (PASSIVE_BY_ID[id]?.doseUg ?? 0), 0);
+    const peakDoseUg = Math.max(
+      0,
+      Math.round(
+        s5.peakDoseUg ??
+          s5.tripDoseUg ??
+          (typeof liveDose === 'number' ? Math.max(liveDose, passiveDoseSum) : passiveDoseSum)
+      )
+    );
+    const doseTierLabel =
+      peakDoseUg >= 1000
+        ? '1000µg EGO-TOD!'
+        : peakDoseUg >= 600
+          ? 'KOSMOS-PEAK'
+          : peakDoseUg > 0
+            ? 'SPACE-BUZZ'
+            : 'NÜCHTERN';
+    const doseBoxCls = peakDoseUg >= 1000 ? 'dose-max' : peakDoseUg >= 600 ? 'dose-high' : peakDoseUg > 0 ? 'dose-active' : '';
+
     const diffBadgeHtml =
       summary.difficulty === 'chaos'
-        ? `<span class="comp-tag" style="background:linear-gradient(180deg,#ff5266,#d62439);color:#fff;border-color:#0c1012;white-space:nowrap;">CHAOS-HARD</span>`
-        : `<span class="comp-tag" style="background:#144d54;color:#6cecff;border-color:#0c1012;white-space:nowrap;">NORMAL</span>`;
+        ? `<span class="comp-tag" style="background:linear-gradient(180deg,#ff5266,#d62439);color:#fff;border-color:#0c1012;white-space:nowrap;">ALBTRAUM 2000µg</span>`
+        : `<span class="comp-tag" style="background:#144d54;color:#6cecff;border-color:#0c1012;white-space:nowrap;">ELDEN-TRIP</span>`;
 
     const unlockHtml = summary.newUnlocks.length
       ? `<div class="speech-bubble" style="background:#b7ff4a;max-width:100%;">
@@ -1606,6 +1730,10 @@ export class MenuController {
           <div class="stat-box"><div class="stat-label">Besiegte Gegner</div><div class="stat-val">${summary.kills}</div></div>
           <div class="stat-box"><div class="stat-label">Laufzeit</div><div class="stat-val">${mins}:${secs}</div></div>
           <div class="stat-box"><div class="stat-label">Items / Loop</div><div class="stat-val">${summary.itemsCount} · +${summary.loopCount}</div></div>
+          <div class="stat-box dose-stat-box ${doseBoxCls}">
+            <span class="dose-stat-main">MAX-DOSIS: <b>${peakDoseUg}µg${peakDoseUg >= 1000 ? '+' : ''}</b></span>
+            <span class="dose-stat-tier">${doseTierLabel}</span>
+          </div>
         </div>
 
         ${buildHtml}
@@ -1632,7 +1760,7 @@ export class MenuController {
 
     document.getElementById('end-share')?.addEventListener('click', () => {
       this.cb.onUiClick();
-      this.shareRunChallenge(summary);
+      this.shareRunChallenge(summary, peakDoseUg);
     });
     document.getElementById('end-loop')?.addEventListener('click', () => {
       this.cb.onUiClick();
@@ -1652,7 +1780,7 @@ export class MenuController {
     });
   }
 
-  private async shareRunChallenge(summary: RunEndSummary): Promise<void> {
+  private async shareRunChallenge(summary: RunEndSummary, peakDoseUg = 0): Promise<void> {
     const cdef = CHARACTERS[summary.charId];
     const baseUrl = `${window.location.origin}${window.location.pathname}`;
     const params = new URLSearchParams({
@@ -1666,7 +1794,8 @@ export class MenuController {
     const outcome = summary.won
       ? `🏆 Multiversum gerettet (Dim. ${summary.dimension}${summary.loopCount > 0 ? ` +${summary.loopCount}` : ''})!`
       : `💀 Erledigt von ${summary.killerName ?? 'Anomalie'} in Dim. ${summary.dimension}!`;
-    const shareText = `🌀 PORTAL-RISS — ${cdef.name}\n${outcome}\n⚡ Score: ${summary.score} PKT | Kills: ${summary.kills} | Items: ${summary.itemsCount}\n🎯 Schaffst du meinen Seed (${summary.seedText})?\n${shareUrl}`;
+    const dosePart = peakDoseUg > 0 ? ` | Max-Dosis: ${peakDoseUg}µg` : '';
+    const shareText = `🌀 PORTAL-RISS — ${cdef.name}\n${outcome}\n⚡ Score: ${summary.score} PKT | Kills: ${summary.kills} | Items: ${summary.itemsCount}${dosePart}\n🎯 Schaffst du meinen Seed (${summary.seedText})?\n${shareUrl}`;
 
     const fb = document.getElementById('share-feedback');
     try {

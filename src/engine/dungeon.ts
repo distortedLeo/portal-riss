@@ -386,7 +386,7 @@ export function spawnEnemyEntity(
   rng: SeededRng,
   difficulty: DifficultyMode = 'normal',
   champion?: ChampionKind,
-  spawnGrace = 0.52
+  spawnGrace = 0.34
 ): EnemyEntity {
   const def = ENEMY_DEFS[kind];
   // Exponential endless scaling (Agent 7)!
@@ -413,10 +413,11 @@ export function spawnEnemyEntity(
     radius: champion ? Math.round(def.radius * 1.15) : def.radius,
     facing: rng.float(0, Math.PI * 2),
     spawnGrace: def.isBoss ? 0.85 : spawnGrace,
-    stateTimer: rng.float(0.45, 1.25),
-    attackCooldown: def.isBoss ? 1.15 : rng.float(0.85, 1.7),
+    stateTimer: rng.float(0.38, 1.05),
+    attackCooldown: def.isBoss ? 0.92 : rng.float(0.62, 1.28),
     telegraphTimer: 0,
     phase: 1,
+    comboStep: 0,
     hitFlash: 0,
     hitSquash: 0,
     poisonTimer: 0,
@@ -515,6 +516,13 @@ function rollCursedTradeoffItem(
   return rollItemFromPool('pact', rng, usedItemIds, false, unlockedAchievements, luck);
 }
 
+function pickStreetDealerChipId(rng: SeededRng): string {
+  const streetChips = CHIPS.filter(
+    (c) => c.isSyringe || c.id.includes('blotter') || c.id.includes('lsd') || c.id.includes('trip')
+  );
+  return rng.pick(streetChips.length > 0 ? streetChips : CHIPS).id;
+}
+
 function populateCombatRoom(
   room: RoomData,
   dimension: DimensionId,
@@ -594,15 +602,15 @@ function populateCombatRoom(
     }
   }
 
-  // Intense ADHS-Action Encounter Budget with 110px safe doorway radius & smooth Room-1 Dim-1 ramp!
+  // v5.0 Elden-Ring Action Encounter Budget (+35% danger pressure from Dim 1 onward, 110px safe doorway radius)!
   const theme = DIMENSION_THEMES[dimension];
   const isRoom1Dim1 = dimension === 1 && Math.abs(room.gx) + Math.abs(room.gy) === 1;
   const rawBudget =
-    (dimension === 1 ? 9.2 : dimension === 2 ? 12.8 : 16.5) +
-    Math.min(4.5, distFromStart * 1.1) +
-    loopCount * 3.5 +
-    (difficulty === 'chaos' ? 3.2 : 0);
-  const baseBudget = isRoom1Dim1 ? rawBudget * 0.78 : rawBudget;
+    (dimension === 1 ? 12.5 : dimension === 2 ? 17.3 : 22.3) +
+    Math.min(6.0, distFromStart * 1.45) +
+    loopCount * 4.6 +
+    (difficulty === 'chaos' ? 4.8 : 0);
+  const baseBudget = isRoom1Dim1 ? rawBudget * 0.82 : rawBudget;
 
   const doorPoints = [
     { x: DOOR_COL * TILE_SIZE + 20, y: TILE_SIZE + 20 },
@@ -626,18 +634,20 @@ function populateCombatRoom(
 
   const typeCounts: Partial<Record<EnemyKind, number>> = {};
   const baseChampChance = Math.min(
-    0.58,
-    (dimension === 1 ? 0.18 : dimension === 2 ? 0.28 : 0.36) + loopCount * 0.08 + (difficulty === 'chaos' ? 0.1 : 0)
+    0.78,
+    (dimension === 1 ? 0.26 : dimension === 2 ? 0.38 : 0.48) +
+      loopCount * 0.1 +
+      (difficulty === 'chaos' ? 0.2 : 0)
   );
   // blood_chaos mutator boosts Champion roll chance by +0.25!
-  const champChance = Math.min(0.85, baseChampChance + (room.mutator === 'blood_chaos' ? 0.25 : 0));
+  const champChance = Math.min(0.9, baseChampChance + (room.mutator === 'blood_chaos' ? 0.25 : 0));
 
   let budgetLeft = baseBudget;
   let spotIdx = 0;
   let attempts = 0;
-  const maxEnemies = Math.min(9, 5 + dimension + Math.min(2, loopCount));
+  const maxEnemies = Math.min(11, 6 + dimension + Math.min(2, loopCount) + (difficulty === 'chaos' ? 1 : 0));
 
-  while (budgetLeft >= 1.5 && room.enemies.length < maxEnemies && spotIdx < floorSpots.length && attempts < 28) {
+  while (budgetLeft >= 1.5 && room.enemies.length < maxEnemies && spotIdx < floorSpots.length && attempts < 34) {
     attempts++;
     const kind = rng.pick(theme.enemyPool);
     const def = ENEMY_DEFS[kind];
@@ -650,30 +660,31 @@ function populateCombatRoom(
           ? 2
           : 3;
     if ((typeCounts[kind] ?? 0) >= cap) continue;
-    if (def.dangerCost > budgetLeft + 0.5 && room.enemies.length >= 3) continue;
+    if (def.dangerCost > budgetLeft + 0.5 && room.enemies.length >= 4) continue;
 
     const spot = floorSpots[spotIdx++];
     const champion = rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
     room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion));
     typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
-    budgetLeft -= def.dangerCost + (champion ? 1.0 : 0);
+    budgetLeft -= def.dangerCost + (champion ? 0.85 : 0);
   }
 
-  // Guarantee at least 3 enemies in every combat room for immediate punchy action (still obeying Room-1 hive cap)!
-  while (room.enemies.length < 3 && spotIdx < floorSpots.length) {
+  // Guarantee immediate punchy action (3 enemies in Dim 1 Room 1, 4+ everywhere else)!
+  const minEnemies = isRoom1Dim1 ? 3 : 4;
+  while (room.enemies.length < minEnemies && spotIdx < floorSpots.length) {
     const spot = floorSpots[spotIdx++];
     const fallbackPool =
       isRoom1Dim1 && (typeCounts.slime_hive ?? 0) >= 1
         ? theme.enemyPool.filter((k) => k !== 'slime_hive')
         : theme.enemyPool;
     const kind = rng.pick(fallbackPool.length > 0 ? fallbackPool : theme.enemyPool);
-    const champion = room.mutator === 'blood_chaos' && rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
+    const champion = rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
     room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion));
     typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
   }
 
-  // ~40% of combat rooms trigger a surprise mid-fight Portal Rift reinforcement wave!
-  if (distFromStart >= 1 && rng.chance(dimension === 1 ? 0.32 : dimension === 2 ? 0.42 : 0.5)) {
+  // Mid-fight Portal Rift reinforcement waves keep rooms relentless!
+  if (distFromStart >= 1 && rng.chance(dimension === 1 ? 0.38 : dimension === 2 ? 0.48 : 0.58)) {
     room.reinforcementPending = true;
   }
 }
@@ -681,7 +692,7 @@ function populateCombatRoom(
 /**
  * v4.1 Chaos-Karussell (`warp_arena`): uncleared combat arena with a swirling central Gravity Vortex,
  * guaranteed varied mutator from the floor bag, 2 opposite mid-edge tactical barrels, cleared center 3x3,
- * and 4–6 safely spaced enemies.
+ * and 5–8 safely spaced enemies.
  */
 function populateWarpArena(
   room: RoomData,
@@ -739,19 +750,21 @@ function populateWarpArena(
 
   const theme = DIMENSION_THEMES[dimension];
   const targetCount = Math.min(
-    6,
-    Math.max(4, 4 + (dimension >= 2 ? 1 : 0) + (difficulty === 'chaos' || loopCount > 0 ? 1 : rng.int(0, 1)))
+    8,
+    Math.max(5, 5 + (dimension >= 2 ? 1 : 0) + (difficulty === 'chaos' || loopCount > 0 ? 1 : rng.int(0, 1)))
   );
   const baseChampChance = Math.min(
-    0.62,
-    (dimension === 1 ? 0.22 : dimension === 2 ? 0.32 : 0.4) + loopCount * 0.08 + (difficulty === 'chaos' ? 0.1 : 0)
+    0.82,
+    (dimension === 1 ? 0.3 : dimension === 2 ? 0.42 : 0.52) +
+      loopCount * 0.1 +
+      (difficulty === 'chaos' ? 0.2 : 0)
   );
-  const champChance = Math.min(0.85, baseChampChance + (room.mutator === 'blood_chaos' ? 0.25 : 0));
+  const champChance = Math.min(0.92, baseChampChance + (room.mutator === 'blood_chaos' ? 0.25 : 0));
 
   const typeCounts: Partial<Record<EnemyKind, number>> = {};
   let spotIdx = 0;
   let attempts = 0;
-  while (room.enemies.length < targetCount && spotIdx < arenaSpots.length && attempts < 30) {
+  while (room.enemies.length < targetCount && spotIdx < arenaSpots.length && attempts < 34) {
     attempts++;
     const kind = rng.pick(theme.enemyPool);
     const cap = kind === 'slime_hive' && dimension === 1 ? 1 : 2;
@@ -762,11 +775,11 @@ function populateWarpArena(
     typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
   }
 
-  // Guarantee at least 4 enemies in the Warp Arena wave
-  while (room.enemies.length < 4 && spotIdx < arenaSpots.length) {
+  // Guarantee at least 5 enemies in the Warp Arena wave
+  while (room.enemies.length < 5 && spotIdx < arenaSpots.length) {
     const spot = arenaSpots[spotIdx++];
     const kind = rng.pick(theme.enemyPool);
-    const champion = room.mutator === 'blood_chaos' && rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
+    const champion = rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
     room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion));
   }
 }
@@ -1052,7 +1065,7 @@ export function generateFloor(
   // Cap Tinted Rocks strictly to 2 per floor (Agent 3 & 7)!
   const tintedBudget = { left: 2 };
   const bossKind: EnemyKind = dimension === 3 ? 'boss_andre' : rng.pick(theme.bossPool);
-  const shopItemPrice = dimension === 1 ? 10 : dimension === 2 ? 12 : 15;
+  const shopItemPrice = dimension === 1 ? 11 : dimension === 2 ? 12 : 13;
 
   // v4.1 Deterministically shuffled floor mutator bag so every floor showcases diverse mutators
   // with zero back-to-back repeats (even across bag refills or warp_arena filtered draws).
@@ -1185,42 +1198,77 @@ export function generateFloor(
         });
       }
     } else if (type === 'shop') {
-      // Blorg stands behind a counter safely at (2.8, 3.0), NEVER blocking North door spawn!
-      room.machines.push({
-        id: allocEntityId(),
-        kind: 'reroll',
-        x: 8.3 * TILE_SIZE,
-        y: 3.1 * TILE_SIZE,
-        cost: 4,
-        uses: 0,
-        broken: false,
-        cooldown: 0,
-      });
+      // v5.0 Black-Market Apothecary: Blorg behind counter at (2.8, 3.0), machines at x=6.8 & x=8.5 so North door (x=5.5) stays 100% wide open!
+      room.machines.push(
+        {
+          id: allocEntityId(),
+          kind: 'reroll',
+          x: 8.5 * TILE_SIZE,
+          y: 3.15 * TILE_SIZE,
+          cost: 4,
+          uses: 0,
+          broken: false,
+          cooldown: 0,
+        },
+        {
+          id: allocEntityId(),
+          kind: 'drug_sampler',
+          x: 6.8 * TILE_SIZE,
+          y: 3.15 * TILE_SIZE,
+          cost: 0,
+          uses: 0,
+          broken: false,
+          cooldown: 0,
+        }
+      );
 
-      const shopItem = rollItemFromPool('shop', rng, usedItemIds, true, unlockedAchievements, luck);
+      // Pedestal 1: Standard Space-Substance (shop or treasure pool)
+      const shopItem = rollItemFromPool(
+        rng.chance(0.6) ? 'shop' : 'treasure',
+        rng,
+        usedItemIds,
+        true,
+        unlockedAchievements,
+        luck
+      );
       room.pedestals.push({
         id: allocEntityId(),
-        x: 3.1 * TILE_SIZE,
-        y: 6.4 * TILE_SIZE,
+        x: 2.55 * TILE_SIZE,
+        y: 6.35 * TILE_SIZE,
         itemKind: shopItem.itemKind,
         itemId: shopItem.itemId,
         priceCoins: shopItemPrice,
         taken: false,
       });
 
+      // Pedestal 2: SCHWARZMARKT-RISIKO-STOFF — guaranteed Cursed Tradeoff (50% 9◉ discount / 50% 1❤ Blood Deal!)
+      const blackMarketItem = rollCursedTradeoffItem(rng, usedItemIds, unlockedAchievements, luck);
+      const isBloodDeal = rng.chance(0.5);
+      room.pedestals.push({
+        id: allocEntityId(),
+        x: 4.45 * TILE_SIZE,
+        y: 6.35 * TILE_SIZE,
+        itemKind: blackMarketItem.itemKind,
+        itemId: blackMarketItem.itemId,
+        priceCoins: isBloodDeal ? undefined : 9,
+        priceHearts: isBloodDeal ? 1 : undefined,
+        taken: false,
+      });
+
+      // 3 Curated Street-Dealer Pickups cleanly spaced on the right half
+      const pickupXs = [6.25, 7.5, 8.75];
       const shopPickups: Array<{ kind: PickupEntity['kind']; price: number; chipId?: string; trinketId?: string }> = [
-        { kind: 'heart_full', price: 3 },
-        { kind: 'shield_heart', price: 5 },
-        { kind: rng.chance(0.5) ? 'bomb' : 'key', price: 4 },
-        rng.chance(0.5)
-          ? { kind: 'chip', price: 5, chipId: rng.pick(CHIPS).id }
+        { kind: 'heart_full', price: 4 },
+        { kind: 'shield_heart', price: 6 },
+        rng.chance(0.55)
+          ? { kind: 'chip', price: 5, chipId: pickStreetDealerChipId(rng) }
           : { kind: 'trinket', price: 6, trinketId: rng.pick(TRINKETS).id },
       ];
       shopPickups.forEach((sp, idx) => {
         room.pickups.push({
           id: allocEntityId(),
           kind: sp.kind,
-          x: (4.9 + idx * 1.15) * TILE_SIZE,
+          x: pickupXs[idx] * TILE_SIZE,
           y: 6.5 * TILE_SIZE,
           vx: 0,
           vy: 0,
@@ -1591,7 +1639,9 @@ export function rerollRoomPedestals(
   luck = 0
 ): boolean {
   const activePedestals = room.pedestals.filter((p) => !p.taken);
-  if (activePedestals.length === 0) return false;
+  const paidPickups = room.type === 'shop' ? room.pickups.filter((pk) => Boolean(pk.price && pk.price > 0)) : [];
+  if (activePedestals.length === 0 && paidPickups.length === 0) return false;
+
   const pool: ItemPool =
     room.type === 'shop' || room.type === 'flea_market'
       ? 'shop'
@@ -1606,19 +1656,50 @@ export function rerollRoomPedestals(
               : 'treasure';
 
   for (const ped of activePedestals) {
+    const isShopCursedSlot =
+      room.type === 'shop' &&
+      (Boolean(ped.priceHearts) || CURSED_PASSIVE_IDS.includes(ped.itemId) || ped.x > 3.5 * TILE_SIZE);
     const rolled =
-      room.type === 'mutation_lab'
+      room.type === 'mutation_lab' || isShopCursedSlot
         ? rollCursedTradeoffItem(rng, usedItemIds, unlockedAchievements, luck)
-        : rollItemFromPool(pool, rng, usedItemIds, true, unlockedAchievements, luck);
+        : room.type === 'shop'
+          ? rollItemFromPool(rng.chance(0.6) ? 'shop' : 'treasure', rng, usedItemIds, true, unlockedAchievements, luck)
+          : rollItemFromPool(pool, rng, usedItemIds, true, unlockedAchievements, luck);
     ped.itemKind = rolled.itemKind;
     ped.itemId = rolled.itemId;
     ped.storedCharge = undefined;
-    // Properly update pact heart cost when rerolling inside Pact room (Agent 7 & 10)!
+    // Properly update pact heart cost when rerolling inside Pact room (preserving shop pricing untouched!)
     if (room.type === 'pact') {
       const def = PASSIVE_ITEMS.find((x) => x.id === rolled.itemId);
       ped.priceHearts = def?.pactCostHearts ?? 1;
     }
   }
+
+  // Shop rerolls also refresh all unsold paid street-dealer pickups!
+  for (const pk of paidPickups) {
+    const roll = rng.next();
+    pk.chipId = undefined;
+    pk.trinketId = undefined;
+    if (roll < 0.26) {
+      pk.kind = 'heart_full';
+      pk.price = 4;
+    } else if (roll < 0.5) {
+      pk.kind = 'shield_heart';
+      pk.price = 6;
+    } else if (roll < 0.72) {
+      pk.kind = 'chip';
+      pk.chipId = pickStreetDealerChipId(rng);
+      pk.price = 5;
+    } else if (roll < 0.88) {
+      pk.kind = 'trinket';
+      pk.trinketId = rng.pick(TRINKETS).id;
+      pk.price = 6;
+    } else {
+      pk.kind = rng.chance(0.5) ? 'bomb' : 'key';
+      pk.price = 4;
+    }
+  }
+
   return true;
 }
 
@@ -1645,8 +1726,9 @@ export function createWaveEnemies(
   rng.shuffle(poolSpots);
 
   const out: EnemyEntity[] = [];
+  const waveChampChance = (wave === 2 ? 0.42 : 0.24) + (difficulty === 'chaos' ? 0.18 : 0);
   for (let i = 0; i < Math.min(count, poolSpots.length); i++) {
-    const champ = wave === 2 && i === 0 ? rng.pick(CHAMPIONS) : undefined;
+    const champ = (wave === 2 && i === 0) || rng.chance(waveChampChance) ? rng.pick(CHAMPIONS) : undefined;
     out.push(
       spawnEnemyEntity(
         rng.pick(theme.enemyPool),
@@ -1666,11 +1748,12 @@ export function createWaveEnemies(
 export function spawnRoomReward(room: RoomData, rng: SeededRng, luck = 0, x = 5.5 * TILE_SIZE, y = 6.5 * TILE_SIZE): void {
   const roll = rng.next();
   let kind: PickupEntity['kind'];
-  if (roll < 0.28) kind = rng.chance(0.16 + luck * 0.02) ? 'coin_5' : 'coin';
-  else if (roll < 0.48) kind = rng.chance(0.45) ? 'heart_full' : 'heart_half';
-  else if (roll < 0.62) kind = 'bomb';
-  else if (roll < 0.74) kind = 'key';
-  else if (roll < 0.82) kind = 'battery';
+  // v5.0 Elden-Ring economy: free red heart drops cut by ~45% (20% -> 11%) so Blorg's Apothecary healing matters!
+  if (roll < 0.34) kind = rng.chance(0.18 + luck * 0.02) ? 'coin_5' : 'coin';
+  else if (roll < 0.45) kind = rng.chance(0.38) ? 'heart_full' : 'heart_half';
+  else if (roll < 0.6) kind = 'bomb';
+  else if (roll < 0.73) kind = 'key';
+  else if (roll < 0.81) kind = 'battery';
   else if (roll < 0.92) kind = 'chip';
   else if (roll < 0.97) kind = 'trinket';
   else kind = 'chest_normal';

@@ -19,6 +19,7 @@
   --font-display: 'Bungee', 'Fredoka', 'Arial Black', sans-serif;
   --font-body: 'Fredoka', 'Trebuchet MS', system-ui, sans-serif;
   --font-mono: 'Chakra Petch', ui-monospace, monospace;
+  --font-serif: 'Cinzel', Georgia, 'Times New Roman', serif;
 
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -212,6 +213,10 @@ body {
   box-shadow: 0 0 0 2px var(--portal-lime), 2px 2px 0 var(--ink);
 }
 
+.hud-portrait.parry-buff {
+  box-shadow: 0 0 0 2px #ffe066, 0 0 10px rgba(255, 224, 102, 0.8), 2px 2px 0 var(--ink);
+}
+
 @keyframes hudShake {
   0%, 100% { transform: translate(0, 0); }
   25% { transform: translate(-3px, 1px) rotate(-5deg); }
@@ -399,19 +404,20 @@ body {
   box-shadow: 0 1px 0 var(--ink);
 }
 
-/* ======================== SUB-HUD (STRICT SINGLE-ROW LIVE STATS + MUTATOR + HYPE) ======================== */
+/* ======================== SUB-HUD (STRICT SINGLE-ROW LIVE STATS + MUTATOR + µg DOSE + HYPE) ======================== */
 .sub-hud {
   flex: 0 0 auto;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  column-gap: 4px;
-  padding: 3px calc(var(--safe-right) + 6px) 3px calc(var(--safe-left) + 6px);
+  column-gap: 3px;
+  padding: 2px calc(var(--safe-right) + 5px) 2px calc(var(--safe-left) + 5px);
   background: #131b1e;
   border-bottom: 2.5px solid var(--ink);
   z-index: 11;
   min-height: 24px;
+  height: 25px;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -420,9 +426,9 @@ body {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  column-gap: 3px;
+  column-gap: 2px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
   color: var(--cream-dim);
   min-width: 0;
@@ -434,7 +440,7 @@ body {
 .ls-stat {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 1.5px;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -442,7 +448,7 @@ body {
 .ls-stat + .ls-stat::before {
   content: '·';
   color: #566e76;
-  margin-right: 2px;
+  margin-right: 1px;
 }
 
 .ls-stat b {
@@ -458,16 +464,16 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 1.5px 5px;
-  border-radius: 6px;
+  padding: 1.5px 4px;
+  border-radius: 5px;
   background: rgba(18, 12, 28, 0.94);
-  border: 1.6px solid #b85cff;
+  border: 1.4px solid #b85cff;
   color: #b85cff;
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 7.5px;
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: 0.04em;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
   white-space: nowrap;
   flex-shrink: 0;
@@ -494,35 +500,116 @@ body {
   to { filter: brightness(1.18); transform: scale(1.03); }
 }
 
+/* Live µg Psychedelic Trip-Dosis Badge inside Single-Row #sub-hud */
+.dose-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5px 4.5px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1.5px solid #2f2847;
+  background: #141221;
+  color: #8c82a8;
+  transition: transform 0.14s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dose-pill.dose-active {
+  background: linear-gradient(135deg, #2d114d 0%, #152d42 100%);
+  border-color: #b85cff;
+  color: #e6c2ff;
+  box-shadow: 0 0 6px rgba(184, 92, 255, 0.55);
+}
+
+.dose-pill.dose-high {
+  background: linear-gradient(90deg, #6b0f56 0%, #991280 48%, #47148f 100%);
+  background-size: 220% 100%;
+  border-color: #ff47d1;
+  color: #fff2ff;
+  text-shadow: 1px 1px 0 var(--ink), 0 0 5px #ff47d1;
+  box-shadow: 0 0 9px rgba(255, 71, 209, 0.85), 0 0 4px rgba(58, 215, 242, 0.55);
+  animation: doseHighPulse 0.72s ease-in-out infinite alternate;
+}
+
+.dose-pill.dose-max {
+  background: linear-gradient(90deg, #ff2e63 0%, #ffae00 20%, #46e83a 40%, #3ad7f2 60%, #b85cff 80%, #ff47d1 94%, #ff2e63 100%);
+  background-size: 280% 100%;
+  border-color: #ffffff;
+  color: #0c1012;
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 11px rgba(255, 71, 209, 0.95), 0 0 6px rgba(58, 215, 242, 0.9);
+  animation: doseMaxStrobe 0.85s linear infinite;
+}
+
+.dose-pill.dose-rush {
+  transform: scale(1.07);
+}
+
+@keyframes doseHighPulse {
+  0% {
+    background-position: 0% 50%;
+    border-color: #ff47d1;
+    box-shadow: 0 0 7px rgba(255, 71, 209, 0.75);
+  }
+  100% {
+    background-position: 100% 50%;
+    border-color: #3ad7f2;
+    box-shadow: 0 0 11px rgba(58, 215, 242, 0.88), 0 0 6px rgba(255, 71, 209, 0.75);
+  }
+}
+
+@keyframes doseMaxStrobe {
+  0% {
+    background-position: 0% 50%;
+    border-color: #ffe03d;
+    filter: brightness(1.05);
+  }
+  50% {
+    background-position: 140% 50%;
+    border-color: #ffffff;
+    filter: brightness(1.22);
+  }
+  100% {
+    background-position: 280% 50%;
+    border-color: #ff47d1;
+    filter: brightness(1.05);
+  }
+}
+
 .hype-pill {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 2px 5px;
-  border-radius: 6px;
+  gap: 2.5px;
+  padding: 1.5px 4px;
+  border-radius: 5px;
   background: #1b1526;
-  border: 1.8px solid var(--ink);
+  border: 1.5px solid var(--ink);
   flex-shrink: 0;
-  margin-left: auto;
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 .hype-label {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   color: #ff80e0;
   white-space: nowrap;
   line-height: 1;
 }
 
 .hype-ico {
-  width: 11px;
-  height: 11px;
+  width: 10px;
+  height: 10px;
   display: inline-block;
   flex-shrink: 0;
   filter: drop-shadow(0 0 3px rgba(255, 224, 61, 0.72));
@@ -530,11 +617,11 @@ body {
 
 .hype-track {
   position: relative;
-  width: 38px;
-  height: 8px;
+  width: 30px;
+  height: 7px;
   border-radius: 4px;
   background: #0c0a12;
-  border: 1.4px solid var(--ink);
+  border: 1.3px solid var(--ink);
   overflow: hidden;
   flex-shrink: 0;
 }
@@ -590,7 +677,7 @@ body {
 
 .hype-pill.overdrive .hype-track,
 .hype-pill.space-trip .hype-track {
-  width: 30px;
+  width: 22px;
 }
 
 .hype-pill.space-trip {
@@ -670,21 +757,21 @@ body {
 
 @keyframes overdrivePulse {
   from { transform: scale(1); }
-  to { transform: scale(1.04); }
+  to { transform: scale(1.03); }
 }
 
 .rival-bar {
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: 7.8px;
   font-weight: 700;
   padding: 1px 4px;
   border-radius: 5px;
   background: #2f2010;
   color: var(--acid-yellow);
-  border: 1.5px solid var(--ink);
+  border: 1.4px solid var(--ink);
   white-space: nowrap;
   flex-shrink: 0;
-  max-width: 96px;
+  max-width: 72px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -696,11 +783,19 @@ body {
 
 @media (max-width: 375px) {
   .live-stats-bar {
-    font-size: 8.8px;
-    column-gap: 2.5px;
+    font-size: 8.3px;
+    column-gap: 1.5px;
+  }
+  .dose-pill {
+    font-size: 8px;
+    padding: 1.5px 3.5px;
   }
   .hype-track {
-    width: 32px;
+    width: 24px;
+  }
+  .hype-pill.overdrive .hype-track,
+  .hype-pill.space-trip .hype-track {
+    width: 18px;
   }
 }
 
@@ -869,19 +964,25 @@ body {
   border: 2.5px solid var(--ink);
   border-radius: 11px;
   box-shadow: 0 4px 0 var(--ink);
-  padding: 6px 8px;
+  padding: 5px 8px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 4px;
+  gap: 3px;
   animation: toastPop 0.15s ease-out;
+}
+
+.inspect-card.substance-card {
+  background: linear-gradient(135deg, rgba(36, 12, 46, 0.96) 0%, rgba(18, 16, 30, 0.96) 100%);
+  border: 2.5px solid #ff47d1;
+  box-shadow: 0 0 12px rgba(255, 71, 209, 0.45), 0 4px 0 var(--ink);
 }
 
 .inspect-card.cursed-card {
   background: linear-gradient(135deg, rgba(38, 14, 54, 0.97) 0%, rgba(20, 12, 32, 0.97) 64%, rgba(48, 32, 12, 0.97) 100%);
   border: 2.5px solid #c86bff;
   padding: 4px 7px 5px;
-  gap: 3px;
+  gap: 2.5px;
   box-shadow: 0 0 14px rgba(184, 92, 255, 0.6), 0 4px 0 var(--ink);
   animation: toastPop 0.15s ease-out, cursedBorderPulse 1.35s ease-in-out infinite alternate;
 }
@@ -929,9 +1030,9 @@ body {
 
 .inspect-tag {
   font-family: var(--font-mono);
-  font-size: 8.8px;
+  font-size: 8.6px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.05;
   padding: 1px 5px;
   border-radius: 5px;
   background: var(--acid-yellow);
@@ -942,9 +1043,9 @@ body {
 
 .inspect-cursed-badge {
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 7.8px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.05;
   letter-spacing: 0.04em;
   padding: 1px 5px;
   border-radius: 5px;
@@ -956,10 +1057,27 @@ body {
   box-shadow: 0 0 6px rgba(184, 92, 255, 0.55);
 }
 
+.inspect-dose-badge {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.03em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, #b8007e 0%, #ff2ea8 55%, #7c2bff 100%);
+  color: #ffffff;
+  border: 1.4px solid #ffb3ec;
+  text-shadow: 1px 1px 0 var(--ink);
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 0 7px rgba(255, 46, 168, 0.72);
+}
+
 .inspect-title {
   font-family: var(--font-display);
-  font-size: 11.5px;
-  line-height: 1.14;
+  font-size: 11.2px;
+  line-height: 1.12;
   color: var(--cream);
   min-width: 0;
   flex: 1 1 auto;
@@ -970,30 +1088,30 @@ body {
 
 .inspect-card.cursed-card .inspect-title {
   flex: 1 0 100%;
-  font-size: 11.2px;
-  line-height: 1.12;
+  font-size: 10.8px;
+  line-height: 1.1;
   letter-spacing: 0.02em;
 }
 
 .inspect-sub {
-  font-size: 10px;
+  font-size: 9.8px;
   color: var(--cream-dim);
-  line-height: 1.22;
+  line-height: 1.2;
 }
 
 .inspect-tradeoff {
   margin-top: 2px;
-  padding: 3px 5px;
+  padding: 2.5px 5px;
   border-radius: 7px;
   background: rgba(9, 10, 15, 0.84);
   border: 1.4px solid rgba(184, 92, 255, 0.58);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1.5px;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 8.8px;
   font-weight: 700;
-  line-height: 1.18;
+  line-height: 1.15;
 }
 
 .inspect-card.cursed-card .inspect-tradeoff {
@@ -1014,9 +1132,9 @@ body {
   padding: 0.5px 4px;
   border-radius: 4px;
   font-family: var(--font-mono);
-  font-size: 7.8px;
+  font-size: 7.6px;
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.1;
   letter-spacing: 0.03em;
   white-space: nowrap;
   flex-shrink: 0;
@@ -1050,14 +1168,14 @@ body {
 
 .inspect-act-btn {
   flex-shrink: 0;
-  min-height: 38px;
-  padding: 7px 10px;
+  min-height: 36px;
+  padding: 6px 10px;
   border-radius: 9px;
   border: 2.5px solid var(--ink);
   background: linear-gradient(180deg, #74ff4d 0%, var(--portal-green) 100%);
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 10.5px;
+  font-size: 10.2px;
   letter-spacing: 0.03em;
   white-space: nowrap;
   box-shadow: 0 3px 0 var(--ink);
@@ -1066,9 +1184,9 @@ body {
 }
 
 .inspect-card.cursed-card .inspect-act-btn {
-  min-height: 36px;
-  padding: 6px 9px;
-  font-size: 10.2px;
+  min-height: 34px;
+  padding: 5px 9px;
+  font-size: 10px;
 }
 
 .inspect-card.cursed-card .inspect-act-btn:not(.disabled) {
@@ -1087,48 +1205,89 @@ body {
   cursor: not-allowed;
 }
 
-/* Boss HP Bar with Delayed White Drain */
+/* Elden-Ring Style Boss HP Bar with Delayed Yellow Drain & 33%/66% Phase Threshold Notches */
 .boss-bar {
   position: absolute;
   left: 10px;
   right: 10px;
   bottom: 8px;
-  background: rgba(15, 21, 24, 0.94);
-  border: 2.5px solid var(--ink);
-  border-radius: 9px;
-  padding: 5px 8px;
+  background: linear-gradient(180deg, rgba(18, 12, 14, 0.95) 0%, rgba(10, 7, 10, 0.97) 100%);
+  border: 2px solid #c99d43;
+  border-radius: 8px;
+  padding: 5px 9px 6px;
   pointer-events: none;
   z-index: 16;
-  box-shadow: 2px 3px 0 var(--ink);
+  box-shadow:
+    0 0 0 1.5px var(--ink),
+    0 4px 12px rgba(0, 0, 0, 0.72),
+    inset 0 0 0 1px rgba(255, 224, 130, 0.22);
 }
 
 .boss-bar-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   margin-bottom: 4px;
+}
+
+.boss-title-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
 }
 
 .boss-name {
   font-family: var(--font-display);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  color: var(--acid-yellow);
+  font-size: 10.8px;
+  line-height: 1.05;
+  letter-spacing: 0.05em;
+  color: #ffe8a3;
+  text-shadow: 1.5px 1.5px 0 var(--ink);
+  white-space: nowrap;
+}
+
+.boss-title {
+  font-family: var(--font-serif);
+  font-size: 8.2px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #d6b66f;
+  text-shadow: 1px 1px 0 var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .boss-phase {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 8.6px;
   font-weight: 700;
-  color: var(--portal-lime);
+  letter-spacing: 0.05em;
+  color: #ffe078;
+  background: rgba(110, 14, 28, 0.78);
+  border: 1.2px solid #c99d43;
+  border-radius: 4px;
+  padding: 1px 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .boss-hp-track {
   position: relative;
-  height: 11px;
-  border-radius: 5px;
-  background: #231618;
-  border: 2px solid var(--ink);
+  height: 12px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #17090c 0%, #290e14 100%);
+  border: 1.8px solid #b88b35;
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.85),
+    0 0 0 1px var(--ink);
   overflow: hidden;
 }
 
@@ -1136,8 +1295,8 @@ body {
   position: absolute;
   inset: 0 auto 0 0;
   width: 100%;
-  background: #fff6cf;
-  transition: width 0.42s ease-out;
+  background: linear-gradient(180deg, #fff2a6 0%, #f5be35 60%, #c98612 100%);
+  transition: width 0.56s cubic-bezier(0.22, 1, 0.36, 1);
   z-index: 1;
 }
 
@@ -1145,9 +1304,194 @@ body {
   position: relative;
   height: 100%;
   width: 100%;
-  background: linear-gradient(90deg, #d92638 0%, #ff6347 100%);
+  background: linear-gradient(90deg, #6e0a1b 0%, #bd172f 44%, #e83d2c 80%, #f2a233 95%, #ffe066 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 240, 185, 0.45),
+    inset 0 -1.5px 0 rgba(48, 4, 12, 0.65);
   transition: width 0.07s linear;
   z-index: 2;
+}
+
+.boss-phase-notch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(180deg, #fff5c2 0%, #d9a73e 52%, #5e3e0c 100%);
+  box-shadow:
+    -1px 0 0 rgba(12, 16, 18, 0.92),
+    1px 0 0 rgba(12, 16, 18, 0.92);
+}
+
+.boss-phase-notch.notch-33 {
+  left: 33.333%;
+}
+
+.boss-phase-notch.notch-66 {
+  left: 66.666%;
+}
+
+/* Cinematic Elden-Ring Death / Boss-Kill Banner Overlay */
+.elden-banner {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.16s linear;
+}
+
+.elden-banner-band {
+  width: 100%;
+  padding: 22px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  animation: eldenBandReveal 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.elden-banner-rule {
+  width: 78%;
+  height: 1.5px;
+  border-radius: 999px;
+}
+
+.elden-banner-text {
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  max-width: 96%;
+  animation: eldenTextSpread 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.elden-banner-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.25;
+  max-width: 92%;
+}
+
+.elden-banner.kind-death .elden-banner-band {
+  background: linear-gradient(
+    180deg,
+    rgba(10, 2, 4, 0) 0%,
+    rgba(18, 3, 6, 0.86) 18%,
+    rgba(24, 4, 8, 0.94) 50%,
+    rgba(18, 3, 6, 0.86) 82%,
+    rgba(10, 2, 4, 0) 100%
+  );
+}
+
+.elden-banner.kind-death .elden-banner-rule {
+  background: linear-gradient(90deg, transparent 0%, rgba(224, 38, 60, 0.85) 50%, transparent 100%);
+}
+
+.elden-banner.kind-death .elden-banner-text {
+  color: #e8263b;
+  text-shadow:
+    0 0 18px rgba(232, 38, 59, 0.9),
+    0 0 6px rgba(255, 92, 110, 0.75),
+    0 2px 2px var(--ink);
+}
+
+.elden-banner.kind-death .elden-banner-sub {
+  color: #f0aab2;
+  text-shadow: 0 1px 2px var(--ink);
+}
+
+.elden-banner.kind-boss_win .elden-banner-band {
+  background: linear-gradient(
+    180deg,
+    rgba(10, 8, 3, 0) 0%,
+    rgba(18, 13, 5, 0.86) 18%,
+    rgba(24, 18, 6, 0.94) 50%,
+    rgba(18, 13, 5, 0.86) 82%,
+    rgba(10, 8, 3, 0) 100%
+  );
+}
+
+.elden-banner.kind-boss_win .elden-banner-rule {
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 218, 102, 0.92) 50%, transparent 100%);
+}
+
+.elden-banner.kind-boss_win .elden-banner-text {
+  color: #ffe378;
+  text-shadow:
+    0 0 20px rgba(255, 210, 74, 0.92),
+    0 0 7px rgba(255, 245, 196, 0.75),
+    0 2px 3px var(--ink);
+}
+
+.elden-banner.kind-boss_win .elden-banner-sub {
+  color: #f2d98d;
+  text-shadow: 0 1px 2px var(--ink);
+}
+
+.elden-banner.kind-andre_win .elden-banner-band {
+  background: linear-gradient(
+    180deg,
+    rgba(12, 4, 18, 0) 0%,
+    rgba(24, 6, 26, 0.9) 16%,
+    rgba(30, 8, 22, 0.96) 50%,
+    rgba(24, 6, 26, 0.9) 84%,
+    rgba(12, 4, 18, 0) 100%
+  );
+}
+
+.elden-banner.kind-andre_win .elden-banner-rule {
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0%, #ff47d1 25%, #ffe03d 50%, #3ad7f2 75%, transparent 100%);
+}
+
+.elden-banner.kind-andre_win .elden-banner-text {
+  font-size: 19px;
+  background: linear-gradient(90deg, #ffe03d 0%, #ff47d1 28%, #3ad7f2 54%, #b7ff4a 78%, #ffe03d 100%);
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 12px rgba(255, 224, 61, 0.78)) drop-shadow(0 2px 2px var(--ink));
+  animation: eldenTextSpread 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards, rainbowShift 1.8s linear infinite;
+}
+
+.elden-banner.kind-andre_win .elden-banner-sub {
+  color: #ffe899;
+  text-shadow: 0 0 10px rgba(255, 71, 209, 0.8), 0 1px 2px var(--ink);
+}
+
+@keyframes eldenBandReveal {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.74);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes eldenTextSpread {
+  0% {
+    letter-spacing: 0.04em;
+    transform: scale(0.92);
+  }
+  100% {
+    letter-spacing: 0.11em;
+    transform: scale(1);
+  }
 }
 
 /* Comic VS Boss Intro Card */
@@ -1205,6 +1549,22 @@ body {
   transform: rotate(-2deg);
 }
 
+.boss-intro-title {
+  margin-top: 7px;
+  padding: 3px 12px;
+  font-family: var(--font-serif);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #f5d680;
+  text-shadow: 1.5px 1.5px 0 var(--ink), 0 0 10px rgba(245, 200, 80, 0.45);
+  border-top: 1px solid rgba(224, 180, 84, 0.55);
+  border-bottom: 1px solid rgba(224, 180, 84, 0.55);
+  max-width: 92%;
+  line-height: 1.25;
+}
+
 .boss-intro-sub {
   margin-top: 12px;
   font-size: 11.5px;
@@ -1215,7 +1575,7 @@ body {
 .boss-bar.andre-boss {
   border-color: #ffe03d;
   background: linear-gradient(180deg, rgba(42, 10, 26, 0.96), rgba(18, 9, 20, 0.96));
-  box-shadow: 0 0 14px rgba(255, 46, 99, 0.55), 2px 3px 0 var(--ink);
+  box-shadow: 0 0 14px rgba(255, 46, 99, 0.62), 0 0 0 1.5px var(--ink);
 }
 
 .boss-bar.andre-boss .boss-name {
@@ -1223,8 +1583,14 @@ body {
   text-shadow: 1.5px 1.5px 0 #8a0f32;
 }
 
+.boss-bar.andre-boss .boss-title {
+  color: #ff9be6;
+}
+
 .boss-bar.andre-boss .boss-phase {
-  color: #ff47d1;
+  color: #ffe03d;
+  background: rgba(140, 12, 58, 0.85);
+  border-color: #ff47d1;
 }
 
 .boss-bar.andre-boss .boss-hp-fill {
@@ -1254,6 +1620,12 @@ body {
   font-size: 26px;
   color: #ffe03d;
   text-shadow: 3px 3px 0 #8a0f32, 5px 5px 0 var(--ink);
+}
+
+.boss-intro.andre-boss .boss-intro-title {
+  color: #ff9be6;
+  border-color: rgba(255, 71, 209, 0.65);
+  text-shadow: 1.5px 1.5px 0 var(--ink), 0 0 12px rgba(255, 46, 99, 0.75);
 }
 
 /* Full Floor Map Overlay */
@@ -1939,13 +2311,12 @@ body {
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 3px 10px;
+  padding: 3px 11px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #321247 0%, #172e17 52%, #3f1c0b 100%);
-  color: #ffe03d;
-  border: 2px solid #b85cff;
-  box-shadow: 0 0 11px rgba(184, 92, 255, 0.42), 2px 2px 0 var(--ink);
+  background: linear-gradient(90deg, #420f59 0%, #1c2f18 48%, #4d1332 100%);
+  color: #ffe46b;
+  border: 2px solid #ff47d1;
+  box-shadow: 0 0 13px rgba(255, 71, 209, 0.52), 2px 2px 0 var(--ink);
   text-align: center;
   max-width: 344px;
   margin-top: -2px;
@@ -1954,11 +2325,11 @@ body {
 .game-tagline {
   margin: -3px 0 1px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  letter-spacing: 0.08em;
   color: var(--acid-yellow);
+  text-shadow: 1.5px 1.5px 0 var(--ink);
   text-align: center;
 }
 
@@ -2352,20 +2723,20 @@ body {
 /* Difficulty Toggle */
 .diff-toggle-row {
   display: grid;
-  grid-template-columns: 0.72fr 1.28fr;
+  grid-template-columns: 1.08fr 0.92fr;
   gap: 7px;
 }
 
 .diff-pill,
 .diff-btn {
   min-height: 42px;
-  padding: 8px 9px;
+  padding: 8px 6px;
   border-radius: 10px;
   border: 2.5px solid var(--ink);
   background: #141c1f;
   color: var(--cream-dim);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 9.8px;
   font-weight: 700;
   line-height: 1.1;
   white-space: nowrap;
@@ -2508,12 +2879,26 @@ body {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .pill-switch.on,
 .toggle-btn.on {
   background: var(--portal-green);
   color: var(--ink);
+}
+
+.pill-switch.psychedelic-switch {
+  min-width: 92px;
+  padding: 6px 9px;
+  font-size: 10.5px;
+}
+
+.pill-switch.psychedelic-switch.on {
+  background: linear-gradient(135deg, #ff2ea8 0%, #b85cff 52%, #3ad7f2 100%);
+  color: #ffffff;
+  text-shadow: 1px 1px 0 var(--ink);
+  box-shadow: 0 0 10px rgba(255, 71, 209, 0.55);
 }
 
 .range-row {
@@ -2766,6 +3151,41 @@ input[type="range"],
   color: var(--cream);
 }
 
+.comp-epithet {
+  font-family: var(--font-serif);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e6c678;
+  margin-top: 1px;
+  margin-bottom: 1px;
+}
+
+.substance-dose-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #a80077 0%, #ff2ea8 55%, #7c2bff 100%);
+  border: 1.5px solid #ffb3ec;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-shadow: 1px 1px 0 var(--ink);
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 0 7px rgba(255, 46, 168, 0.58);
+}
+
+.substance-dose-tag.compact {
+  padding: 1px 5px;
+  font-size: 8.5px;
+  border-width: 1.4px;
+}
+
 .comp-desc {
   font-size: 10.5px;
   color: var(--text-muted);
@@ -2827,6 +3247,68 @@ input[type="range"],
   border: 2px solid var(--ink);
   border-radius: 10px;
   padding: 7px 9px;
+}
+
+.stat-box.dose-stat-box {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  background: linear-gradient(135deg, #1b1329 0%, #131b24 100%);
+  border-color: #6f42a6;
+}
+
+.stat-box.dose-stat-box.dose-active {
+  background: linear-gradient(135deg, #2d114d 0%, #152b40 100%);
+  border-color: #b85cff;
+  box-shadow: 0 0 10px rgba(184, 92, 255, 0.35);
+}
+
+.stat-box.dose-stat-box.dose-high {
+  background: linear-gradient(90deg, #4f0c44 0%, #6b126b 52%, #291352 100%);
+  border-color: #ff47d1;
+  box-shadow: 0 0 12px rgba(255, 71, 209, 0.55);
+}
+
+.stat-box.dose-stat-box.dose-max {
+  background: linear-gradient(90deg, #5c0a3a, #472508, #123b18, #0c3547, #3d0f5c, #5c0a3a);
+  background-size: 260% 100%;
+  border-color: #ffe03d;
+  box-shadow: 0 0 14px rgba(255, 71, 209, 0.72);
+  animation: rainbowShift 2s linear infinite;
+}
+
+.dose-stat-main {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #e6c7ff;
+  letter-spacing: 0.04em;
+}
+
+.dose-stat-main b {
+  font-family: var(--font-display);
+  font-size: 14px;
+  color: #ff7ee6;
+  text-shadow: 1.5px 1.5px 0 var(--ink);
+}
+
+.stat-box.dose-stat-box.dose-max .dose-stat-main b {
+  color: #ffe03d;
+}
+
+.dose-stat-tier {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(12, 16, 18, 0.72);
+  border: 1.5px solid #b85cff;
+  color: #ffe03d;
+  white-space: nowrap;
 }
 
 .stat-label {

@@ -30,7 +30,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Bungee&family=Chakra+Petch:wght@600;700&family=Fredoka:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bungee&family=Chakra+Petch:wght@600;700&family=Cinzel:wght@700;900&family=Fredoka:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>
@@ -82,10 +82,11 @@
         </div>
       </header>
 
-      <!-- Compact Live Found-HUD Stat Bar + Room Mutator Badge + ADHS-Overdrive / Space-Trip Meter + Rival Target -->
+      <!-- Compact Live Found-HUD Stat Bar + Room Mutator Badge + µg Trip-Dosis + ADHS-Overdrive / Space-Trip Meter + Rival Target -->
       <div id="sub-hud" class="sub-hud hidden">
         <div id="live-stats-bar" class="live-stats-bar"></div>
         <button id="mutator-pill" class="mutator-pill hidden" type="button" title="Aktiver Raum-Mutator (Tippen für Info)" aria-label="Raum-Mutator Info"></button>
+        <span id="dose-pill" class="dose-pill" title="Psychedelische Trip-Dosis (µg)">0µg</span>
         <div id="hype-pill" class="hype-pill" title="ADHS-Overdrive Leiste">
           <span id="hype-label" class="hype-label">ADHS 0%</span>
           <div class="hype-track">
@@ -113,12 +114,13 @@
             <div id="toast-quote" class="toast-quote"></div>
           </div>
 
-          <!-- Context Pre-Buy / Pedestal / Machine Inspector Card (zero blind buys + cursed Pro/Con!) -->
+          <!-- Context Pre-Buy / Pedestal / Machine Inspector Card (zero blind buys + cursed Pro/Con + µg substance dose!) -->
           <div id="inspect-card" class="inspect-card hidden">
             <div class="inspect-top-row">
               <div class="inspect-badges">
                 <span id="inspect-tag" class="inspect-tag">SHOP</span>
                 <span id="inspect-cursed-badge" class="inspect-cursed-badge hidden">⚠ RISIKO-DEAL</span>
+                <span id="inspect-dose-badge" class="inspect-dose-badge hidden"></span>
               </div>
               <span id="inspect-title" class="inspect-title">ITEM</span>
             </div>
@@ -134,23 +136,39 @@
             </div>
           </div>
 
-          <!-- Boss HP Bar with Delayed White Drain -->
+          <!-- Elden-Ring Style Boss HP Bar with Delayed Yellow Drain & 33%/66% Phase Notches -->
           <div id="boss-bar" class="boss-bar hidden">
             <div class="boss-bar-header">
-              <span id="boss-name" class="boss-name">BOSS</span>
+              <div class="boss-title-stack">
+                <span id="boss-name" class="boss-name">BOSS</span>
+                <span id="boss-title" class="boss-title hidden"></span>
+              </div>
               <span id="boss-phase" class="boss-phase">PHASE 1</span>
             </div>
             <div class="boss-hp-track">
               <div id="boss-hp-lag" class="boss-hp-lag"></div>
               <div id="boss-hp-fill" class="boss-hp-fill"></div>
+              <span class="boss-phase-notch notch-33" aria-hidden="true"></span>
+              <span class="boss-phase-notch notch-66" aria-hidden="true"></span>
             </div>
           </div>
 
-          <!-- Comic VS Boss Intro Card with real Boss Artwork -->
+          <!-- Cinematic Elden-Ring Death / Boss-Kill Banner Overlay -->
+          <div id="elden-banner" class="elden-banner hidden" aria-live="assertive" aria-hidden="true">
+            <div class="elden-banner-band">
+              <div class="elden-banner-rule" aria-hidden="true"></div>
+              <div id="elden-banner-text" class="elden-banner-text">DU BIST VERGLITCHT</div>
+              <div id="elden-banner-sub" class="elden-banner-sub hidden"></div>
+              <div class="elden-banner-rule" aria-hidden="true"></div>
+            </div>
+          </div>
+
+          <!-- Comic VS Boss Intro Card with real Boss Artwork & Elden-Ring Epithet -->
           <div id="boss-intro" class="boss-intro hidden">
             <div id="boss-intro-tag" class="boss-intro-tag">DIMENSIONS-ANOMALIE</div>
             <div id="boss-intro-art" class="boss-intro-art"></div>
             <div id="boss-intro-name" class="boss-intro-name">GLIBBER-REX 3000</div>
+            <div id="boss-intro-title" class="boss-intro-title hidden"></div>
             <div class="boss-intro-sub">Tippen zum Überspringen</div>
           </div>
 

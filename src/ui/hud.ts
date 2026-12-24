@@ -1,6 +1,6 @@
 import { CHARACTERS } from '../content/characters';
 import { MUTATOR_INFO } from '../content/dialogue';
-import { ENEMY_DEFS } from '../content/enemies';
+import { DIMENSION_THEMES, ENEMY_DEFS } from '../content/enemies';
 import type { GameEngine } from '../engine/game';
 import { escapeHtml } from '../engine/storage';
 import type { CharacterId, EnemyKind, InspectPrompt, RoomData, RoomMutator, ToastPayload } from '../engine/types';
@@ -59,6 +59,7 @@ export class HudController {
   private subHud = document.getElementById('sub-hud')!;
   private liveStatsBar = document.getElementById('live-stats-bar')!;
   private mutatorPill = document.getElementById('mutator-pill') as HTMLButtonElement;
+  private dosePill = document.getElementById('dose-pill')!;
   private hypePill = document.getElementById('hype-pill')!;
   private hypeLabel = document.getElementById('hype-label')!;
   private hypeFill = document.getElementById('hype-fill')!;
@@ -93,6 +94,7 @@ export class HudController {
   private inspectTag = document.getElementById('inspect-tag')!;
   private inspectTitle = document.getElementById('inspect-title')!;
   private inspectCursedBadge = document.getElementById('inspect-cursed-badge')!;
+  private inspectDoseBadge = document.getElementById('inspect-dose-badge')!;
   private inspectSub = document.getElementById('inspect-sub')!;
   private inspectTradeoff = document.getElementById('inspect-tradeoff')!;
   private inspectPro = document.getElementById('inspect-pro')!;
@@ -101,6 +103,7 @@ export class HudController {
 
   private bossBar = document.getElementById('boss-bar')!;
   private bossName = document.getElementById('boss-name')!;
+  private bossTitle = document.getElementById('boss-title')!;
   private bossPhase = document.getElementById('boss-phase')!;
   private bossLag = document.getElementById('boss-hp-lag')!;
   private bossFill = document.getElementById('boss-hp-fill')!;
@@ -108,6 +111,11 @@ export class HudController {
   private bossIntroTag = document.getElementById('boss-intro-tag')!;
   private bossIntroArt = document.getElementById('boss-intro-art')!;
   private bossIntroName = document.getElementById('boss-intro-name')!;
+  private bossIntroTitle = document.getElementById('boss-intro-title')!;
+
+  private eldenBanner = document.getElementById('elden-banner')!;
+  private eldenBannerText = document.getElementById('elden-banner-text')!;
+  private eldenBannerSub = document.getElementById('elden-banner-sub')!;
 
   private visible = false;
   private toastTimeout: number | null = null;
@@ -115,6 +123,8 @@ export class HudController {
   private lastStatsSig = '';
   private lastMutatorKey = '';
   private activeMutator: RoomMutator | null = null;
+  private lastDoseSig = '';
+  private lastEldenBannerSig = '';
   private lastComboCount = -1;
   private lastHypeLabelKey = '';
   private lastPortraitChar: CharacterId | null = null;
@@ -174,16 +184,30 @@ export class HudController {
       this.mutatorPill.classList.add('hidden');
       this.lastMutatorKey = '';
       this.activeMutator = null;
+      this.lastDoseSig = '';
+      this.dosePill.textContent = '0µg';
+      this.dosePill.className = 'dose-pill dose-idle';
       this.comboPill.classList.add('hidden');
       this.comboPill.classList.remove('hot', 'pop');
       this.lastComboCount = -1;
       this.lastHypeLabelKey = '';
       this.hypePill.classList.remove('hype-drain', 'overdrive', 'space-trip');
+      this.portraitEl.classList.remove('parry-buff');
       this.bossBar.classList.add('hidden');
+      this.bossBar.classList.remove('andre-boss');
+      this.bossTitle.classList.add('hidden');
+      this.bossFill.style.width = '100%';
+      this.bossLag.style.width = '100%';
       this.bossIntro.classList.add('hidden');
+      this.bossIntroTitle.classList.add('hidden');
+      this.eldenBanner.classList.add('hidden');
+      this.eldenBanner.style.opacity = '';
+      this.eldenBanner.setAttribute('aria-hidden', 'true');
+      this.lastEldenBannerSig = '';
       this.inspectCard.classList.add('hidden');
-      this.inspectCard.classList.remove('cursed-card');
+      this.inspectCard.classList.remove('cursed-card', 'substance-card');
       this.inspectCursedBadge.classList.add('hidden');
+      this.inspectDoseBadge.classList.add('hidden');
       this.inspectSub.classList.remove('hidden');
       this.inspectTradeoff.classList.add('hidden');
       this.toastBanner.classList.add('hidden');
@@ -233,15 +257,21 @@ export class HudController {
   setInspect(prompt: InspectPrompt | null): void {
     if (!prompt) {
       this.inspectCard.classList.add('hidden');
-      this.inspectCard.classList.remove('cursed-card');
+      this.inspectCard.classList.remove('cursed-card', 'substance-card');
       this.inspectCursedBadge.classList.add('hidden');
+      this.inspectDoseBadge.classList.add('hidden');
       this.inspectSub.classList.remove('hidden');
       this.inspectTradeoff.classList.add('hidden');
       return;
     }
     const isCursed = Boolean(prompt.isCursed);
+    const doseUg = prompt.doseUg ?? 0;
+    const hasDose = doseUg > 0;
     this.inspectCard.classList.toggle('cursed-card', isCursed);
+    this.inspectCard.classList.toggle('substance-card', hasDose && !isCursed);
     this.inspectCursedBadge.classList.toggle('hidden', !isCursed);
+    this.inspectDoseBadge.textContent = hasDose ? `+${Math.round(doseUg)}µg` : '';
+    this.inspectDoseBadge.classList.toggle('hidden', !hasDose);
     this.inspectTag.textContent = prompt.tag;
     this.inspectTag.style.background = prompt.accentColor;
     this.inspectTitle.textContent = prompt.title;
@@ -293,9 +323,12 @@ export class HudController {
 
   showBossIntro(name: string, kind: EnemyKind): void {
     const isAndre = kind === 'boss_andre';
+    const epithet = ENEMY_DEFS[kind]?.title?.trim() ?? '';
     this.bossIntro.classList.toggle('andre-boss', isAndre);
     this.bossIntroTag.textContent = isAndre ? 'DER ABSOLUTE ENDBOSS' : 'DIMENSIONS-ANOMALIE';
     this.bossIntroName.textContent = name;
+    this.bossIntroTitle.textContent = epithet;
+    this.bossIntroTitle.classList.toggle('hidden', !epithet);
     this.bossIntroArt.innerHTML = enemyPortraitSvg(kind, isAndre ? 104 : 88);
     this.bossIntro.classList.remove('hidden');
   }
@@ -304,14 +337,25 @@ export class HudController {
     if (!this.visible) {
       this.subHud.classList.add('hidden');
       this.comboPill.classList.add('hidden');
+      this.eldenBanner.classList.add('hidden');
       return;
     }
     if (!game.player || !game.floor) return;
     const p = game.player;
+    const g5 = game as GameEngine & {
+      hypeDrainFlashTimer?: number;
+      eldenBannerTimer?: number;
+      eldenBannerText?: string;
+      eldenBannerSub?: string;
+      eldenBannerKind?: 'death' | 'boss_win' | 'andre_win';
+      tripRushTimer?: number;
+      parryFlashTimer?: number;
+    };
     const cdef = CHARACTERS[p.charId];
     this.charBadge.textContent = cdef.badge;
     const loopTag = game.floor.loopCount > 0 ? ` +${game.floor.loopCount}` : '';
-    this.floorLabel.textContent = `${game.floor.code}${loopTag} · ${game.floor.name}`;
+    const shortFloor = DIMENSION_THEMES[game.floor.dimension]?.shortName ?? game.floor.name;
+    this.floorLabel.textContent = `${game.floor.code}${loopTag} · ${shortFloor}`;
 
     // Reactive HUD Character Portrait
     if (this.lastPortraitChar !== p.charId) {
@@ -322,8 +366,11 @@ export class HudController {
     const lowHp = totalHp <= 2;
     const isSpaceTrip = p.spaceTripTimer > 0;
     const isOver = p.overdriveTimer > 0;
+    const hasParryBuff = (p.parryBuffTimer ?? 0) > 0 || (g5.parryFlashTimer ?? 0) > 0;
+    const tripRush = (g5.tripRushTimer ?? 0) > 0;
     this.portraitEl.classList.toggle('low-hp', lowHp);
-    this.portraitEl.classList.toggle('flask-buff', p.flaskBuffTimer > 0 || isOver || isSpaceTrip);
+    this.portraitEl.classList.toggle('flask-buff', p.flaskBuffTimer > 0 || isOver || isSpaceTrip || tripRush);
+    this.portraitEl.classList.toggle('parry-buff', hasParryBuff);
     this.heartsEl.classList.toggle('low-hp', lowHp);
 
     // Dirty-checked Hearts (zero SVG DOM thrash & zero duplicate clipPath IDs!)
@@ -354,7 +401,8 @@ export class HudController {
     this.keysEl.textContent = String(p.keys);
     this.scorePill.textContent = `${game.score} PKT`;
 
-    // Strict Single-Row Sub-HUD: Live Found-HUD Stats + Tappable Mutator Pill + High-Contrast Hype Meter
+    // Strict Single-Row Sub-HUD: DMG/FEUER/SPD + Tappable Mutator Pill + µg Trip-Dosis + High-Contrast Hype Meter
+    // (GLÜCK lives in Pause stats so #sub-hud stays strictly 1 row at 390px!)
     const showStats = game.meta.settings.showLiveStats;
     if (this.visible) {
       this.subHud.classList.remove('hidden');
@@ -364,21 +412,26 @@ export class HudController {
       const dmg = game.effectiveDamage().toFixed(1);
       const fr = game.effectiveFireRate().toFixed(1);
       const spd = Math.round(game.effectiveMoveSpeed());
-      const lck = game.effectiveLuck();
-      const dmgBoosted = p.flaskBuffTimer > 0 || p.roomDamageBoost > 0 || p.blinkBuffTimer > 0 || isOver || isSpaceTrip;
-      const fireBoosted = p.flaskBuffTimer > 0 || p.blinkBuffTimer > 0 || isOver || isSpaceTrip;
-      const sig = `${dmg}|${fr}|${spd}|${lck}|${dmgBoosted ? 1 : 0}|${fireBoosted ? 1 : 0}|${p.transformations.length}`;
+      const dmgBoosted =
+        p.flaskBuffTimer > 0 ||
+        p.roomDamageBoost > 0 ||
+        p.blinkBuffTimer > 0 ||
+        hasParryBuff ||
+        tripRush ||
+        isOver ||
+        isSpaceTrip;
+      const fireBoosted = p.flaskBuffTimer > 0 || p.blinkBuffTimer > 0 || tripRush || isOver || isSpaceTrip;
+      const sig = `${dmg}|${fr}|${spd}|${dmgBoosted ? 1 : 0}|${fireBoosted ? 1 : 0}|${p.transformations.length}`;
       if (sig !== this.lastStatsSig) {
         this.lastStatsSig = sig;
         const mutHtml =
           p.transformations.length > 0
-            ? `<span class="ls-stat boost">MUT <b>${p.transformations.length}</b></span>`
+            ? `<span class="ls-stat boost">M<b>${p.transformations.length}</b></span>`
             : '';
         this.liveStatsBar.innerHTML = `
           <span class="ls-stat ${dmgBoosted ? 'boost' : ''}">DMG <b>${dmg}</b></span>
-          <span class="ls-stat ${fireBoosted ? 'boost' : ''}">FEUER <b>${fr}/s</b></span>
+          <span class="ls-stat ${fireBoosted ? 'boost' : ''}">FEUER <b>${fr}</b></span>
           <span class="ls-stat">SPD <b>${spd}</b></span>
-          <span class="ls-stat">GLÜCK <b>${lck}</b></span>
           ${mutHtml}
         `;
       }
@@ -420,9 +473,21 @@ export class HudController {
       }
     }
 
+    // Live µg-Trip-Dosis Badge inside Single-Row #sub-hud (0µg → 150µg → 650µg → 1000µg+)
+    const rawDose = Math.max(0, Math.round(p.tripDoseUg ?? 0));
+    const doseText = rawDose >= 1000 ? `${rawDose}µg+` : `${rawDose}µg`;
+    const doseTier =
+      rawDose >= 1000 ? 'dose-max' : rawDose >= 600 ? 'dose-high' : rawDose > 0 ? 'dose-active' : 'dose-idle';
+    const doseSig = `${doseText}|${doseTier}|${tripRush ? 1 : 0}`;
+    if (doseSig !== this.lastDoseSig) {
+      this.lastDoseSig = doseSig;
+      this.dosePill.textContent = doseText;
+      this.dosePill.className = `dose-pill ${doseTier}${tripRush ? ' dose-rush' : ''}`;
+    }
+
     // ADHS-Overdrive & Tier-2 SPACE-TRIP 9000! Hype Bar with crisp SVGs + drain flash feedback
     const hypePct = isSpaceTrip ? 100 : Math.max(0, Math.min(100, p.hypeMeter));
-    const hypeDrainFlash = (game as { hypeDrainFlashTimer?: number }).hypeDrainFlashTimer ?? 0;
+    const hypeDrainFlash = g5.hypeDrainFlashTimer ?? 0;
     this.hypePill.classList.toggle('space-trip', isSpaceTrip);
     this.hypePill.classList.toggle('overdrive', isOver && !isSpaceTrip);
     this.hypePill.classList.toggle('hype-drain', hypeDrainFlash > 0);
@@ -456,7 +521,7 @@ export class HudController {
       this.bossIntro.classList.add('hidden');
     }
 
-    // Boss HP Bar with stable bossTotalMaxHp (Glibber split stays at 50% instead of jumping to 100%!)
+    // Elden-Ring Style Boss HP Bar with stable bossTotalMaxHp, Boss Epithet & 33%/66% Phase Dividers
     const bosses = game.room.enemies.filter((e) => ENEMY_DEFS[e.kind].isBoss);
     if (bosses.length > 0 && game.bossIntroTimer <= 0) {
       const totalHp = bosses.reduce((s, b) => s + Math.max(0, b.hp), 0);
@@ -467,16 +532,56 @@ export class HudController {
       );
       const pct = Math.max(0, Math.min(100, (totalHp / totalMax) * 100));
       const lead = bosses[0];
+      const leadDef = ENEMY_DEFS[lead.kind];
       const isAndre = lead.kind === 'boss_andre';
       this.bossBar.classList.remove('hidden');
       this.bossBar.classList.toggle('andre-boss', isAndre);
-      this.bossName.textContent = game.room.bossName ?? ENEMY_DEFS[lead.kind].name;
+      this.bossName.textContent = game.room.bossName ?? leadDef.name;
+      const epithet = leadDef.title?.trim() ?? '';
+      this.bossTitle.textContent = epithet;
+      this.bossTitle.classList.toggle('hidden', !epithet);
       this.bossPhase.textContent = bosses.length > 1 ? 'GETEILT!' : `PHASE ${lead.phase}`;
       this.bossFill.style.width = `${pct}%`;
       this.bossLag.style.width = `${pct}%`;
     } else {
-      this.bossBar.classList.add('hidden');
-      this.bossBar.classList.remove('andre-boss');
+      if (!this.bossBar.classList.contains('hidden')) {
+        this.bossBar.classList.add('hidden');
+        this.bossBar.classList.remove('andre-boss');
+        this.bossTitle.classList.add('hidden');
+        this.bossFill.style.width = '100%';
+        this.bossLag.style.width = '100%';
+      }
+    }
+
+    // Cinematic Elden-Ring Death / Boss-Kill Banner Overlay (#elden-banner)
+    const bannerTimer = g5.eldenBannerTimer ?? 0;
+    if (bannerTimer > 0) {
+      const kind = g5.eldenBannerKind ?? 'death';
+      const fallbackText =
+        kind === 'andre_win'
+          ? 'GOTT-IMPERATOR ANDRE GESTÜRZT'
+          : kind === 'boss_win'
+            ? 'GROSSER GEGNER ERLEGT'
+            : 'DU BIST VERGLITCHT';
+      const fallbackSub = kind === 'andre_win' ? '[ZENSIERT] ENTMACHTET' : '';
+      const text = g5.eldenBannerText?.trim() || fallbackText;
+      const sub = g5.eldenBannerSub?.trim() || fallbackSub;
+      const sig = `${kind}|${text}|${sub}`;
+      if (sig !== this.lastEldenBannerSig || this.eldenBanner.classList.contains('hidden')) {
+        this.lastEldenBannerSig = sig;
+        this.eldenBanner.className = `elden-banner kind-${kind}`;
+        this.eldenBannerText.textContent = text;
+        this.eldenBannerSub.textContent = sub;
+        this.eldenBannerSub.classList.toggle('hidden', !sub);
+        this.eldenBanner.setAttribute('aria-hidden', 'false');
+      }
+      const fadeAlpha = bannerTimer < 0.45 ? Math.max(0, bannerTimer / 0.45) : 1;
+      this.eldenBanner.style.opacity = fadeAlpha < 1 ? fadeAlpha.toFixed(2) : '';
+    } else if (!this.eldenBanner.classList.contains('hidden')) {
+      this.eldenBanner.classList.add('hidden');
+      this.eldenBanner.style.opacity = '';
+      this.eldenBanner.setAttribute('aria-hidden', 'true');
+      this.lastEldenBannerSig = '';
     }
 
     this.drawMinimap(game, this.miniCanvas, false);

@@ -1,6 +1,15 @@
 import { CHARACTERS } from '../content/characters';
 import { CHAMPION_INFO, DIMENSION_THEMES, ENEMY_DEFS } from '../content/enemies';
 import { ACTIVE_BY_ID, CHIP_BY_ID, PASSIVE_BY_ID, TRINKET_BY_ID } from '../content/items';
+import {
+  drawAllianzDocBody,
+  drawArticulatedEnemy,
+  drawCrazySubstanceGlyph,
+  drawFleaDealerBody,
+  drawMutationScientistBody,
+  drawPactBrokerBody,
+  drawShopkeeperBlorgBody,
+} from './characterArt';
 import type { GameEngine } from './game';
 import {
   DOOR_COL,
@@ -20,6 +29,7 @@ import {
 } from './types';
 
 const INK = '#0c1012';
+const clampAlpha = (v: number): number => Math.max(0, Math.min(1, v));
 
 export class CartoonRenderer {
   private canvas: HTMLCanvasElement;
@@ -29,6 +39,25 @@ export class CartoonRenderer {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d')!;
+  }
+
+  private getTripLevel(game: GameEngine): number {
+    const maxTrip = game.meta.settings.psychedelicMax !== false;
+    const p = game.player;
+    const ug = p?.tripDoseUg ?? 150;
+    let level = 0.38 + Math.max(0, Math.min(1, (ug - 150) / 850)) * 0.62;
+    if (p) {
+      if (p.spaceTripTimer > 0 || p.overdriveTimer > 0) level = 1.0;
+      if (p.synergy.mirrorBrain || p.synergy.egoDeath) level = Math.max(level, 0.85);
+    }
+    if ((game.tripRushTimer ?? 0) > 0) {
+      level = 1.0;
+    }
+    if (game.room?.mutator === 'lsd_prism') {
+      level = Math.max(level, 0.85);
+    }
+    level = Math.max(0.38, Math.min(1.0, level));
+    return maxTrip ? level : level * 0.22;
   }
 
   resizeToContainer(): void {
@@ -51,13 +80,15 @@ export class CartoonRenderer {
     const ch = this.canvas.height;
     const wobbleOn = game.meta.settings.wobbleEnabled;
     this.wobbleTick = wobbleOn ? Math.floor(game.time * 8) : 0;
+    const tripLevel = this.getTripLevel(game);
 
     ctx.save();
     try {
-      // Seamless thematic surround instead of dead black letterbox bars!
+      // Seamless Psychedelic Surround Void instead of flat letterbox bars!
       const theme = game.floor ? DIMENSION_THEMES[game.floor.dimension] : DIMENSION_THEMES[1];
       ctx.fillStyle = theme.wallFill;
       ctx.fillRect(0, 0, cw, ch);
+      this.drawPsychedelicSurroundVoid(ctx, game, cw, ch, tripLevel);
 
       if (!game.floor || !game.player) {
         return;
@@ -77,6 +108,16 @@ export class CartoonRenderer {
 
       ctx.translate(ox + sx * scale, oy + sy * scale);
       ctx.scale(scale, scale);
+
+      // Camera Micro-Zoom Punch + Gentle Psychedelic Breathing Wave Skew!
+      const zoom = 1 + Math.max(-0.08, Math.min(0.18, game.zoomPunch ?? 0));
+      const waveSkew = Math.sin(game.time * 2.2) * 0.008 * tripLevel;
+      if (Math.abs(zoom - 1) > 0.0002 || Math.abs(waveSkew) > 0.0002) {
+        ctx.translate(ROOM_WIDTH * 0.5, ROOM_HEIGHT * 0.5);
+        ctx.scale(zoom, zoom);
+        ctx.transform(1, waveSkew * 0.45, waveSkew, 1, 0, 0);
+        ctx.translate(-ROOM_WIDTH * 0.5, -ROOM_HEIGHT * 0.5);
+      }
 
       ctx.beginPath();
       ctx.rect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
@@ -130,6 +171,269 @@ export class CartoonRenderer {
     }
   }
 
+  private drawPsychedelicSurroundVoid(
+    ctx: CanvasRenderingContext2D,
+    game: GameEngine,
+    cw: number,
+    ch: number,
+    tripLevel: number
+  ): void {
+    const t = game.time;
+    const cx = cw * 0.5;
+    const cy = ch * 0.5;
+    const maxR = Math.max(cw, ch) * 0.78;
+    const baseHue = (t * 28) % 360;
+
+    ctx.save();
+    // Slowly rotating dark-psychedelic rainbow plasma wash
+    const bgWash = ctx.createRadialGradient(cx, cy, maxR * 0.15, cx, cy, maxR);
+    bgWash.addColorStop(0, `hsla(${baseHue}, 82%, 22%, ${clampAlpha(0.18 * tripLevel)})`);
+    bgWash.addColorStop(0.55, `hsla(${(baseHue + 125) % 360}, 86%, 20%, ${clampAlpha(0.24 * tripLevel)})`);
+    bgWash.addColorStop(1, `hsla(${(baseHue + 250) % 360}, 84%, 14%, ${clampAlpha(0.32 * tripLevel)})`);
+    ctx.fillStyle = bgWash;
+    ctx.fillRect(0, 0, cw, ch);
+
+    // 8 Slowly rotating swirling dark-rainbow plasma wave ribbons!
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(t * 0.16);
+    const waveCount = 8;
+    for (let i = 0; i < waveCount; i++) {
+      const a = (i * Math.PI * 2) / waveCount;
+      const hue = (baseHue + i * (360 / waveCount)) % 360;
+      const rMid = Math.max(40, maxR * (0.58 + Math.sin(t * 1.4 + i) * 0.08));
+      ctx.globalAlpha = clampAlpha((0.12 + (i % 2) * 0.06) * tripLevel);
+      ctx.strokeStyle = `hsl(${hue}, 92%, 52%)`;
+      ctx.lineWidth = Math.max(12, maxR * 0.06);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (maxR * 0.18), Math.sin(a) * (maxR * 0.18));
+      ctx.quadraticCurveTo(
+        Math.cos(a + 0.45) * rMid,
+        Math.sin(a + 0.45) * rMid,
+        Math.cos(a + 0.12) * maxR,
+        Math.sin(a + 0.12) * maxR
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 4 Subtle Blinking Cosmic Void-Eyes watching from the surround margins!
+    const eyeSize = Math.max(12, Math.min(cw, ch) * 0.036);
+    const eyeCoords: Array<[number, number]> = [
+      [cw * 0.08, ch * 0.16],
+      [cw * 0.92, ch * 0.18],
+      [cw * 0.08, ch * 0.84],
+      [cw * 0.92, ch * 0.82],
+    ];
+    for (let i = 0; i < eyeCoords.length; i++) {
+      const [ex, ey] = eyeCoords[i];
+      const blink = Math.sin(t * 1.25 + i * 2.15) > 0.91;
+      const eHue = (baseHue + i * 92 + 60) % 360;
+      const eyeAlpha = clampAlpha((0.26 + Math.sin(t * 2.1 + i) * 0.08) * tripLevel);
+      const look = Math.atan2(cy - ey, cx - ex);
+
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.globalAlpha = eyeAlpha;
+      // Soft violet void halo behind eye
+      ctx.fillStyle = `hsla(${eHue}, 95%, 54%, 0.28)`;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(4, eyeSize * 1.45), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Eye sclera
+      ctx.fillStyle = '#e8dcff';
+      ctx.strokeStyle = `hsl(${eHue}, 94%, 60%)`;
+      ctx.lineWidth = Math.max(1.4, eyeSize * 0.12);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, Math.max(3, eyeSize), Math.max(1.2, blink ? eyeSize * 0.14 : eyeSize * 0.56), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      if (!blink) {
+        const px = Math.cos(look) * (eyeSize * 0.22);
+        const py = Math.sin(look) * (eyeSize * 0.14);
+        ctx.fillStyle = `hsl(${(eHue + 140) % 360}, 96%, 56%)`;
+        ctx.beginPath();
+        ctx.arc(px, py, Math.max(1.5, eyeSize * 0.36), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#090512';
+        ctx.beginPath();
+        ctx.arc(px, py, Math.max(0.8, eyeSize * 0.16), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  private drawSacredKaleidoscopeFloor(
+    ctx: CanvasRenderingContext2D,
+    game: GameEngine,
+    tripLevel: number
+  ): void {
+    if (tripLevel <= 0.02) return;
+    const t = game.time;
+    const cx = ROOM_WIDTH * 0.5;
+    const cy = ROOM_HEIGHT * 0.5;
+    const baseHue = (t * 52) % 360;
+    const petals = tripLevel >= 0.72 ? 12 : tripLevel >= 0.5 ? 10 : 8;
+    const breathe = 1 + Math.sin(t * 2.4) * 0.055;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(TILE_SIZE, TILE_SIZE, ROOM_WIDTH - TILE_SIZE * 2, ROOM_HEIGHT - TILE_SIZE * 2);
+    ctx.clip();
+
+    ctx.translate(cx, cy);
+    ctx.scale(breathe, breathe);
+
+    // 1. Concentric shifting HSV sacred rings (alpha 0.08..0.22 * tripLevel)
+    const ringRadii = [44, 96, 150];
+    for (let i = 0; i < ringRadii.length; i++) {
+      const r = Math.max(8, ringRadii[i] + Math.sin(t * 2.8 + i * 1.4) * 4);
+      const rHue = (baseHue + i * 105) % 360;
+      ctx.save();
+      ctx.rotate(t * (i % 2 === 0 ? 0.24 : -0.32));
+      ctx.globalAlpha = clampAlpha((0.12 + i * 0.03) * tripLevel);
+      ctx.strokeStyle = `hsl(${rHue}, 96%, 62%)`;
+      ctx.lineWidth = i === 1 ? 2.2 : 1.6;
+      ctx.setLineDash(i === 1 ? [14, 9] : []);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 2. Rotating Symmetrical Sacred-Geometry Lotus Petals (8..12 fold!)
+    ctx.save();
+    ctx.rotate(t * 0.22);
+    for (let i = 0; i < petals; i++) {
+      const a = (i * Math.PI * 2) / petals;
+      const pHue = (baseHue + i * (360 / petals)) % 360;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.fillStyle = `hsla(${pHue}, 95%, 58%, ${clampAlpha(0.08 * tripLevel)})`;
+      ctx.strokeStyle = `hsla(${(pHue + 35) % 360}, 98%, 66%, ${clampAlpha(0.18 * tripLevel)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(22, 0);
+      ctx.quadraticCurveTo(86, -24, 152, 0);
+      ctx.quadraticCurveTo(86, 24, 22, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 3. Counter-rotating Fractal Star Polygon & Flower-of-Life Core!
+    ctx.save();
+    ctx.rotate(-t * 0.34);
+    ctx.strokeStyle = `hsla(${(baseHue + 165) % 360}, 96%, 68%, ${clampAlpha(0.16 * tripLevel)})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    const starPts = petals;
+    for (let i = 0; i <= starPts; i++) {
+      const idx = (i * 3) % starPts;
+      const sa = (idx * Math.PI * 2) / starPts;
+      const px = Math.cos(sa) * 112;
+      const py = Math.sin(sa) * 112;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Inner flower-of-life overlapping sacred circles
+    for (let i = 0; i < petals; i++) {
+      const a = (i * Math.PI * 2) / petals;
+      const fHue = (baseHue + 210 + i * (360 / petals)) % 360;
+      ctx.strokeStyle = `hsla(${fHue}, 96%, 65%, ${clampAlpha(0.14 * tripLevel)})`;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * 32, Math.sin(a) * 32, 24, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Center pulsing geometric jewel
+    ctx.strokeStyle = `hsla(${(baseHue + 70) % 360}, 98%, 72%, ${clampAlpha(0.22 * tripLevel)})`;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    for (let i = 0; i < petals; i++) {
+      const a = (i * Math.PI * 2) / petals;
+      const rr = i % 2 === 0 ? 28 : 13;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  private drawMeltingWallOoze(
+    ctx: CanvasRenderingContext2D,
+    game: GameEngine,
+    tripLevel: number
+  ): void {
+    if (tripLevel <= 0.04) return;
+    const t = game.time;
+    const doorCenterX = DOOR_COL * TILE_SIZE + 20;
+    const topY = TILE_SIZE - 5;
+
+    ctx.save();
+    // Thin iridescent neon paint ribbon across top inner wall lip (left & right of North door)
+    const drawLipSegment = (x1: number, x2: number) => {
+      if (x2 <= x1) return;
+      const grad = ctx.createLinearGradient(x1, topY, x2, topY);
+      const h0 = (t * 62) % 360;
+      grad.addColorStop(0, `hsla(${h0}, 96%, 60%, ${clampAlpha(0.45 * tripLevel)})`);
+      grad.addColorStop(0.5, `hsla(${(h0 + 120) % 360}, 96%, 60%, ${clampAlpha(0.52 * tripLevel)})`);
+      grad.addColorStop(1, `hsla(${(h0 + 240) % 360}, 96%, 60%, ${clampAlpha(0.45 * tripLevel)})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(x1, topY, x2 - x1, 4.5);
+    };
+    drawLipSegment(TILE_SIZE - 4, doorCenterX - 30);
+    drawLipSegment(doorCenterX + 30, ROOM_WIDTH - TILE_SIZE + 4);
+
+    // Dripping neon melting-paint wall-ooze tendrils along top inner wall trim!
+    const dripCount = 16;
+    const startX = TILE_SIZE + 10;
+    const spanW = ROOM_WIDTH - TILE_SIZE * 2 - 20;
+    for (let i = 0; i < dripCount; i++) {
+      const dx = startX + (i / (dripCount - 1)) * spanW;
+      if (Math.abs(dx - doorCenterX) < 33) continue;
+      const wave = 0.5 + 0.5 * Math.sin(t * (1.25 + (i % 4) * 0.32) + i * 1.73);
+      const len = 7 + wave * (10 + 14 * tripLevel);
+      const w = 3.2 + (i % 3) * 0.9;
+      const hue = (t * 58 + i * 29) % 360;
+
+      ctx.globalAlpha = clampAlpha(0.32 + 0.44 * tripLevel);
+      ctx.fillStyle = `hsl(${hue}, 96%, 58%)`;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(dx - w * 0.75, topY + 2);
+      ctx.quadraticCurveTo(dx - w * 0.35, topY + len * 0.65, dx - w * 0.5, topY + len);
+      ctx.arc(dx, topY + len, Math.max(1.2, w * 0.55), Math.PI, 0, true);
+      ctx.quadraticCurveTo(dx + w * 0.35, topY + len * 0.65, dx + w * 0.75, topY + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Glossy neon specular highlight on hanging droplet tip
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.beginPath();
+      ctx.arc(dx - w * 0.16, topY + len - 0.6, Math.max(0.7, w * 0.2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   private drawRoomStaticAndProps(ctx: CanvasRenderingContext2D, game: GameEngine, room: RoomData): void {
     this.drawRoomStatic(ctx, game, room);
     this.drawDecals(ctx, room);
@@ -154,29 +458,31 @@ export class CartoonRenderer {
     const isPact = room.type === 'pact';
     const isAllianz = room.type === 'allianz';
     const isSecret = room.type === 'secret';
+    const isShop = room.type === 'shop';
+    const tripLevel = this.getTripLevel(game);
 
     // Outer 2.5D Wall Backdrop
-    ctx.fillStyle = isPact ? '#24121a' : isAllianz ? '#1d2f3b' : isSecret ? '#1c2529' : theme.wallFill;
+    ctx.fillStyle = isPact ? '#24121a' : isAllianz ? '#1d2f3b' : isShop ? '#1b0d29' : isSecret ? '#1c2529' : theme.wallFill;
     ctx.fillRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
 
     // 2.5D Visible Top Wall Front & Bevel Trim
-    ctx.fillStyle = isPact ? '#3e1a27' : isAllianz ? '#2e4e61' : theme.wallFront;
+    ctx.fillStyle = isPact ? '#3e1a27' : isAllianz ? '#2e4e61' : isShop ? '#2e1645' : theme.wallFront;
     ctx.fillRect(TILE_SIZE - 8, 12, ROOM_WIDTH - (TILE_SIZE - 8) * 2, TILE_SIZE - 12);
 
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3.2;
     ctx.strokeRect(3, 3, ROOM_WIDTH - 6, ROOM_HEIGHT - 6);
 
-    ctx.fillStyle = isPact ? '#522232' : isAllianz ? '#5cb8d4' : theme.wallTrim;
+    ctx.fillStyle = isPact ? '#522232' : isAllianz ? '#5cb8d4' : isShop ? '#562980' : theme.wallTrim;
     ctx.fillRect(TILE_SIZE - 6, TILE_SIZE - 6, ROOM_WIDTH - (TILE_SIZE - 6) * 2, ROOM_HEIGHT - (TILE_SIZE - 6) * 2);
     ctx.strokeRect(TILE_SIZE - 6, TILE_SIZE - 6, ROOM_WIDTH - (TILE_SIZE - 6) * 2, ROOM_HEIGHT - (TILE_SIZE - 6) * 2);
 
-    // Dimension North-Wall Gags (Agent 5: Clone Tanks, Blinking Cronenberg Eyes, NR. 0815 Waiting Board!)
-    if (!isPact && !isAllianz) {
+    // Dimension North-Wall Gags (skip in Pact, Allianz, and Shop so Shop neon signs own the wall cleanly!)
+    if (!isPact && !isAllianz && !isShop) {
       this.drawNorthWallGags(ctx, game, room);
     }
 
-    // Interior Checkerboard Tiles
+    // Interior Checkerboard Tiles + Undulating Iridescent Chromatic Wave-Tints!
     for (let r = 1; r < ROOM_ROWS - 1; r++) {
       for (let c = 1; c < ROOM_COLS - 1; c++) {
         const x = c * TILE_SIZE;
@@ -186,15 +492,26 @@ export class CartoonRenderer {
           ? alt ? '#331722' : '#2a121b'
           : isAllianz
             ? alt ? '#2e4a57' : '#263f4a'
-            : isSecret
-              ? alt ? '#2b383e' : '#253136'
-              : alt
-                ? theme.floorTileA
-                : theme.floorTileB;
+            : isShop
+              ? alt ? '#241436' : '#1d0f2b'
+              : isSecret
+                ? alt ? '#2b383e' : '#253136'
+                : alt
+                  ? theme.floorTileA
+                  : theme.floorTileB;
         ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
 
+        // Undulating iridescent chromatic wave-tint breathing across floor tiles!
+        if (tripLevel > 0.03) {
+          const wave = Math.sin(game.time * 3 + r * 0.7 + c * 0.6);
+          const tileHue = (game.time * 44 + r * 24 + c * 28 + wave * 34) % 360;
+          const tileAlpha = clampAlpha((0.035 + (wave * 0.5 + 0.5) * 0.075) * tripLevel);
+          ctx.fillStyle = `hsla(${tileHue}, 92%, 58%, ${tileAlpha})`;
+          ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+        }
+
         // Dim 1: Bolted steel deck bevels & industrial lab seams!
-        if (game.floor.dimension === 1 && !isPact && !isAllianz && !isSecret) {
+        if (game.floor.dimension === 1 && !isPact && !isAllianz && !isSecret && !isShop) {
           // Top-left crisp highlight bevel
           ctx.strokeStyle = 'rgba(195, 240, 215, 0.13)';
           ctx.lineWidth = 1.2;
@@ -237,7 +554,7 @@ export class CartoonRenderer {
         const decorHash = room.decorSeed + r * 7 + c * 13;
         if (decorHash % 13 === 0) {
           if (game.floor.dimension === 2) {
-            const pulse = Math.max(0, Math.min(1, 0.22 + Math.sin(game.time * 2.5 + r + c) * 0.08));
+            const pulse = clampAlpha(0.22 + Math.sin(game.time * 2.5 + r + c) * 0.08);
             ctx.strokeStyle = `rgba(170, 52, 84, ${pulse})`;
             ctx.lineWidth = 2;
             ctx.beginPath();
@@ -259,7 +576,7 @@ export class CartoonRenderer {
               ctx.fillRect(x + 11, y + 12 + s * 6, 18, 2.5);
             }
           }
-        } else if (game.floor.dimension === 1 && !isPact && !isAllianz && !isSecret && decorHash % 19 === 0) {
+        } else if (game.floor.dimension === 1 && !isPact && !isAllianz && !isSecret && !isShop && decorHash % 19 === 0) {
           // Bolted steel seam panel with subtle diagonal plate split
           ctx.strokeStyle = 'rgba(12, 16, 18, 0.34)';
           ctx.lineWidth = 1.5;
@@ -283,13 +600,21 @@ export class CartoonRenderer {
     ctx.fillStyle = topGrad;
     ctx.fillRect(TILE_SIZE, TILE_SIZE, ROOM_WIDTH - TILE_SIZE * 2, 22);
 
+    // v5.0 Breathing Sacred-Geometry Fractal Mandala / Kaleidoscope Floor Overlay!
+    this.drawSacredKaleidoscopeFloor(ctx, game, tripLevel);
+
+    // Dripping Neon Melting-Paint Wall-Ooze along top inner wall trim!
+    if (!isShop) {
+      this.drawMeltingWallOoze(ctx, game, tripLevel);
+    }
+
     // Distinct Special Room Environmental Storytelling!
     if (room.type === 'start') {
       this.drawStartRoomChalk(ctx, game);
     } else if (room.type === 'treasure') {
       this.drawTreasureSpotlight(ctx, game);
     } else if (room.type === 'shop') {
-      this.drawShopScene(ctx, game);
+      this.drawShopScene(ctx, game, room);
     } else if (room.type === 'arcade') {
       this.drawArcadeRug(ctx);
     } else if (room.type === 'pact') {
@@ -675,134 +1000,397 @@ export class CartoonRenderer {
     ctx.restore();
   }
 
-  private drawShopScene(ctx: CanvasRenderingContext2D, game: GameEngine): void {
+  private drawShopScene(ctx: CanvasRenderingContext2D, game: GameEngine, room: RoomData): void {
     ctx.save();
-    const neonPulse = 0.72 + Math.sin(game.time * 6.5) * 0.18;
+    const t = game.time;
+    const baseHue = (t * 68) % 360;
+    const neonFlickerA = Math.sin(t * 23) > -0.84 ? 1 : 0.45;
+    const neonFlickerB = Math.sin(t * 17.5 + 1.9) > -0.82 ? 1 : 0.4;
+    const neonPulse = 0.76 + Math.sin(t * 5.4) * 0.18;
 
-    // Ambient Cyan Neon Sign Floor Wash radiating from Blorg's Shop!
-    const bx = 2.8 * TILE_SIZE;
-    const by = 2.75 * TILE_SIZE;
-    const signGlow = ctx.createRadialGradient(bx, by + 6, 12, bx, by + 6, 125);
-    signGlow.addColorStop(0, `rgba(58, 215, 242, ${Math.max(0, Math.min(1, 0.28 * neonPulse))})`);
-    signGlow.addColorStop(1, 'rgba(58, 215, 242, 0)');
-    ctx.fillStyle = signGlow;
-    ctx.beginPath();
-    ctx.arc(bx, by + 6, 125, 0, Math.PI * 2);
-    ctx.fill();
+    // 1. UV-Blacklight Ambient Floor Wash across BLORGS KOSMO-APOTHEKE!
+    const bx = 2.35 * TILE_SIZE;
+    const by = 2.85 * TILE_SIZE;
+    const uvWash = ctx.createRadialGradient(ROOM_WIDTH * 0.5, 5.8 * TILE_SIZE, 24, ROOM_WIDTH * 0.5, 5.8 * TILE_SIZE, 210);
+    uvWash.addColorStop(0, `hsla(${(baseHue + 280) % 360}, 92%, 44%, ${clampAlpha(0.18 * neonPulse)})`);
+    uvWash.addColorStop(0.55, `hsla(${(baseHue + 190) % 360}, 92%, 40%, ${clampAlpha(0.1 * neonPulse)})`);
+    uvWash.addColorStop(1, 'rgba(20, 6, 38, 0)');
+    ctx.fillStyle = uvWash;
+    ctx.fillRect(TILE_SIZE, TILE_SIZE, ROOM_WIDTH - TILE_SIZE * 2, ROOM_HEIGHT - TILE_SIZE * 2);
 
-    // Smuggler Rug under wares with cyan neon trim
-    ctx.fillStyle = 'rgba(58, 215, 242, 0.16)';
-    ctx.strokeStyle = 'rgba(58, 215, 242, 0.5)';
-    ctx.lineWidth = 2.5;
+    // 2. Flickering Neon Signs mounted cleanly on Upper Wall (clear of North Door 195..245 & machines!)
+    // Left Wall Sign: "BLORGS APOTHEKE · 1000µg"
+    ctx.save();
+    const leftGlow = ctx.createRadialGradient(118, 23, 6, 118, 23, 66);
+    leftGlow.addColorStop(0, `rgba(255, 71, 209, ${clampAlpha(0.32 * neonFlickerA)})`);
+    leftGlow.addColorStop(1, 'rgba(255, 71, 209, 0)');
+    ctx.fillStyle = leftGlow;
+    ctx.fillRect(42, 6, 152, 42);
+
+    ctx.fillStyle = '#130721';
+    ctx.strokeStyle = neonFlickerA > 0.6 ? `hsl(${(baseHue + 300) % 360}, 98%, 64%)` : '#63296e';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.roundRect(2.3 * TILE_SIZE, 5.4 * TILE_SIZE, 6.7 * TILE_SIZE, 2.3 * TILE_SIZE, 10);
+    ctx.roundRect(45, 13, 146, 19, 4.5);
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(244, 204, 62, 0.35)';
-    ctx.lineWidth = 1.4;
-    ctx.setLineDash([6, 4]);
+    ctx.font = '800 7.6px "Chakra Petch", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = neonFlickerA > 0.6 ? '#ffb8f8' : '#7f548a';
+    ctx.fillText('BLORGS APOTHEKE · 1000µg', 118, 22.8);
+    ctx.restore();
+
+    // Right Wall Sign: "KEIN REZEPT!"
+    ctx.save();
+    const rightGlow = ctx.createRadialGradient(322, 23, 6, 322, 23, 62);
+    rightGlow.addColorStop(0, `rgba(70, 232, 58, ${clampAlpha(0.28 * neonFlickerB)})`);
+    rightGlow.addColorStop(1, 'rgba(58, 215, 242, 0)');
+    ctx.fillStyle = rightGlow;
+    ctx.fillRect(248, 6, 148, 42);
+
+    ctx.fillStyle = '#0c1c1e';
+    ctx.strokeStyle = neonFlickerB > 0.6 ? '#46e83a' : '#266134';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.roundRect(2.45 * TILE_SIZE, 5.55 * TILE_SIZE, 6.4 * TILE_SIZE, 2.0 * TILE_SIZE, 8);
+    ctx.roundRect(256, 13, 134, 19, 4.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '800 8.5px "Chakra Petch", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = neonFlickerB > 0.6 ? '#c8ff57' : '#588547';
+    ctx.fillText('KEIN REZEPT!', 323, 22.8);
+    ctx.restore();
+
+    // 3. Back-Wall Apothecary Shelves (y = 43..68, left 46..184 & right 256..394 — clear of door, Blorg & machines!)
+    const drawApothecaryShelf = (sx: number, sw: number, isRight: boolean) => {
+      ctx.save();
+      // Shelf ambient UV under-glow
+      ctx.fillStyle = isRight ? 'rgba(58, 215, 242, 0.16)' : 'rgba(196, 107, 255, 0.18)';
+      ctx.fillRect(sx - 2, 42, sw + 4, 27);
+
+      // Dark mahogany-violet shelf backing & plank
+      ctx.fillStyle = '#241236';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.roundRect(sx, 43, sw, 22, 3.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#472566';
+      ctx.fillRect(sx + 2, 60, sw - 4, 4.5);
+      // Glowing UV neon trim under shelf lip
+      ctx.strokeStyle = isRight ? '#3ad7f2' : '#ff47d1';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(sx + 4, 65.5);
+      ctx.lineTo(sx + sw - 4, 65.5);
+      ctx.stroke();
+
+      // Glowing specimen jars (left slots)
+      const jarCols = isRight ? ['#3ad7f2', '#ff47d1'] : ['#46e83a', '#3ad7f2'];
+      for (let j = 0; j < 2; j++) {
+        const jx = sx + 10 + j * 22;
+        ctx.fillStyle = jarCols[j];
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(jx, 46, 14, 15, 3.5);
+        ctx.fill();
+        ctx.stroke();
+        // Tiny floating eyeball or spore inside specimen jar
+        const jBob = Math.sin(t * 3.8 + j * 2 + (isRight ? 1 : 0)) * 1.4;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(jx + 7, 53.5 + jBob, 3.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ef3f51';
+        ctx.beginPath();
+        ctx.arc(jx + 7.4, 53.5 + jBob, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+        // Lid
+        ctx.fillStyle = '#9bb3bf';
+        ctx.fillRect(jx + 2, 44.5, 10, 2.5);
+      }
+
+      // Glowing Alien Mushrooms (mid slot)
+      const mx = sx + 64;
+      ctx.fillStyle = '#e8d9ff';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(mx - 2.5, 53, 5, 8);
+      ctx.strokeRect(mx - 2.5, 53, 5, 8);
+      ctx.fillStyle = isRight ? '#ff47d1' : '#c46bff';
+      ctx.beginPath();
+      ctx.arc(mx, 53.5, 7.5, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffe03d';
+      ctx.beginPath();
+      ctx.arc(mx - 3, 50.5, 1.4, 0, Math.PI * 2);
+      ctx.arc(mx + 2.6, 51.2, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Stacked Neon Acid Blotter-Sheets (mid-right slot)
+      const blx = sx + 80;
+      ctx.fillStyle = '#fff5b8';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(blx, 48, 17, 13);
+      ctx.strokeRect(blx, 48, 17, 13);
+      for (let br = 0; br < 2; br++) {
+        for (let bc = 0; bc < 3; bc++) {
+          const bHue = (baseHue + br * 90 + bc * 55 + (isRight ? 140 : 0)) % 360;
+          ctx.fillStyle = `hsl(${bHue}, 96%, 60%)`;
+          ctx.fillRect(blx + 1.6 + bc * 4.8, 49.6 + br * 5.2, 4, 4.2);
+        }
+      }
+
+      // Bubbling Purple Erlenmeyer Flask (right slot)
+      const fx = sx + sw - 22;
+      ctx.fillStyle = '#9b30ff';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(fx + 4, 45);
+      ctx.lineTo(fx + 9, 45);
+      ctx.lineTo(fx + 14, 60);
+      ctx.lineTo(fx - 1, 60);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Rising animated purple/lime flask bubbles!
+      for (let b = 0; b < 2; b++) {
+        const bPh = (t * 1.3 + b * 0.5 + (isRight ? 0.3 : 0)) % 1;
+        ctx.fillStyle = b % 2 === 0 ? '#d2ff57' : '#f2c4ff';
+        ctx.beginPath();
+        ctx.arc(fx + 6.5 + Math.sin(t * 6 + b) * 1.6, 56 - bPh * 13, Math.max(1, 2.0 - bPh * 0.7), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+    drawApothecaryShelf(46, 136, false);
+    drawApothecaryShelf(258, 136, true);
+
+    // 4. Psychedelic UV-Blacklight Warped Checker/Diamond Neon Carpet under Wares!
+    const rx = 1.65 * TILE_SIZE;
+    const ry = 5.1 * TILE_SIZE;
+    const rw = 7.75 * TILE_SIZE;
+    const rh = 2.95 * TILE_SIZE;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, rw, rh, 12);
+    ctx.clip();
+
+    // Deep UV-blacklight backdrop
+    ctx.fillStyle = '#17072b';
+    ctx.fillRect(rx, ry, rw, rh);
+
+    // Warped animated psychedelic diamond/checker tiles!
+    const cols = 10;
+    const rows = 5;
+    const cellW = rw / cols;
+    const cellH = rh / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cxCell = rx + (c + 0.5) * cellW + Math.sin(t * 2.8 + r * 0.9 + c * 0.6) * 2.8;
+        const cyCell = ry + (r + 0.5) * cellH + Math.cos(t * 2.4 + c * 0.8 - r * 0.7) * 2.4;
+        const isAlt = (r + c) % 2 === 0;
+        const tileHue = (baseHue + c * 22 + r * 36) % 360;
+        ctx.fillStyle = isAlt
+          ? `hsla(${tileHue}, 92%, 52%, 0.24)`
+          : `hsla(${(tileHue + 135) % 360}, 92%, 44%, 0.14)`;
+        ctx.beginPath();
+        ctx.moveTo(cxCell, cyCell - cellH * 0.54);
+        ctx.lineTo(cxCell + cellW * 0.54, cyCell);
+        ctx.lineTo(cxCell, cyCell + cellH * 0.54);
+        ctx.lineTo(cxCell - cellW * 0.54, cyCell);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // Double animated hue-shifting UV neon trim around the carpet!
+    ctx.strokeStyle = `hsl(${(baseHue + 295) % 360}, 98%, 62%)`;
+    ctx.lineWidth = 3.0;
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, rw, rh, 12);
+    ctx.stroke();
+    ctx.strokeStyle = `hsl(${(baseHue + 185) % 360}, 98%, 66%)`;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([8, 5]);
+    ctx.beginPath();
+    ctx.roundRect(rx + 5, ry + 5, rw - 10, rh - 10, 9);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Neon-Lit Contraband Crates in Upper-Right Shop Corner!
-    const crateGlow = ctx.createRadialGradient(342, 84, 8, 342, 84, 68);
-    crateGlow.addColorStop(0, `rgba(58, 215, 242, ${Math.max(0, Math.min(1, 0.26 * neonPulse))})`);
-    crateGlow.addColorStop(1, 'rgba(58, 215, 242, 0)');
-    ctx.fillStyle = crateGlow;
-    ctx.beginPath();
-    ctx.arc(342, 84, 68, 0, Math.PI * 2);
-    ctx.fill();
+    // 5. Glowing Individual Neon Display-Tray Halos under EVERY Shop Pedestal & Pickup!
+    for (const ped of room.pedestals) {
+      if (ped.taken) continue;
+      const pDef = ped.itemKind === 'passive' ? PASSIVE_BY_ID[ped.itemId] : undefined;
+      const isCursed = Boolean(pDef?.cursedTradeoff);
+      const isHeartDeal = Boolean(ped.priceHearts);
+      const trayY = ped.y + 8;
 
-    const drawContrabandCrate = (cx: number, cy: number, cw: number, ch: number, glowCol: string) => {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
-      ctx.fillRect(cx + 3, cy + 5, cw, ch);
-      ctx.fillStyle = '#2d4047';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.4;
+      ctx.save();
+      if (isHeartDeal) {
+        // Crimson Blood-Rune Halo for Heart-Deal!
+        const bPulse = 0.5 + 0.5 * Math.sin(t * 7.2 + ped.id);
+        const hGlow = ctx.createRadialGradient(ped.x, trayY, 5, ped.x, trayY, 34);
+        hGlow.addColorStop(0, `rgba(255, 46, 99, ${clampAlpha(0.45 + bPulse * 0.18)})`);
+        hGlow.addColorStop(1, 'rgba(255, 46, 99, 0)');
+        ctx.fillStyle = hGlow;
+        ctx.beginPath();
+        ctx.arc(ped.x, trayY, 34, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.translate(ped.x, trayY);
+        ctx.rotate(t * 1.4);
+        ctx.strokeStyle = '#ff2e63';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 24, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (let n = 0; n < 4; n++) {
+          const na = (n * Math.PI) * 0.5;
+          ctx.fillStyle = '#ff99b3';
+          ctx.beginPath();
+          ctx.arc(Math.cos(na) * 24, Math.sin(na) * 24, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (isCursed) {
+        // Pulsing Violet-Gold Danger Case for Cursed Risk-Substance!
+        const cPulse = 0.5 + 0.5 * Math.sin(t * 8.4 + ped.id);
+        const cGlow = ctx.createRadialGradient(ped.x, trayY, 5, ped.x, trayY, 34);
+        cGlow.addColorStop(0, `rgba(255, 224, 61, ${clampAlpha(0.32 + cPulse * 0.14)})`);
+        cGlow.addColorStop(0.55, `rgba(196, 107, 255, ${clampAlpha(0.38 + cPulse * 0.14)})`);
+        cGlow.addColorStop(1, 'rgba(196, 107, 255, 0)');
+        ctx.fillStyle = cGlow;
+        ctx.beginPath();
+        ctx.arc(ped.x, trayY, 34, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(42, 14, 66, 0.65)';
+        ctx.strokeStyle = cPulse > 0.5 ? '#ffe03d' : '#c46bff';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.roundRect(ped.x - 24, trayY - 14, 48, 28, 7);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Toxic Green Neon Display-Tray Halo for Normal Substance!
+        const gPulse = 0.5 + 0.5 * Math.sin(t * 5.8 + ped.id);
+        const nGlow = ctx.createRadialGradient(ped.x, trayY, 4, ped.x, trayY, 31);
+        nGlow.addColorStop(0, `rgba(70, 232, 58, ${clampAlpha(0.42 + gPulse * 0.14)})`);
+        nGlow.addColorStop(1, 'rgba(70, 232, 58, 0)');
+        ctx.fillStyle = nGlow;
+        ctx.beginPath();
+        ctx.arc(ped.x, trayY, 31, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#57ff5a';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.ellipse(ped.x, trayY, 23, 12.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    for (const pk of room.pickups) {
+      const isHeartPk = pk.kind === 'heart_full' || pk.kind === 'heart_half';
+      const isShieldPk = pk.kind === 'shield_heart';
+      const trayCol = isHeartPk ? '#ff2e63' : isShieldPk ? '#3ad7f2' : '#46e83a';
+      const pkPulse = 0.5 + 0.5 * Math.sin(t * 6.2 + pk.id);
+      ctx.save();
+      ctx.globalAlpha = clampAlpha(0.32 + pkPulse * 0.14);
+      ctx.fillStyle = trayCol;
       ctx.beginPath();
-      ctx.roundRect(cx, cy, cw, ch, 4);
+      ctx.ellipse(pk.x, pk.y + 6, 16, 9, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.globalAlpha = 0.78;
+      ctx.strokeStyle = trayCol;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(pk.x, pk.y + 6, 14.5, 7.8, 0, 0, Math.PI * 2);
       ctx.stroke();
-      // Glowing neon contraband seam slits
-      ctx.fillStyle = glowCol;
-      ctx.fillRect(cx + 5, cy + ch * 0.44, cw - 10, 4);
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(cx + 5, cy + ch * 0.44, cw - 10, 4);
-      // Corner rivets
-      ctx.fillStyle = '#738e96';
-      ctx.fillRect(cx + 3, cy + 3, 4, 4);
-      ctx.fillRect(cx + cw - 7, cy + 3, 4, 4);
-    };
-    drawContrabandCrate(304, 58, 38, 30, '#3ad7f2');
-    drawContrabandCrate(346, 62, 34, 28, '#46e83a');
-    drawContrabandCrate(324, 46, 32, 22, '#ff47d1');
+      ctx.restore();
+    }
 
-    // Hanging Neon "SCHMUGGELWARE" Sign mounted cleanly on North Wall clear of Reroll Machine!
-    ctx.fillStyle = '#0c1c24';
-    ctx.strokeStyle = '#3ad7f2';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.roundRect(246, 40, 74, 15, 4);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#8ef5ff';
-    ctx.font = '700 7.2px "Chakra Petch", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('SCHMUGGELWARE', 283, 50.5);
+    // 6. Full-Body Blorg behind Sleek Neon-Lit Back-Alley Apothecary Counter!
+    drawShopkeeperBlorgBody(ctx, bx, by, t, true);
 
-    // Blorg cleanly positioned behind his Smuggler Counter on the UPPER-LEFT (NEVER blocks North door!)
-    const bob = Math.sin(game.time * 3) * 2;
+    // Sleek dark-obsidian & UV-chrome neon apothecary counter right in front of Blorg
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+    ctx.fillRect(bx - 39, by + 35, 80, 6);
 
-    // Blorg's alien body & 3 eyes
-    ctx.fillStyle = '#57b887';
+    ctx.fillStyle = '#1f1333';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.ellipse(bx, by + bob, 18, 19, 0, 0, Math.PI * 2);
+    ctx.roundRect(bx - 42, by + 17, 84, 21, 5);
     ctx.fill();
-    ctx.stroke();
-    for (const ex of [-8, 0, 8]) {
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(bx + ex, by - 4 + bob, 4.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = INK;
-      ctx.fillRect(bx + ex - 1.3, by - 5.2 + bob, 2.6, 2.6);
-    }
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(bx, by + 4 + bob, 6, 0.1, Math.PI - 0.1);
     ctx.stroke();
 
-    // Real Wood/Metal Smuggler Counter in front of Blorg + Cyan Neon Strip!
-    ctx.fillStyle = '#6b4933';
-    ctx.lineWidth = 2.8;
-    ctx.beginPath();
-    ctx.roundRect(bx - 38, by + 11, 76, 20, 5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#8f6548';
-    ctx.fillRect(bx - 35, by + 13, 70, 5);
-    // Glowing cyan neon under-bar on counter
-    ctx.strokeStyle = '#3ad7f2';
+    // Glossy amethyst counter top edge
+    ctx.fillStyle = '#3d2463';
+    ctx.fillRect(bx - 39, by + 19, 78, 5);
+
+    // Animated UV neon under-bar along counter front
+    ctx.strokeStyle = `hsl(${(baseHue + 185) % 360}, 98%, 64%)`;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(bx - 34, by + 29);
-    ctx.lineTo(bx + 34, by + 29);
+    ctx.moveTo(bx - 37, by + 36);
+    ctx.lineTo(bx + 37, by + 36);
     ctx.stroke();
-    ctx.fillStyle = '#8ef5ff';
-    ctx.font = '700 8px "Chakra Petch", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('BLORGS SHOP', bx, by + 26);
 
-    // Side contraband crate tucked next to Blorg's counter
-    drawContrabandCrate(48, 96, 24, 24, '#3ad7f2');
+    // Tiny glowing apothecary vials sitting along the counter top!
+    const counterVials: Array<[number, string, number]> = [
+      [-32, '#46e83a', 8],
+      [-24, '#ff47d1', 6.5],
+      [22, '#3ad7f2', 7.5],
+      [30, '#ffe03d', 6],
+    ];
+    for (const [vxOff, vCol, vh] of counterVials) {
+      ctx.fillStyle = vCol;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(bx + vxOff - 2.4, by + 18 - vh, 4.8, vh + 1, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(bx + vxOff - 1.2, by + 19 - vh, 1.2, Math.max(1.5, vh * 0.45));
+    }
+
+    ctx.font = '800 7.2px "Chakra Petch", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#9ff6ff';
+    ctx.fillText('BLORGS KOSMO-APOTHEKE', bx, by + 31.5);
+    ctx.restore();
+
+    // 7. Rising Soft Purple / Cyan Psychedelic Incense Smoke Wisps drifting upward!
+    for (let wIdx = 0; wIdx < 10; wIdx++) {
+      const ph = (t * (0.28 + (wIdx % 3) * 0.08) + wIdx * 0.13) % 1;
+      const anchorX = wIdx < 4 ? bx - 12 + wIdx * 18 : rx + 24 + ((wIdx - 4) * (rw - 48)) / 5;
+      const wx = anchorX + Math.sin(t * 2.4 + wIdx * 1.7 + ph * 5) * (8 + ph * 10);
+      const wy = (wIdx < 4 ? by + 8 : ry + rh - 10) - ph * 86;
+      const wr = Math.max(2, 4.5 + ph * 9.5);
+      ctx.save();
+      ctx.globalAlpha = clampAlpha(Math.sin(ph * Math.PI) * 0.22);
+      ctx.fillStyle = wIdx % 2 === 0 ? '#c46bff' : '#3ad7f2';
+      ctx.beginPath();
+      ctx.arc(wx, wy, wr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     ctx.restore();
   }
@@ -843,29 +1431,12 @@ export class CartoonRenderer {
       ctx.strokeRect(cx + sx - 4, cy + 8, 8, 16);
       ctx.fillStyle = '#ff7e29';
       ctx.beginPath();
-      ctx.ellipse(cx + sx, cy + 3, 4.5, 6.5 + Math.sin(game.time * 14 + sx) * 1.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + sx, cy + 3, 4.5, Math.max(0.5, 6.5 + Math.sin(game.time * 14 + sx) * 1.5), 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Hooded Cosmic Broker
-    const bob = Math.sin(game.time * 2.5) * 3;
-    ctx.fillStyle = '#180912';
-    ctx.strokeStyle = '#ef3f51';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - 22 + bob);
-    ctx.quadraticCurveTo(cx + 24, cy + 2 + bob, cx + 20, cy + 24 + bob);
-    ctx.lineTo(cx - 20, cy + 24 + bob);
-    ctx.quadraticCurveTo(cx - 24, cy + 2 + bob, cx, cy - 22 + bob);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#46e83a';
-    ctx.beginPath();
-    ctx.arc(cx - 6, cy - 2 + bob, 3.8, 0, Math.PI * 2);
-    ctx.arc(cx + 6, cy - 2 + bob, 3.8, 0, Math.PI * 2);
-    ctx.fill();
+    // Full-Body Hooded Cosmic Pact Broker (characterArt.ts)!
+    drawPactBrokerBody(ctx, cx, cy, game.time);
     ctx.restore();
   }
 
@@ -881,21 +1452,28 @@ export class CartoonRenderer {
     ctx.arc(cx, cy, 120, 0, Math.PI * 2);
     ctx.fill();
 
-    // Federation Emblem at top
-    const sy = 3.2 * TILE_SIZE + Math.sin(game.time * 2.8) * 3;
+    // Soft glowing Federation Emblem aureole behind Dr. Allianz
+    const docY = 3.15 * TILE_SIZE;
+    const sy = docY - 6 + Math.sin(game.time * 2.8) * 2.5;
+    ctx.save();
+    ctx.globalAlpha = 0.52;
     ctx.fillStyle = '#ffe875';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#3ad7f2';
+    ctx.lineWidth = 2;
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
-      const r = i % 2 === 0 ? 20 : 9;
+      const a = (i * Math.PI) / 4 + game.time * 0.35;
+      const r = i % 2 === 0 ? 27 : 13;
       if (i === 0) ctx.moveTo(cx + Math.cos(a) * r, sy + Math.sin(a) * r);
       else ctx.lineTo(cx + Math.cos(a) * r, sy + Math.sin(a) * r);
     }
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
+
+    // Full-Body Allianz Sanctum Doctor NPC (characterArt.ts)!
+    drawAllianzDocBody(ctx, cx, docY, game.time);
     ctx.restore();
   }
 
@@ -987,6 +1565,20 @@ export class CartoonRenderer {
     ctx.font = '700 9px "Chakra Petch", monospace';
     ctx.fillStyle = 'rgba(255, 224, 61, 0.5)';
     ctx.fillText('MUTATIONS-ROULETTE · NUR EIN PODEST WÄHLBAR', ROOM_WIDTH * 0.5, 9.65 * TILE_SIZE);
+
+    // Crazy 3-Armed Mutation Lab Scientist watching over the lab!
+    const sx = 2.2 * TILE_SIZE;
+    const sy = 2.75 * TILE_SIZE;
+    const sciGlow = ctx.createRadialGradient(sx, sy + 6, 5, sx, sy + 6, 38);
+    sciGlow.addColorStop(0, `rgba(184, 255, 71, ${clampAlpha(0.24 + pulse * 0.1)})`);
+    sciGlow.addColorStop(0.6, 'rgba(196, 107, 255, 0.14)');
+    sciGlow.addColorStop(1, 'rgba(196, 107, 255, 0)');
+    ctx.fillStyle = sciGlow;
+    ctx.beginPath();
+    ctx.arc(sx, sy + 6, 38, 0, Math.PI * 2);
+    ctx.fill();
+
+    drawMutationScientistBody(ctx, sx, sy, game.time);
     ctx.restore();
   }
 
@@ -1157,6 +1749,19 @@ export class CartoonRenderer {
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(255, 184, 92, 0.56)';
     ctx.fillText('SCHROTT-SCHMELZE · 6◉ CHAOS-OFEN!', ROOM_WIDTH * 0.5, ry + rh + 16);
+
+    // Subtle warm scrap-mat & spotlight under the Flea Market Dealer!
+    const dx = 2.3 * TILE_SIZE;
+    const dy = 2.85 * TILE_SIZE;
+    const dealerGlow = ctx.createRadialGradient(dx, dy + 6, 6, dx, dy + 6, 40);
+    dealerGlow.addColorStop(0, `rgba(255, 168, 52, ${clampAlpha(0.28 * flicker)})`);
+    dealerGlow.addColorStop(1, 'rgba(255, 138, 41, 0)');
+    ctx.fillStyle = dealerGlow;
+    ctx.beginPath();
+    ctx.arc(dx, dy + 6, 40, 0, Math.PI * 2);
+    ctx.fill();
+
+    drawFleaDealerBody(ctx, dx, dy, game.time);
     ctx.restore();
   }
 
@@ -1539,6 +2144,155 @@ export class CartoonRenderer {
       ctx.strokeText(podTag, m.x, m.y + 16.5);
       ctx.fillStyle = m.broken ? '#98a6ad' : '#d2ff57';
       ctx.fillText(podTag, m.x, m.y + 16.5);
+      ctx.restore();
+      return;
+    }
+
+    if (m.kind === 'drug_sampler') {
+      // Glowing Neon-Pink/Cyan Glass Gumball/Pill-Capsule Dispenser packed with bouncing psychedelic pills & flickering '0◉ PROBE!' tag!
+      const flicker = Math.sin(game.time * 22 + m.id) > -0.78;
+      const pulse = 0.5 + 0.5 * Math.sin(game.time * 6.5 + m.id);
+
+      // Soft neon-pink / cyan radial glow aura behind dispenser
+      if (!m.broken) {
+        const glow = ctx.createRadialGradient(m.x, m.y - 8, 4, m.x, m.y - 8, 30);
+        glow.addColorStop(0, `rgba(255, 71, 209, ${clampAlpha(0.38 + pulse * 0.14)})`);
+        glow.addColorStop(0.6, `rgba(58, 215, 242, ${clampAlpha(0.22 + pulse * 0.1)})`);
+        glow.addColorStop(1, 'rgba(58, 215, 242, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y - 8, 30, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Retro flared dispenser base cabinet (neon magenta + cyan trim)
+      ctx.fillStyle = m.broken ? '#3e474d' : '#c92b9f';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(m.x - 13, m.y - 1);
+      ctx.lineTo(m.x + 13, m.y - 1);
+      ctx.lineTo(m.x + 17, m.y + 16);
+      ctx.lineTo(m.x - 17, m.y + 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Chrome dispenser dial & pill-drop chute on base
+      ctx.fillStyle = m.broken ? '#262d31' : '#3ad7f2';
+      ctx.beginPath();
+      ctx.roundRect(m.x - 10, m.y + 1.5, 20, 8.5, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#0e1318';
+      ctx.fillRect(m.x - 4, m.y + 4, 8, 4);
+      // Crank knob on right side
+      ctx.fillStyle = '#ffe03d';
+      ctx.beginPath();
+      ctx.arc(m.x + 15.5, m.y + 6, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Giant Glass Gumball / Pill-Capsule Globe!
+      const gx = m.x;
+      const gy = m.y - 14;
+      const gr = 15.5;
+      ctx.fillStyle = m.broken ? '#1f282e' : 'rgba(18, 24, 48, 0.78)';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(gx, gy, gr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      if (!m.broken) {
+        // Clip inside glass dome and fill with bouncing multicolored psychedelic pills & capsules!
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(gx, gy, gr - 1.5, 0, Math.PI * 2);
+        ctx.clip();
+
+        // Subtle cyan-pink inner neon glass tint
+        const gGrad = ctx.createRadialGradient(gx - 4, gy - 4, 2, gx, gy, gr);
+        gGrad.addColorStop(0, 'rgba(142, 245, 255, 0.25)');
+        gGrad.addColorStop(1, 'rgba(255, 71, 209, 0.28)');
+        ctx.fillStyle = gGrad;
+        ctx.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
+
+        const pills: Array<[number, number, number, string, string]> = [
+          [-7, 6, 0.4, '#ff2e63', '#ffe03d'],
+          [0, 8, -0.3, '#46e83a', '#3ad7f2'],
+          [7, 5, 0.7, '#c46bff', '#ffffff'],
+          [-5, 0, -0.5, '#3ad7f2', '#ff47d1'],
+          [4, 0, 0.2, '#ffe03d', '#ff7e29'],
+          [-2, -5, 0.6, '#ff47d1', '#b8ff47'],
+          [6, -5, -0.4, '#73ffba', '#c46bff'],
+          [-8, -4, 0.25, '#ff8a29', '#3ad7f2'],
+        ];
+        for (let pIdx = 0; pIdx < pills.length; pIdx++) {
+          const [ox, oy, rot0, colA, colB] = pills[pIdx];
+          const bounce = Math.abs(Math.sin(game.time * (5.2 + (pIdx % 3) * 1.4) + pIdx * 1.3 + m.id)) * -3.4;
+          const wobble = Math.sin(game.time * 4.5 + pIdx * 2.1) * 0.25;
+          ctx.save();
+          ctx.translate(gx + ox, gy + oy + bounce);
+          ctx.rotate(rot0 + wobble);
+          // Two-tone psychedelic capsule pill!
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.2;
+          ctx.fillStyle = colA;
+          ctx.beginPath();
+          ctx.roundRect(-4.2, -2.3, 4.4, 4.6, [2.2, 0, 0, 2.2]);
+          ctx.fill();
+          ctx.fillStyle = colB;
+          ctx.beginPath();
+          ctx.roundRect(0, -2.3, 4.2, 4.6, [0, 2.2, 2.2, 0]);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.roundRect(-4.2, -2.3, 8.4, 4.6, 2.2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+
+        // Neon cyan glass rim glow + crisp white curved reflection highlight
+        ctx.strokeStyle = 'rgba(142, 245, 255, 0.75)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(gx, gy, Math.max(2, gr - 2.2), Math.PI * 1.12, Math.PI * 1.56);
+        ctx.stroke();
+      }
+
+      // Chrome neon-pink top finial cap on dome
+      ctx.fillStyle = m.broken ? '#4b555c' : '#ff47d1';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(gx - 7, gy - gr - 3.5, 14, 5, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#3ad7f2';
+      ctx.beginPath();
+      ctx.arc(gx, gy - gr - 4.5, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Flickering '0◉ PROBE!' neon tag!
+      const tagText = m.broken ? 'LEER' : '0◉ PROBE!';
+      ctx.save();
+      ctx.fillStyle = '#140821';
+      ctx.strokeStyle = m.broken ? '#556066' : flicker ? '#3ad7f2' : '#ff47d1';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(m.x - 24, m.y + 11, 48, 12.5, 3.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = '800 7.6px "Chakra Petch", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = m.broken ? '#98a6ad' : flicker ? '#ffe03d' : '#ff7de8';
+      ctx.fillText(tagText, m.x, m.y + 17.4);
+      ctx.restore();
+
       ctx.restore();
       return;
     }
@@ -2170,30 +2924,135 @@ export class CartoonRenderer {
   }
 
   private drawSinglePedestal(ctx: CanvasRenderingContext2D, game: GameEngine, ped: PedestalEntity): void {
+    const passiveDef = ped.itemKind === 'passive' ? PASSIVE_BY_ID[ped.itemId] : undefined;
+    const itemDef = passiveDef ?? ACTIVE_BY_ID[ped.itemId];
+    const color = itemDef?.color ?? '#46e83a';
+    const q = itemDef?.quality ?? 2;
+    const isCursed = Boolean(passiveDef?.cursedTradeoff);
+    const isHeartDeal = Boolean(ped.priceHearts);
+    const pulse = 0.5 + 0.5 * Math.sin(game.time * 5.2 + ped.id);
+    const hue = (game.time * 120 + ped.id * 47) % 360;
+    const neonCol = ped.taken
+      ? '#4b5a63'
+      : isHeartDeal
+        ? '#ff2e63'
+        : isCursed
+          ? '#c46bff'
+          : q === 4
+            ? '#ffe03d'
+            : `hsl(${hue}, 94%, 60%)`;
+    const sludgeCol = ped.taken
+      ? '#39474f'
+      : isHeartDeal
+        ? '#ff477e'
+        : isCursed
+          ? '#d682ff'
+          : '#57ff5a';
+
     ctx.save();
+
+    // Soft glowing floor aura beneath psychedelic rune pedestal
+    if (!ped.taken) {
+      const floorGlow = ctx.createRadialGradient(ped.x, ped.y + 10, 4, ped.x, ped.y + 10, 30);
+      floorGlow.addColorStop(
+        0,
+        isHeartDeal
+          ? `rgba(255, 46, 99, ${clampAlpha(0.32 + pulse * 0.14)})`
+          : isCursed
+            ? `rgba(196, 107, 255, ${clampAlpha(0.34 + pulse * 0.14)})`
+            : `rgba(70, 232, 58, ${clampAlpha(0.28 + pulse * 0.12)})`
+      );
+      floorGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = floorGlow;
+      ctx.beginPath();
+      ctx.ellipse(ped.x, ped.y + 11, 28, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Dark obsidian psychedelic pedestal column
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2.5;
-    ctx.fillStyle = '#495a61';
+    ctx.fillStyle = isCursed ? '#2c193d' : isHeartDeal ? '#381522' : '#26303d';
     ctx.beginPath();
     ctx.roundRect(ped.x - 16, ped.y + 2, 32, 16, 4);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#738b94';
-    ctx.fillRect(ped.x - 18, ped.y - 2, 36, 7);
-    ctx.strokeRect(ped.x - 18, ped.y - 2, 36, 7);
+
+    // Etched glowing psychedelic rune glyph & circuit trim on pedestal front!
+    if (!ped.taken) {
+      ctx.save();
+      ctx.strokeStyle = neonCol;
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = clampAlpha(0.7 + pulse * 0.3);
+      ctx.beginPath();
+      // Central diamond rune + side circuit wings
+      ctx.moveTo(ped.x, ped.y + 5.5);
+      ctx.lineTo(ped.x + 4.5, ped.y + 10);
+      ctx.lineTo(ped.x, ped.y + 14.5);
+      ctx.lineTo(ped.x - 4.5, ped.y + 10);
+      ctx.closePath();
+      ctx.moveTo(ped.x - 12, ped.y + 10);
+      ctx.lineTo(ped.x - 6.5, ped.y + 10);
+      ctx.moveTo(ped.x + 6.5, ped.y + 10);
+      ctx.lineTo(ped.x + 12, ped.y + 10);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Top altar slab + glowing neon top trim!
+    ctx.fillStyle = isCursed ? '#4a2968' : isHeartDeal ? '#592134' : '#3c4f61';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.roundRect(ped.x - 19, ped.y - 2, 38, 7.5, 2.5);
+    ctx.fill();
+    ctx.stroke();
+
+    if (!ped.taken) {
+      // Glowing neon top energy rim
+      ctx.strokeStyle = neonCol;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(ped.x - 16, ped.y - 1);
+      ctx.lineTo(ped.x + 16, ped.y - 1);
+      ctx.stroke();
+
+      // Dripping psychedelic neon sludge beads oozing down pedestal lip!
+      ctx.fillStyle = sludgeCol;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.3;
+      for (let d = 0; d < 3; d++) {
+        const dx = ped.x - 11 + d * 11;
+        const dripLen = 3.2 + Math.sin(game.time * 4.2 + ped.id + d * 2.1) * 1.4;
+        ctx.beginPath();
+        ctx.ellipse(dx, ped.y + 5.2 + dripLen * 0.4, 2.1, Math.max(1.4, dripLen), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Rising neon psychedelic vapor particles drifting upward from the pedestal!
+      for (let v = 0; v < 5; v++) {
+        const ph = (game.time * (0.62 + (v % 2) * 0.2) + ped.id * 0.19 + v * 0.2) % 1;
+        const vx = ped.x + Math.sin(game.time * 4.5 + v * 1.8 + ped.id) * (8 + ph * 6);
+        const vy = ped.y - 2 - ph * 34;
+        const vr = Math.max(1.0, (2.8 - ph * 1.4) * Math.sin(ph * Math.PI));
+        ctx.save();
+        ctx.globalAlpha = clampAlpha(Math.sin(ph * Math.PI) * 0.78);
+        ctx.fillStyle = v % 2 === 0 ? neonCol : sludgeCol;
+        ctx.beginPath();
+        ctx.arc(vx, vy, vr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
 
     if (!ped.taken) {
       const bob = Math.sin(game.time * 4.5 + ped.id) * 4;
-      const passiveDef = ped.itemKind === 'passive' ? PASSIVE_BY_ID[ped.itemId] : undefined;
-      const itemDef = passiveDef ?? ACTIVE_BY_ID[ped.itemId];
-      const color = itemDef?.color ?? '#46e83a';
-      const q = itemDef?.quality ?? 2;
-      const isCursed = Boolean(passiveDef?.cursedTradeoff);
 
       if (isCursed) {
         // Pulsing Violet-Gold Danger Aura + Tiny Floating "⚠" Hazard Sparks for Risk/Reward Cursed Tradeoff Items!
-        const pulse = Math.sin(game.time * 7.5 + ped.id);
-        const auraR = Math.max(12, 25 + pulse * 3.5);
+        const cPulse = Math.sin(game.time * 7.5 + ped.id);
+        const auraR = Math.max(12, 25 + cPulse * 3.5);
         const grad = ctx.createRadialGradient(ped.x, ped.y - 16 + bob, 4, ped.x, ped.y - 16 + bob, auraR);
         grad.addColorStop(0, 'rgba(255, 224, 61, 0.44)');
         grad.addColorStop(0.55, 'rgba(196, 107, 255, 0.36)');
@@ -2211,7 +3070,7 @@ export class CartoonRenderer {
         ctx.strokeStyle = '#c46bff';
         ctx.lineWidth = 2.1;
         ctx.beginPath();
-        ctx.arc(0, 0, Math.max(8, 18.5 + pulse * 1.4), 0, Math.PI * 2);
+        ctx.arc(0, 0, Math.max(8, 18.5 + cPulse * 1.4), 0, Math.PI * 2);
         ctx.stroke();
         ctx.rotate(-game.time * 4.2);
         ctx.setLineDash([4, 5]);
@@ -2233,7 +3092,7 @@ export class CartoonRenderer {
           const ang = game.time * 2.1 + k * ((Math.PI * 2) / 3) + ped.id;
           const sx = ped.x + Math.cos(ang) * 19;
           const sy = ped.y - 6 - ph * 26 + Math.sin(ang) * 4;
-          ctx.globalAlpha = Math.max(0, Math.min(1, Math.sin(ph * Math.PI) * 0.95));
+          ctx.globalAlpha = clampAlpha(Math.sin(ph * Math.PI) * 0.95);
           ctx.strokeStyle = INK;
           ctx.lineWidth = 2.4;
           ctx.strokeText('⚠', sx, sy);
@@ -2242,15 +3101,15 @@ export class CartoonRenderer {
         }
         ctx.restore();
       } else {
-        // Q4 Golden Aura Glow!
-        ctx.fillStyle = q === 4 ? 'rgba(255, 224, 82, 0.34)' : 'rgba(70, 232, 58, 0.22)';
+        // Q4 Golden / Psychedelic Substance Glow!
+        ctx.fillStyle = q === 4 ? 'rgba(255, 224, 82, 0.34)' : 'rgba(70, 232, 58, 0.24)';
         ctx.beginPath();
         ctx.arc(ped.x, ped.y - 17 + bob, q === 4 ? 19 : 15, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Custom Cartoon Item Badge on Pedestal (NO missing/blank circles — Agent 3 fix!)
-      this.drawCanvasItemGlyph(ctx, ped.x, ped.y - 17 + bob, itemDef?.iconKey ?? 'flask', color);
+      // v5.0 Crazy Psychedelic Substance Vector Art Glyph (characterArt.ts)!
+      drawCrazySubstanceGlyph(ctx, ped.x, ped.y - 17 + bob, itemDef?.iconKey ?? 'pill', color, game.time, isCursed);
 
       // Price tag (accurate shield hearts for Drone 09 — Agent 9 & 10 fix!)
       ctx.font = '700 10px "Chakra Petch", monospace';
@@ -2285,144 +3144,6 @@ export class CartoonRenderer {
         ctx.arc(ped.x, ped.y - 17 + bob, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * game.activeInspect.holdProgress);
         ctx.stroke();
       }
-    }
-    ctx.restore();
-  }
-
-  private drawCanvasItemGlyph(ctx: CanvasRenderingContext2D, x: number, y: number, iconKey: string, color: string): void {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.fillStyle = color;
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Inner crisp cartoon vector symbol
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.6;
-    if (iconKey === 'beam') {
-      ctx.beginPath();
-      ctx.moveTo(2, -7); ctx.lineTo(-5, 1); ctx.lineTo(0, 1); ctx.lineTo(-2, 7); ctx.lineTo(5, -1); ctx.lineTo(0, -1);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (iconKey === 'heart') {
-      ctx.fillStyle = '#fff0f2';
-      ctx.beginPath();
-      ctx.arc(-3, -2, 3.6, 0, Math.PI * 2);
-      ctx.arc(3, -2, 3.6, 0, Math.PI * 2);
-      ctx.lineTo(0, 6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (iconKey === 'ring') {
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, 6, 0, Math.PI * 2);
-      ctx.stroke();
-    } else if (iconKey === 'saw') {
-      ctx.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const a = (i * Math.PI) / 4;
-        const r = i % 2 === 0 ? 7.5 : 4;
-        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (iconKey === 'eye' || iconKey === 'glasses') {
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 7.5, 4.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = INK;
-      ctx.beginPath();
-      ctx.arc(0, 0, 2.4, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (iconKey === 'shield') {
-      ctx.beginPath();
-      ctx.moveTo(0, -7); ctx.lineTo(6, -4); ctx.lineTo(5, 3); ctx.lineTo(0, 7); ctx.lineTo(-5, 3); ctx.lineTo(-6, -4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (iconKey === 'clock') {
-      ctx.beginPath();
-      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, -4); ctx.lineTo(0, 0); ctx.lineTo(3.5, 2);
-      ctx.stroke();
-    } else if (iconKey === 'poop') {
-      ctx.fillStyle = '#8c5327';
-      ctx.beginPath();
-      ctx.ellipse(0, 4, 6.2, 2.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.ellipse(0, 0.5, 4.6, 2.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-2.6, -1); ctx.quadraticCurveTo(0, -6.5, 2.8, -1); ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (iconKey === 'crown') {
-      ctx.fillStyle = '#ffe03d';
-      ctx.beginPath();
-      ctx.moveTo(-6.5, 4.5); ctx.lineTo(-5.5, -4); ctx.lineTo(-2, 0); ctx.lineTo(0, -5.5); ctx.lineTo(2, 0); ctx.lineTo(5.5, -4); ctx.lineTo(6.5, 4.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (iconKey === 'vortex') {
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, 6.2, 0, Math.PI * 1.4);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffe03d';
-      ctx.beginPath();
-      ctx.arc(0, 0, 3.2, Math.PI * 0.6, Math.PI * 2.1);
-      ctx.stroke();
-    } else if (iconKey === 'prism') {
-      ctx.fillStyle = '#d8fbff';
-      ctx.beginPath();
-      ctx.moveTo(0, -6.5); ctx.lineTo(6.5, 5.2); ctx.lineTo(-6.5, 5.2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (iconKey === 'boots') {
-      ctx.fillStyle = '#ffe03d';
-      ctx.beginPath();
-      ctx.moveTo(-4, -6); ctx.lineTo(1, -6); ctx.lineTo(1, 1); ctx.lineTo(6, 2.5); ctx.lineTo(6, 6); ctx.lineTo(-5, 6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (iconKey === 'clone') {
-      ctx.fillStyle = '#7bf0ff';
-      ctx.beginPath();
-      ctx.arc(-2.5, -1, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(2.8, 1, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      // Flask / Starburst emblem
-      ctx.beginPath();
-      ctx.moveTo(0, -7); ctx.lineTo(2.4, -2.4); ctx.lineTo(7, 0); ctx.lineTo(2.4, 2.4);
-      ctx.lineTo(0, 7); ctx.lineTo(-2.4, 2.4); ctx.lineTo(-7, 0); ctx.lineTo(-2.4, -2.4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
     }
     ctx.restore();
   }
@@ -2546,13 +3267,29 @@ export class CartoonRenderer {
   }
 
   private drawAfterimages(ctx: CanvasRenderingContext2D, game: GameEngine): void {
-    for (const ai of game.afterimages) {
+    const ug = game.player?.tripDoseUg ?? 150;
+    const isPsychedelic = ug >= 350 || (game.player?.spaceTripTimer ?? 0) > 0 || (game.tripRushTimer ?? 0) > 0;
+    for (let i = 0; i < game.afterimages.length; i++) {
+      const ai = game.afterimages[i];
       ctx.save();
-      ctx.globalAlpha = ai.alpha * 0.55;
-      ctx.fillStyle = '#46e83a';
-      ctx.beginPath();
-      ctx.ellipse(ai.x, ai.y - 2, 10, 14, 0, 0, Math.PI * 2);
-      ctx.fill();
+      if (isPsychedelic) {
+        const hue = (game.time * 320 + i * 62) % 360;
+        const rimHue = (hue + 145) % 360;
+        ctx.globalAlpha = clampAlpha(ai.alpha * 0.62);
+        ctx.fillStyle = `hsl(${hue}, 96%, 62%)`;
+        ctx.strokeStyle = `hsl(${rimHue}, 98%, 68%)`;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.ellipse(ai.x, ai.y - 2, 10.5, 14.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.globalAlpha = clampAlpha(ai.alpha * 0.55);
+        ctx.fillStyle = '#46e83a';
+        ctx.beginPath();
+        ctx.ellipse(ai.x, ai.y - 2, 10, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
@@ -2569,6 +3306,8 @@ export class CartoonRenderer {
     const warpScale = game.portalWarpTimer > 0 ? Math.max(0.05, game.portalWarpTimer / 0.52) : 1;
     const deathScale = game.dyingPlayerTimer > 0 ? Math.max(0.2, game.dyingPlayerTimer / 0.78) : 1;
     const w = this.wob(7, 0.55);
+    const ug = p.tripDoseUg ?? 150;
+    const parryBuff = p.parryBuffTimer ?? 0;
 
     ctx.save();
     ctx.translate(p.x, p.y);
@@ -2583,6 +3322,151 @@ export class CartoonRenderer {
     ctx.beginPath();
     ctx.ellipse(0, 14, Math.max(1, (p.charId === 'ferris_9000' ? 13 : 11) * scaleMod), Math.max(1, 5 * scaleMod), 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // v5.0 Cumulative Psychedelic Trip-Dose Aura Stacking!
+    // Tier 1 (>= 350µg): Faint pulsing rainbow outline shimmer & tiny floating neon sparkles!
+    if (ug >= 350) {
+      const shimmerHue = (game.time * 220) % 360;
+      const shimmerR = Math.max(8, 18.5 + Math.sin(game.time * 7.5) * 1.8);
+      ctx.save();
+      ctx.globalAlpha = clampAlpha(ug >= 1000 ? 0.55 : ug >= 650 ? 0.42 : 0.3);
+      ctx.strokeStyle = `hsl(${shimmerHue}, 96%, 64%)`;
+      ctx.lineWidth = ug >= 650 ? 2.6 : 1.9;
+      ctx.beginPath();
+      ctx.arc(0, 1, shimmerR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Tiny floating neon sparkles rising around player
+      const sparkCount = ug >= 1000 ? 7 : ug >= 650 ? 5 : 4;
+      for (let s = 0; s < sparkCount; s++) {
+        const ph = (game.time * 0.9 + s * (1 / sparkCount)) % 1;
+        const sa = game.time * 2.4 + s * ((Math.PI * 2) / sparkCount);
+        const sx = Math.cos(sa) * (15 + Math.sin(ph * Math.PI) * 5);
+        const sy = 12 - ph * 28;
+        const sr = Math.max(1.0, (2.2 - ph * 0.9) * Math.sin(ph * Math.PI));
+        ctx.globalAlpha = clampAlpha(Math.sin(ph * Math.PI) * 0.85);
+        ctx.fillStyle = `hsl(${(shimmerHue + s * 65) % 360}, 98%, 70%)`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Tier 2 (>= 650µg): Dripping psychedelic chromatic foot-trails + orbiting hallucination rainbow eyes!
+    if (ug >= 650) {
+      const spd = Math.hypot(p.vx, p.vy);
+      const backX = spd > 12 ? -p.vx / spd : -p.facingX;
+      const backY = spd > 12 ? -p.vy / spd : -p.facingY;
+      ctx.save();
+      // Dripping chromatic foot-trails
+      for (let d = 0; d < 4; d++) {
+        const ph = (game.time * 2.6 + d * 0.25) % 1;
+        const dx = backX * (6 + ph * 18) + Math.sin(game.time * 10 + d * 2.1) * 4;
+        const dy = 13 + backY * (4 + ph * 12) + Math.cos(game.time * 9 + d) * 1.5;
+        const dr = Math.max(1.2, (3.4 - ph * 2.0));
+        ctx.globalAlpha = clampAlpha((1 - ph) * 0.72);
+        ctx.fillStyle = `hsl(${(game.time * 300 + d * 88) % 360}, 96%, 62%)`;
+        ctx.beginPath();
+        ctx.ellipse(dx, dy, dr * 1.25, Math.max(0.8, dr * 0.65), 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 3 Orbiting Hallucination Rainbow Eyes!
+      for (let eIdx = 0; eIdx < 3; eIdx++) {
+        const ea = game.time * 2.3 + (eIdx * Math.PI * 2) / 3;
+        const ex = Math.cos(ea) * 24;
+        const ey = Math.sin(ea) * 19 - 2;
+        const blink = Math.sin(game.time * 3.4 + eIdx * 2.3) > 0.92;
+        const eHue = (game.time * 320 + eIdx * 120) % 360;
+        ctx.globalAlpha = 0.86;
+        ctx.fillStyle = '#fff8ff';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, 5.2, Math.max(1.0, blink ? 1.1 : 3.2), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (!blink) {
+          ctx.fillStyle = `hsl(${eHue}, 98%, 58%)`;
+          ctx.beginPath();
+          ctx.arc(ex + p.facingX * 1.2, ey + p.facingY * 0.8, 2.0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = INK;
+          ctx.beginPath();
+          ctx.arc(ex + p.facingX * 1.2, ey + p.facingY * 0.8, 0.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Tier 3 (>= 1000µg — 1mg LSD EGO-DEATH!): Full blazing cosmic crown aura + rapid rainbow afterimages!
+    if (ug >= 1000) {
+      const egoHue = (game.time * 420) % 360;
+      ctx.save();
+      // Rapid rainbow ghost-afterimage echoes around player body
+      for (let g = 0; g < 3; g++) {
+        const ga = game.time * 13 + (g * Math.PI * 2) / 3;
+        const gx = Math.cos(ga) * 5.2;
+        const gy = Math.sin(ga) * 3.8 - 2;
+        ctx.globalAlpha = 0.24;
+        ctx.fillStyle = `hsl(${(egoHue + g * 120) % 360}, 98%, 64%)`;
+        ctx.beginPath();
+        ctx.ellipse(gx, gy, 11.5, 14.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Rotating sacred-geometry cosmic halo ring behind player
+      ctx.rotate(game.time * 1.8);
+      ctx.globalAlpha = 0.58;
+      ctx.strokeStyle = `hsl(${egoHue}, 98%, 66%)`;
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(8, 23 + Math.sin(game.time * 10) * 2), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // Elden-Ring Perfect Blink-Parry Counter-Glow (parryBuffTimer > 0)!
+    if (parryBuff > 0) {
+      const pHue = (game.time * 460) % 360;
+      const pPulse = 0.72 + 0.28 * Math.sin(game.time * 24);
+      const pR = Math.max(8, 20.5 + Math.sin(game.time * 18) * 2.2);
+      ctx.save();
+      ctx.globalAlpha = clampAlpha(0.28 * pPulse);
+      ctx.fillStyle = '#ffe03d';
+      ctx.beginPath();
+      ctx.arc(0, 0, pR + 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = clampAlpha(0.92 * pPulse);
+      ctx.strokeStyle = '#ffe03d';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, pR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.globalAlpha = clampAlpha(0.75 * pPulse);
+      ctx.strokeStyle = `hsl(${pHue}, 98%, 68%)`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(4, pR + 3.5), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 4 Rotating golden counter-spark flares!
+      for (let f = 0; f < 4; f++) {
+        const fa = game.time * 7 + (f * Math.PI) * 0.5;
+        const fx = Math.cos(fa) * (pR + 2);
+        const fy = Math.sin(fa) * (pR + 2);
+        ctx.fillStyle = f % 2 === 0 ? '#ffffff' : '#ffe03d';
+        ctx.beginPath();
+        ctx.arc(fx, fy, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // Holy Mantle golden bubble
     if (p.holyMantleReady) {
@@ -2605,7 +3489,7 @@ export class CartoonRenderer {
 
     // Tier-2 SPACE-TRIP 9000! Prismatic Rainbow Hyperspace Aura!
     if (p.spaceTripTimer > 0) {
-      const tFrac = Math.max(0, Math.min(1, p.spaceTripTimer / 7.5));
+      const tFrac = clampAlpha(p.spaceTripTimer / 7.5);
       const hue = (game.time * 360) % 360;
       const tripR = Math.max(8, 25 + Math.sin(game.time * 24) * 3.2);
       ctx.save();
@@ -2631,7 +3515,7 @@ export class CartoonRenderer {
       ctx.restore();
     } else if (p.overdriveTimer > 0) {
       // ADHS-OVERDRIVE Blazing Neon Aura!
-      const oFrac = Math.max(0, Math.min(1, p.overdriveTimer / 6.5));
+      const oFrac = clampAlpha(p.overdriveTimer / 6.5);
       const pulseR = 23 + Math.sin(game.time * 22) * 3;
       ctx.save();
       ctx.strokeStyle = '#ff47d1';
@@ -3306,7 +4190,49 @@ export class CartoonRenderer {
       ctx.moveTo(-8, 2); ctx.lineTo(-12, -16);
       ctx.moveTo(8, 2); ctx.lineTo(12, -16);
       ctx.stroke();
-      this.drawCanvasItemGlyph(ctx, 0, -28, pa.iconKey, pa.color);
+      drawCrazySubstanceGlyph(ctx, 0, -28, pa.iconKey, pa.color, game.time, false);
+    }
+
+    // 1000µg EGO-DEATH Blazing Cosmic Prismatic Crown floating above head!
+    if ((p.tripDoseUg ?? 150) >= 1000) {
+      const cHue = (game.time * 320) % 360;
+      const cBob = Math.sin(game.time * 7.5) * 2.2;
+      ctx.save();
+      ctx.translate(0, -25 + cBob);
+      // Radiant halo disk behind crown
+      ctx.globalAlpha = 0.42;
+      ctx.fillStyle = `hsl(${cHue}, 98%, 64%)`;
+      ctx.beginPath();
+      ctx.arc(0, -2, Math.max(4, 12 + Math.sin(game.time * 12) * 1.8), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Blazing cosmic 5-spike crown!
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = `hsl(${(cHue + 55) % 360}, 98%, 66%)`;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(-10, 4);
+      ctx.lineTo(-12, -5);
+      ctx.lineTo(-5, -1);
+      ctx.lineTo(0, -10);
+      ctx.lineTo(5, -1);
+      ctx.lineTo(12, -5);
+      ctx.lineTo(10, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Cosmic glowing third-eye jewel inside crown
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, -1.2, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `hsl(${(cHue + 180) % 360}, 98%, 54%)`;
+      ctx.beginPath();
+      ctx.arc(0, -1.2, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // Beam Charge Orb
@@ -3843,6 +4769,105 @@ export class CartoonRenderer {
         ctx.fill();
         ctx.stroke();
         ctx.setLineDash([]);
+      } else if (e.telegraphType === 'nova_ring') {
+        // Pulsing expanding crimson-gold danger ring telegraph around the boss (e.radius + 14..115)!
+        const innerR = Math.max(8, e.radius + 14);
+        const outerR = Math.max(innerR + 12, 115);
+        const pulse = 0.5 + 0.5 * Math.sin(game.time * 22);
+        const blink = Math.floor(game.time * 18) % 2 === 0;
+        const expandPhase = (game.time * 2.1) % 1;
+        const waveR = Math.max(innerR, innerR + expandPhase * (outerR - innerR));
+        const wave2Phase = (expandPhase + 0.5) % 1;
+        const wave2R = Math.max(innerR, innerR + wave2Phase * (outerR - innerR));
+
+        // Radial crimson-gold warning zone
+        const novaGrad = ctx.createRadialGradient(e.x, e.y, innerR * 0.7, e.x, e.y, outerR);
+        novaGrad.addColorStop(0, `rgba(255, 46, 99, ${clampAlpha(0.08 + pulse * 0.1)})`);
+        novaGrad.addColorStop(0.68, `rgba(255, 46, 99, ${clampAlpha(0.22 + pulse * 0.14)})`);
+        novaGrad.addColorStop(1, `rgba(255, 224, 61, ${clampAlpha(0.32 + pulse * 0.18)})`);
+        ctx.fillStyle = novaGrad;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, outerR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Two pulsing expanding crimson-gold shockwaves from e.radius + 14 -> 115!
+        ctx.strokeStyle = blink ? '#ffe03d' : '#ff2e63';
+        ctx.lineWidth = 3.4;
+        ctx.globalAlpha = clampAlpha((1 - expandPhase * 0.45) * 0.92);
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, waveR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = blink ? '#ff2e63' : '#ffe03d';
+        ctx.lineWidth = 2.4;
+        ctx.globalAlpha = clampAlpha((1 - wave2Phase * 0.45) * 0.78);
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, wave2R, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Crisp outer max-reach dashed crimson-gold danger border
+        ctx.globalAlpha = 0.95;
+        ctx.setLineDash([10, 6]);
+        ctx.strokeStyle = blink ? '#ff2e63' : '#ffe03d';
+        ctx.lineWidth = 3.6;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, outerR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (e.telegraphType === 'sweeping_laser') {
+        // Pulsing red-yellow sweeping arc wedge (sweepStartAngle - 0.55 to + 0.55, length 440)!
+        const centerAng = e.sweepStartAngle ?? e.facing;
+        const startA = centerAng - 0.55;
+        const endA = centerAng + 0.55;
+        const len = 440;
+        const pulse = 0.5 + 0.5 * Math.sin(game.time * 24);
+        const blink = Math.floor(game.time * 20) % 2 === 0;
+
+        // Translucent red-yellow laser sweep wedge fill
+        const sweepGrad = ctx.createRadialGradient(e.x, e.y, 12, e.x, e.y, len);
+        sweepGrad.addColorStop(0, `rgba(255, 224, 61, ${clampAlpha(0.32 + pulse * 0.16)})`);
+        sweepGrad.addColorStop(0.55, `rgba(255, 46, 99, ${clampAlpha(0.24 + pulse * 0.14)})`);
+        sweepGrad.addColorStop(1, `rgba(255, 46, 99, ${clampAlpha(0.08 + pulse * 0.08)})`);
+        ctx.fillStyle = sweepGrad;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.arc(e.x, e.y, len, startA, endA);
+        ctx.closePath();
+        ctx.fill();
+
+        // Animated preview sweep ray gliding across the exact laser arc!
+        const sweepPos = 0.5 + 0.5 * Math.sin(game.time * 9.5);
+        const curRayAng = startA + sweepPos * (endA - startA);
+        ctx.strokeStyle = '#fff59e';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.x + Math.cos(curRayAng) * len, e.y + Math.sin(curRayAng) * len);
+        ctx.stroke();
+        ctx.strokeStyle = '#ff2e63';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+
+        // Pulsing concentric range arcs inside wedge
+        ctx.strokeStyle = blink ? 'rgba(255, 224, 61, 0.72)' : 'rgba(255, 46, 99, 0.72)';
+        ctx.lineWidth = 2.2;
+        for (const arcR of [120, 230, 340]) {
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, arcR, startA, endA);
+          ctx.stroke();
+        }
+
+        // Bold dashed red-yellow boundary edges
+        ctx.setLineDash([10, 6]);
+        ctx.strokeStyle = blink ? '#ff2e63' : '#ffe03d';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.x + Math.cos(startA) * len, e.y + Math.sin(startA) * len);
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.x + Math.cos(endA) * len, e.y + Math.sin(endA) * len);
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
       ctx.restore();
     }
@@ -3900,1311 +4925,19 @@ export class CartoonRenderer {
           : def.primaryColor;
     ctx.fillStyle = fill;
 
-    // === UNIQUE HAND-DRAWN SILHOUETTES FOR EVERY BOSS & EVERY ENEMY (Agent 5 Upgrade!) ===
-    if (e.kind === 'boss_glibber' || e.kind === 'boss_glibber_half') {
-      // Crowned Slime King with floating bone inside translucent body + big grin!
-      ctx.beginPath();
-      ctx.ellipse(w, 2, e.radius * 1.08, e.radius * 0.88, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (!flash) {
-        ctx.fillStyle = 'rgba(246, 243, 227, 0.45)';
-        ctx.fillRect(-10, 4, 14, 4);
-      }
-      // Crooked Golden Crown!
-      ctx.fillStyle = flash ? '#ffffff' : '#f4cc3e';
-      ctx.beginPath();
-      ctx.moveTo(-12, -e.radius + 4); ctx.lineTo(-9, -e.radius - 10); ctx.lineTo(-2, -e.radius - 2);
-      ctx.lineTo(4, -e.radius - 12); ctx.lineTo(10, -e.radius + 3);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      this.drawMonsterEyes(ctx, e.radius * 0.34, -3, e.radius * 0.24, e.facing);
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.arc(0, 6, e.radius * 0.35, 0.15, Math.PI - 0.15);
-      ctx.stroke();
-    } else if (e.kind === 'boss_kraken') {
-      // Domed Squid Boss with 6 curved tentacles!
-      for (let i = 0; i < 6; i++) {
-        const a = Math.PI * 0.15 + (i / 5) * Math.PI * 0.7;
-        const wave = Math.sin(game.time * 6 + i) * 6;
-        ctx.strokeStyle = flash ? '#ffffff' : '#268579';
-        ctx.lineWidth = 7;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * 14, 8);
-        ctx.quadraticCurveTo(Math.cos(a) * 28 + wave, 22, Math.cos(a) * 34, 30);
-        ctx.stroke();
-      }
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(w, -4, e.radius * 0.9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (e.phase === 1) {
-        ctx.strokeStyle = 'rgba(180, 240, 255, 0.65)';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(0, -4, e.radius + 3, Math.PI, Math.PI * 2);
-        ctx.stroke();
-      }
-      this.drawMonsterEyes(ctx, 9, -5, 6, e.facing);
-    } else if (e.kind === 'boss_cronenberg') {
-      // Curved quadratic tentacles with suckers + giant veined eyeball!
-      for (let i = 0; i < 6; i++) {
-        const a = game.time * 1.1 + (i * Math.PI * 2) / 6;
-        const mx = Math.cos(a + 0.35) * 27;
-        const my = Math.sin(a + 0.35) * 27;
-        ctx.strokeStyle = flash ? '#ffffff' : '#9c314e';
-        ctx.lineWidth = 8;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * 18, Math.sin(a) * 18);
-        ctx.quadraticCurveTo(mx, my, Math.cos(a) * 40, Math.sin(a) * 40);
-        ctx.stroke();
-      }
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3.2;
-      ctx.beginPath();
-      ctx.arc(w, 0, e.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = flash ? '#ffffff' : '#fffbe8';
-      ctx.beginPath();
-      ctx.arc(0, 0, 17, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (!flash) {
-        ctx.fillStyle = '#ef3f51';
-        ctx.beginPath();
-        ctx.arc(Math.cos(e.facing) * 4, Math.sin(e.facing) * 4, 8, 0, Math.PI * 2);
-        ctx.fill();
-        this.drawStarPupil(ctx, Math.cos(e.facing) * 4, Math.sin(e.facing) * 4, 3.6);
-      }
-    } else if (e.kind === 'boss_worm_king') {
-      // Multi-segment Flesh Leviathan!
-      for (let s = 2; s >= 1; s--) {
-        const ox = -Math.cos(e.facing) * s * 15;
-        const oy = -Math.sin(e.facing) * s * 15;
-        ctx.fillStyle = flash ? '#ffffff' : '#94304a';
-        ctx.beginPath();
-        ctx.arc(ox, oy, e.radius * (0.85 - s * 0.1), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Toothed circular maw
-      ctx.fillStyle = '#240b12';
-      ctx.beginPath();
-      ctx.arc(Math.cos(e.facing) * 8, Math.sin(e.facing) * 8, 9, 0, Math.PI * 2);
-      ctx.fill();
-      this.drawMonsterEyes(ctx, 8, -7, 4.5, e.facing);
-    } else if (e.kind === 'boss_bureaucrat' || e.kind === 'boss_hydra') {
-      // Glassed Hover-Mech Boss (flashes completely white on hit — Agent 8 fix!)
-      ctx.fillStyle = flash ? '#ffffff' : '#2d4547';
-      ctx.beginPath();
-      ctx.roundRect(-28, -22, 56, 44, 12);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.arc(0, -4, 18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = flash ? '#ffffff' : '#ff4757';
-      ctx.fillRect(-13, -9, 26, 7);
-      ctx.strokeRect(-13, -9, 26, 7);
-      ctx.fillStyle = flash ? '#ffffff' : '#f4cc3e';
-      ctx.beginPath();
-      ctx.moveTo(-14, -22); ctx.lineTo(-8, -32); ctx.lineTo(0, -24); ctx.lineTo(8, -32); ctx.lineTo(14, -22);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (e.kind === 'boss_hydra' && e.shieldAngle !== undefined) {
-        ctx.strokeStyle = '#3ad7f2';
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.arc(0, 0, e.radius + 7, e.shieldAngle - 0.85, e.shieldAngle + 0.85);
-        ctx.stroke();
-      }
-    } else if (e.kind === 'boss_andre') {
-      // === ANDRE — DER ABSOLUTE ENDBOSS (Custom Hand-Drawn Cartoon Rig!) ===
-      const hover = Math.sin(game.time * 5.2) * 3.5;
-      const p2 = e.phase >= 2;
-      const p3 = e.phase >= 3;
+    // v5.0 Full-Body Articulated Enemies & Bosses (characterArt.ts)!
+    drawArticulatedEnemy(ctx, e, game.time, flash, fill, w);
 
-      // 1. Pulsing Crimson-Gold Super-Aura behind ANDRE
-      ctx.save();
-      const auraR = Math.max(20, e.radius + (p3 ? 16 : p2 ? 12 : 8) + Math.sin(game.time * (p3 ? 18 : 10)) * 3.5);
-      ctx.fillStyle = p3 ? 'rgba(255, 224, 61, 0.24)' : 'rgba(255, 46, 99, 0.22)';
-      ctx.beginPath();
-      ctx.arc(0, hover, auraR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = p3 ? '#ffe03d' : '#ff2e63';
-      ctx.lineWidth = p3 ? 3.2 : 2.2;
-      ctx.beginPath();
-      ctx.arc(0, hover, Math.max(18, auraR - 3), 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Phase 2/3 Crackling Chaos Lightning Bolts!
-      if (p2) {
-        ctx.strokeStyle = p3 ? '#ffe03d' : '#ff47d1';
-        ctx.lineWidth = 2.4;
-        const bolts = p3 ? 6 : 3;
-        for (let b = 0; b < bolts; b++) {
-          const ba = game.time * (p3 ? 6.5 : 4.2) + (b * Math.PI * 2) / bolts;
-          const bx1 = Math.cos(ba) * (e.radius - 2);
-          const by1 = hover + Math.sin(ba) * (e.radius - 2);
-          const bmX = Math.cos(ba + 0.16) * (e.radius + 12);
-          const bmY = hover + Math.sin(ba + 0.16) * (e.radius + 12);
-          const bx2 = Math.cos(ba - 0.1) * (e.radius + 20);
-          const by2 = hover + Math.sin(ba - 0.1) * (e.radius + 20);
-          ctx.beginPath();
-          ctx.moveTo(bx1, by1);
-          ctx.lineTo(bmX, bmY);
-          ctx.lineTo(bx2, by2);
-          ctx.stroke();
-        }
-      }
-
-      // 2. Two Orbiting Floating Portal-Cannons!
-      const orbitSpd = p3 ? 4.0 : p2 ? 3.1 : 2.2;
-      for (let c = 0; c < 2; c++) {
-        const oa = game.time * orbitSpd + c * Math.PI;
-        const cx = Math.cos(oa) * (e.radius + 17);
-        const cy = hover + Math.sin(oa) * (e.radius + 13);
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(e.facing);
-        ctx.fillStyle = flash ? '#ffffff' : '#23162b';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.roundRect(-8, -5.5, 16, 11, 4);
-        ctx.fill();
-        ctx.stroke();
-        // Glowing cannon core
-        ctx.fillStyle = c === 0 ? '#ff2e63' : '#ffe03d';
-        ctx.beginPath();
-        ctx.arc(6.5, 0, 3.6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      ctx.translate(0, hover);
-
-      // 3. Popped Dark Villain Collar + Royal Cape Shoulders
-      ctx.fillStyle = flash ? '#ffffff' : '#1b1026';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(-25, 10);
-      ctx.lineTo(-30, -6);
-      ctx.lineTo(-14, 2);
-      ctx.lineTo(14, 2);
-      ctx.lineTo(30, -6);
-      ctx.lineTo(25, 10);
-      ctx.quadraticCurveTo(0, 29, -25, 10);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Crimson-Gold V-Chest Emblem
-      if (!flash) {
-        ctx.fillStyle = '#ff2e63';
-        ctx.beginPath();
-        ctx.moveTo(-10, 12);
-        ctx.lineTo(0, 22);
-        ctx.lineTo(10, 12);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = '#ffe03d';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-
-      // 4. Spiky Anime-Cartoon Hair
-      ctx.fillStyle = flash ? '#ffffff' : '#1f1533';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(-22, -6);
-      ctx.lineTo(-30, -24);
-      ctx.lineTo(-14, -17);
-      ctx.lineTo(-16, -34);
-      ctx.lineTo(-3, -21);
-      ctx.lineTo(4, -36);
-      ctx.lineTo(12, -20);
-      ctx.lineTo(26, -30);
-      ctx.lineTo(20, -14);
-      ctx.lineTo(30, -16);
-      ctx.lineTo(22, -4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // 5. Boss Head (Cartoon Oval)
-      ctx.fillStyle = flash ? '#ffffff' : '#ffd8b0';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(w * 0.5, -3, 21, 18.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // 6. Signature Shades (Phase 1) -> Shattered Blazing Laser Eyes (Phase 2 & 3!)
-      if (!flash) {
-        if (!p2) {
-          // Iconic Asymmetrical Cool Shades: Left Crimson, Right Cyan!
-          ctx.lineWidth = 2.6;
-          ctx.strokeStyle = INK;
-          ctx.fillStyle = '#ff2e63';
-          ctx.beginPath();
-          ctx.moveTo(-17, -10); ctx.lineTo(-2, -9); ctx.lineTo(-4, 0); ctx.lineTo(-15, -1); ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#3ad7f2';
-          ctx.beginPath();
-          ctx.moveTo(2, -9); ctx.lineTo(17, -10); ctx.lineTo(15, -1); ctx.lineTo(4, 0); ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          // Nose bridge & comic white shine slash
-          ctx.beginPath();
-          ctx.moveTo(-2, -7); ctx.lineTo(2, -7);
-          ctx.stroke();
-          ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.moveTo(-13, -8); ctx.lineTo(-8, -3);
-          ctx.moveTo(6, -8); ctx.lineTo(11, -3);
-          ctx.stroke();
-        } else {
-          // Phase 2/3: Shades SHATTERED — Blazing Twin Laser Eyes!
-          ctx.strokeStyle = INK;
-          ctx.lineWidth = 2.4;
-          for (const ex of [-8, 8]) {
-            ctx.fillStyle = '#ffe03d';
-            ctx.beginPath();
-            ctx.ellipse(ex, -5, 5.5, 4.2, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = '#ff2e63';
-            ctx.beginPath();
-            ctx.arc(ex + Math.cos(e.facing) * 1.8, -5 + Math.sin(e.facing) * 1.5, 2.3, 0, Math.PI * 2);
-            ctx.fill();
-            // Horizontal anime eye flare!
-            ctx.strokeStyle = p3 ? '#ffe03d' : '#ff2e63';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(ex - 11, -5);
-            ctx.lineTo(ex + 11, -5);
-            ctx.stroke();
-          }
-          // Angry eyebrows
-          ctx.strokeStyle = INK;
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(-15, -12); ctx.lineTo(-3, -9);
-          ctx.moveTo(15, -12); ctx.lineTo(3, -9);
-          ctx.stroke();
-        }
-
-        // 7. Cocky Boss Smirk (Phase 1) -> Unhinged Laugh/Roar Mouth (Phase 2/3)
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 2.5;
-        if (!p2) {
-          ctx.beginPath();
-          ctx.moveTo(-9, 6);
-          ctx.quadraticCurveTo(0, 11, 11, 4);
-          ctx.stroke();
-          // Tooth glint
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.moveTo(3, 7); ctx.lineTo(7, 6); ctx.lineTo(5, 10); ctx.closePath();
-          ctx.fill();
-        } else {
-          ctx.fillStyle = '#470a1d';
-          ctx.beginPath();
-          ctx.ellipse(0, 7, 10, 6.2, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(-7, 2.5, 14, 3);
-        }
-      }
-
-      // 8. Floating Crooked Royal Gold Crown!
-      const crownBob = Math.sin(game.time * 8) * 2.5;
-      ctx.save();
-      ctx.translate(2, -37 + crownBob);
-      ctx.rotate(0.12 + Math.sin(game.time * 4) * 0.06);
-      ctx.fillStyle = flash ? '#ffffff' : '#ffe03d';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.moveTo(-13, 6);
-      ctx.lineTo(-15, -7);
-      ctx.lineTo(-6, -1);
-      ctx.lineTo(0, -11);
-      ctx.lineTo(6, -1);
-      ctx.lineTo(15, -7);
-      ctx.lineTo(13, 6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!flash) {
-        ctx.fillStyle = '#ff2e63';
-        ctx.beginPath();
-        ctx.arc(0, 1, 2.8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-
-      ctx.restore();
-    } else if (e.kind === 'lab_slime' || e.kind === 'mini_slime') {
-      const r = Math.max(4, e.radius);
-      // Dripping slime tendrils oozing beneath body
-      ctx.fillStyle = fill;
-      for (let d = 0; d < 3; d++) {
-        const dx = (d - 1) * r * 0.56;
-        const dripLen = r * 0.52 + Math.sin(game.time * 7 + e.animSeed + d * 2.1) * 2.4;
-        ctx.beginPath();
-        ctx.ellipse(dx + w * 0.5, r * 0.58 + dripLen * 0.35, Math.max(1.5, r * 0.19), Math.max(1.8, dripLen * 0.5), 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      // Lumpy slime body
-      ctx.beginPath();
-      ctx.ellipse(w, 1.5, Math.max(2, r * 1.08), Math.max(2, r * 0.86), 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (!flash) {
-        ctx.fillStyle = def.accentColor;
-        ctx.beginPath();
-        ctx.ellipse(-r * 0.38, -r * 0.34, Math.max(1.5, r * 0.28), Math.max(1.2, r * 0.17), -0.35, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Asymmetrical mismatched eye sizes!
-      const bigR = Math.max(2.2, r * 0.33);
-      const smallR = Math.max(1.6, r * 0.21);
-      const lx = Math.cos(e.facing);
-      const ly = Math.sin(e.facing);
-      const eyes: Array<[number, number, number]> = [
-        [-r * 0.36, -r * 0.14, bigR],
-        [r * 0.38, -r * 0.24, smallR],
-      ];
-      for (const [ex, ey, er] of eyes) {
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(ex, ey, er, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        this.drawStarPupil(ctx, ex + lx * er * 0.34, ey + ly * er * 0.34, Math.max(1.1, er * 0.4));
-      }
-      // Crooked jagged toothy grin!
-      if (!flash) {
-        ctx.fillStyle = '#1d1216';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.48, r * 0.26);
-        ctx.quadraticCurveTo(0, r * 0.62, r * 0.5, r * 0.18);
-        ctx.quadraticCurveTo(0, r * 0.36, -r * 0.48, r * 0.26);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        // Jagged uneven cartoon teeth
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.28, r * 0.28); ctx.lineTo(-r * 0.16, r * 0.46); ctx.lineTo(-r * 0.06, r * 0.3);
-        ctx.moveTo(r * 0.1, r * 0.28); ctx.lineTo(r * 0.24, r * 0.44); ctx.lineTo(r * 0.34, r * 0.24);
-        ctx.closePath();
-        ctx.fill();
-      }
-    } else if (e.kind === 'acid_spitter') {
-      // Puffing orange throat sac + dripping acid cheeks!
-      ctx.fillStyle = flash ? '#ffffff' : '#ff7e29';
-      ctx.beginPath();
-      ctx.arc(0, 6, Math.max(2, e.telegraphTimer > 0 ? 11.5 : 7.5), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Main mutant body
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.ellipse(w, -2, Math.max(2, e.radius * 1.04), Math.max(2, e.radius * 0.84), 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (!flash) {
-        // Bulging toxic pustules on back/brow
-        ctx.fillStyle = '#ffe052';
-        ctx.lineWidth = 1.5;
-        for (const [px, py, pr] of [[-9, -9, 3.2], [7, -10, 2.7], [11, -3, 2.4]]) {
-          ctx.beginPath();
-          ctx.arc(px + w * 0.4, py, Math.max(1.5, pr + Math.sin(game.time * 9 + px) * 0.35), 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
-        // Dripping orange acid cheeks + hanging drool drops
-        const drip = Math.sin(game.time * 9 + e.animSeed) * 1.8;
-        ctx.fillStyle = '#ff7e29';
-        ctx.beginPath();
-        ctx.arc(-8.5, 2.5, 3.8, 0, Math.PI * 2);
-        ctx.arc(8.5, 2.5, 3.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#ffb833';
-        ctx.beginPath();
-        ctx.ellipse(-7, 8.5 + drip * 0.5, 2, Math.max(1.5, 3.3 + drip * 0.3), 0, 0, Math.PI * 2);
-        ctx.ellipse(7.5, 7.5 - drip * 0.4, 1.8, Math.max(1.5, 2.8 - drip * 0.25), 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      // Asymmetrical googly eyes!
-      const lx = Math.cos(e.facing);
-      const ly = Math.sin(e.facing);
-      const spitterEyes: Array<[number, number, number]> = [
-        [-5.2, -5.8, 4.5],
-        [5.4, -3.6, 2.8],
-      ];
-      for (const [ex, ey, er] of spitterEyes) {
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(ex, ey, er, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        this.drawStarPupil(ctx, ex + lx * er * 0.36, ey + ly * er * 0.36, Math.max(1.1, er * 0.36));
-      }
-      if ((e.vomitMouthTimer ?? 0) > 0) {
-        this.drawGapingVomitMouth(ctx, game, 0, 5.2, 1.0, false);
-      }
-    } else if (e.kind === 'beaker_lobber') {
-      // Lab mutant holding an orange flask!
-      ctx.beginPath();
-      ctx.roundRect(-11, -11, 22, 22, 7);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ff7e29';
-      ctx.beginPath();
-      ctx.arc(12, -3, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      this.drawMonsterEyes(ctx, 4.5, -3, 3.4, e.facing);
-    } else if (e.kind === 'slime_hive') {
-      // Glowing Bio-Violet Containment Vat with floating mutant embryos & cracked glass!
-      ctx.fillStyle = flash ? '#ffffff' : '#4a1b78';
-      ctx.beginPath();
-      ctx.roundRect(-15, -18, 30, 35, 8);
-      ctx.fill();
-      ctx.stroke();
-
-      if (!flash) {
-        // Bio-violet glowing containment fluid core
-        ctx.fillStyle = '#8b3de0';
-        ctx.beginPath();
-        ctx.roundRect(-12, -13, 24, 25, 5);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(218, 130, 255, 0.32)';
-        ctx.fillRect(-9, -11, 8, 21);
-
-        // Two floating grotesque mutant embryos inside the vat!
-        const bob1 = Math.sin(game.time * 3.8 + e.animSeed) * 2.5;
-        const bob2 = Math.cos(game.time * 4.4 + e.animSeed) * 2.5;
-        // Embryo 1 (upper-left curled lime fetus)
-        ctx.fillStyle = '#8dff4d';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.ellipse(-4.5, -4 + bob1, 4.4, 3.4, -0.4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = INK;
-        ctx.beginPath();
-        ctx.arc(-6, -4.5 + bob1, 1.1, 0, Math.PI * 2);
-        ctx.fill();
-        // Embryo 2 (lower-right curled pink/lime mutant)
-        ctx.fillStyle = '#ff85b3';
-        ctx.beginPath();
-        ctx.ellipse(5, 4.5 + bob2, 3.8, 3, 0.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = INK;
-        ctx.beginPath();
-        ctx.arc(6, 4 + bob2, 1.1, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Rising bio-violet containment bubbles
-        const bPhase = (game.time * 1.1 + e.animSeed) % 1;
-        ctx.fillStyle = '#f2d6ff';
-        ctx.beginPath();
-        ctx.arc(1, 9 - bPhase * 18, Math.max(1.5, 2.2 - bPhase * 0.5), 0, Math.PI * 2);
-        ctx.fill();
-
-        // Cracked glass fracture lines!
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(11, -11);
-        ctx.lineTo(3, -3);
-        ctx.lineTo(7, 4);
-        ctx.moveTo(3, -3);
-        ctx.lineTo(-4, 1);
-        ctx.stroke();
-      }
-
-      // Riveted top & bottom steel pressure caps
-      ctx.fillStyle = flash ? '#ffffff' : '#3a4a4f';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.roundRect(-16.5, -20, 33, 7, 3);
-      ctx.roundRect(-16.5, 11, 33, 7, 3);
-      ctx.fill();
-      ctx.stroke();
-      this.drawMonsterEyes(ctx, 5, -7, 3.1, e.facing);
-    } else if (e.kind === 'head_crab') {
-      // 6 twitching segmented spider legs!
-      const tw = Math.sin(game.time * 24 + e.animSeed) * 3;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.4;
-      ctx.lineCap = 'round';
-      for (const side of [-1, 1]) {
-        for (const ly of [-4, 1, 6]) {
-          ctx.beginPath();
-          ctx.moveTo(side * 6, ly);
-          ctx.lineTo(side * 12, ly - 1.5 + side * tw * 0.25);
-          ctx.lineTo(side * 16.5, ly + 5 + side * tw * 0.45);
-          ctx.stroke();
-        }
-      }
-      // Dripping segmented antennae sprouting from brow!
-      const antWag = Math.sin(game.time * 12 + e.animSeed) * 2;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.2;
-      for (const side of [-1, 1]) {
-        const tipX = side * 11 + antWag * 0.5;
-        const tipY = -14 - side * 1.5;
-        ctx.beginPath();
-        ctx.moveTo(side * 4, -7);
-        ctx.lineTo(side * 7.5, -11.5);
-        ctx.lineTo(tipX, tipY);
-        ctx.stroke();
-        if (!flash) {
-          ctx.fillStyle = '#8dff3d';
-          ctx.lineWidth = 1.3;
-          ctx.beginPath();
-          ctx.arc(tipX, tipY + 1.5, 2.2, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.lineWidth = 2.2;
-        }
-      }
-      // Fleshy crab carapace
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.ellipse(w, 0, Math.max(2, e.radius * 1.04), Math.max(2, e.radius * 0.86), 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // 3 asymmetrical manic eyes!
-      const lx = Math.cos(e.facing);
-      const ly = Math.sin(e.facing);
-      const crabEyes: Array<[number, number, number]> = [
-        [-4.2, -1.8, 3.6],
-        [4.5, -4.6, 2.1],
-        [3.6, 1.4, 2.7],
-      ];
-      for (const [ex, ey, er] of crabEyes) {
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(ex, ey, er, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        this.drawStarPupil(ctx, ex + lx * er * 0.35, ey + ly * er * 0.35, Math.max(1.1, er * 0.4));
-      }
-    } else if (e.kind === 'flesh_turret') {
-      // Stationary flesh pedestal + giant cyclops eye!
-      ctx.beginPath();
-      ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = flash ? '#ffffff' : '#fffbe8';
-      ctx.beginPath();
-      ctx.arc(0, 0, 9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (!flash) {
-        ctx.fillStyle = '#ef3f51';
-        ctx.beginPath();
-        ctx.arc(Math.cos(e.facing) * 2.5, Math.sin(e.facing) * 2.5, 4.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (e.kind === 'flesh_charger') {
-      // Horned bull-mutant charger!
-      ctx.fillStyle = '#f6f3e3';
-      ctx.beginPath();
-      ctx.moveTo(-8, -8); ctx.lineTo(-15, -16); ctx.lineTo(-3, -11);
-      ctx.moveTo(8, -8); ctx.lineTo(15, -16); ctx.lineTo(3, -11);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.roundRect(-13, -11, 26, 22, 8);
-      ctx.fill();
-      ctx.stroke();
-      this.drawMonsterEyes(ctx, 5, -2, 3.4, e.facing);
-    } else if (e.kind === 'bureaucrat_bug') {
-      // Stressed Gromflomite-style Bureaucrat Bug with bulging bug eyes & tiny crooked red necktie!
-      ctx.fillStyle = 'rgba(220, 245, 255, 0.72)';
-      const flap = Math.sin(game.time * 28 + e.animSeed) * 5;
-      ctx.beginPath();
-      ctx.ellipse(-e.radius, -4 + flap * 0.4, 8, 4, -0.3, 0, Math.PI * 2);
-      ctx.ellipse(e.radius, -4 - flap * 0.4, 8, 4, 0.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Bug head/body
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.ellipse(w, -0.5, Math.max(2, e.radius * 0.96), Math.max(2, e.radius * 1.05), 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      if (!flash) {
-        // White shirt collar + tiny crooked red necktie!
-        ctx.fillStyle = '#f6f3e3';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(-5, 5.5); ctx.lineTo(0, 8.5); ctx.lineTo(5, 5.5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.save();
-        ctx.translate(0.5, 7);
-        ctx.rotate(0.24);
-        ctx.fillStyle = '#ef3f51';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(-2.2, 0);
-        ctx.lineTo(2.2, 0);
-        ctx.lineTo(3.2, 7.5);
-        ctx.lineTo(0, 10.2);
-        ctx.lineTo(-3.2, 7.5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-
-        // Stress sweat drop!
-        ctx.fillStyle = '#57e3ff';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.ellipse(e.radius * 0.78, -e.radius * 0.65, 1.8, 2.8, 0.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-
-      // Stressed Gromflomite-style bulging bug eyes + tired under-eye bags!
-      const lx = Math.cos(e.facing);
-      const ly = Math.sin(e.facing);
-      const bugEyes: Array<[number, number, number, number]> = [
-        [-4.8, -3.2, 4.1, 4.9],
-        [4.8, -2.6, 3.5, 4.3],
-      ];
-      for (const [ex, ey, rx, ry] of bugEyes) {
-        ctx.fillStyle = '#fff9df';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.ellipse(ex, ey, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        this.drawStarPupil(ctx, ex + lx * 1.4, ey + ly * 1.4, 1.3);
-      }
-      // Dark stressed under-eye bags & furrowed brow
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(-4.8, -1.6, 3.4, 0.35, Math.PI - 0.35);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(4.8, -1.2, 3.0, 0.35, Math.PI - 0.35);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-8.5, -7.8); ctx.lineTo(-2, -6.2);
-      ctx.moveTo(8.5, -7.2); ctx.lineTo(2, -5.8);
-      ctx.stroke();
-    } else if (e.kind === 'file_drone' || e.kind === 'synapse_leech') {
-      ctx.fillStyle = 'rgba(220, 245, 255, 0.72)';
-      const flap = Math.sin(game.time * 28 + e.animSeed) * 5;
-      ctx.beginPath();
-      ctx.ellipse(-e.radius, -4 + flap * 0.4, 8, 4, -0.3, 0, Math.PI * 2);
-      ctx.ellipse(e.radius, -4 - flap * 0.4, 8, 4, 0.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = fill;
-      if (e.kind === 'file_drone') {
-        ctx.beginPath();
-        ctx.roundRect(-11, -11, 22, 22, 4);
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        ctx.beginPath();
-        ctx.arc(w, 0, e.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      this.drawMonsterEyes(ctx, 4.5, -2, 3.4, e.facing);
-    } else if (e.kind === 'shield_guard' || e.kind === 'shredder_bot') {
-      ctx.beginPath();
-      ctx.roundRect(-e.radius, -e.radius, e.radius * 2, e.radius * 2, 6);
-      ctx.fill();
-      ctx.stroke();
-      this.drawMonsterEyes(ctx, 4.5, -3, 3.4, e.facing);
-      if (e.kind === 'shield_guard') {
-        const sa = e.shieldAngle ?? 0;
-        const open = (e.shieldOpenTimer ?? 0) > 0;
-        ctx.strokeStyle = open ? 'rgba(244, 204, 62, 0.4)' : '#3ad7f2';
-        ctx.lineWidth = open ? 2.5 : 5.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, e.radius + 5, sa - 0.85, sa + 0.85);
-        ctx.stroke();
-      }
-    } else if (e.kind === 'boom_blob') {
-      // Pressurized unstable bomb body + wide panicking asymmetrical eyes + crackling multi-spark fuse!
-      ctx.fillStyle = e.dyingFuse !== undefined && Math.floor(game.time * 24) % 2 === 0 ? '#ffe052' : fill;
-      ctx.beginPath();
-      ctx.arc(w, 0, Math.max(2, e.radius), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Fuse collar cap on top
-      ctx.fillStyle = '#3a474d';
-      ctx.beginPath();
-      ctx.roundRect(-4.5, -e.radius - 3, 9, 5, 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Curved cartoon hemp fuse
-      const fuseTipX = 7;
-      const fuseTipY = -e.radius - 9.5;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 4.2;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(0, -e.radius - 2);
-      ctx.quadraticCurveTo(2, -e.radius - 9, fuseTipX, fuseTipY);
-      ctx.stroke();
-      ctx.strokeStyle = '#d9b56c';
-      ctx.lineWidth = 2.0;
-      ctx.stroke();
-
-      // Crackling multi-spark cartoon fuse burst!
-      ctx.save();
-      ctx.translate(fuseTipX, fuseTipY);
-      ctx.rotate(game.time * 22 + e.animSeed);
-      const sparkCount = 8;
-      ctx.fillStyle = Math.floor(game.time * 20) % 2 === 0 ? '#ffe03d' : '#ff7e29';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      for (let i = 0; i < sparkCount; i++) {
-        const a = (i * Math.PI * 2) / sparkCount;
-        const sr = i % 2 === 0 ? 6.2 + Math.sin(game.time * 32 + i) * 1.4 : 2.3;
-        if (i === 0) ctx.moveTo(Math.cos(a) * sr, Math.sin(a) * sr);
-        else ctx.lineTo(Math.cos(a) * sr, Math.sin(a) * sr);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(0, 0, 2.0, 0, Math.PI * 2);
-      ctx.fill();
-      // Flying spark specks
-      ctx.fillStyle = '#ffe03d';
-      ctx.beginPath();
-      ctx.arc(6.5, -3.5, 1.3, 0, Math.PI * 2);
-      ctx.arc(-5.5, -5.2, 1.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      // Wide panicking asymmetrical eyes!
-      const jitterX = Math.sin(game.time * 40 + e.animSeed) * 0.7;
-      const jitterY = Math.cos(game.time * 36 + e.animSeed) * 0.7;
-      const lx = Math.cos(e.facing);
-      const ly = Math.sin(e.facing);
-      const panicEyes: Array<[number, number, number]> = [
-        [-4.4, -2.5, 4.7],
-        [4.8, -1.2, 3.2],
-      ];
-      for (const [ex, ey, er] of panicEyes) {
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.7;
-        ctx.beginPath();
-        ctx.arc(ex, ey, er, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = INK;
-        ctx.beginPath();
-        ctx.arc(ex + lx * 1.1 + jitterX, ey + ly * 1.1 + jitterY, Math.max(1, er * 0.25), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Quivering panic "O" mouth
-      if (!flash) {
-        ctx.fillStyle = '#240b10';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.ellipse(0.5, 4.8, 3.2, 2.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-    } else if (e.kind === 'clone_vex') {
-      // Evil Clone Vex with spiky hair!
-      ctx.fillStyle = '#8ad8eb';
-      ctx.beginPath();
-      ctx.moveTo(-10, -6); ctx.lineTo(-14, -18); ctx.lineTo(-4, -12); ctx.lineTo(0, -20);
-      ctx.lineTo(5, -12); ctx.lineTo(14, -18); ctx.lineTo(10, -6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.arc(w, 0, e.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      this.drawMonsterEyes(ctx, 4.5, -2, 3.6, e.facing);
-    } else if (e.kind === 'puke_hydra') {
-      // "Regenbogen-Kotzer": 3 bobbing neon mutant heads on wriggling necks with mismatched bulging eyes & rainbow drool!
-      const r = Math.max(8, e.radius);
-      const isSpewing = (e.vomitMouthTimer ?? 0) > 0;
-      const headColors = ['#7cff47', '#ff52c8', '#3ad7f2'];
-      const neckSpecs: Array<[number, number, number, number]> = [
-        [-r * 0.78, -r * 0.65, -r * 0.45, 0],
-        [0, -r * 0.98, 0, 2.1],
-        [r * 0.78, -r * 0.65, r * 0.45, 4.2],
-      ];
-
-      // Plump toxic mutant base body
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.ellipse(w * 0.6, r * 0.32, Math.max(4, r * 0.92), Math.max(3, r * 0.62), 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // 3 wriggling necks & bobbing neon heads!
-      const lx = Math.cos(e.facing);
-      const ly = Math.sin(e.facing);
-      for (let h = 0; h < 3; h++) {
-        const [tx, ty, bx, phaseOff] = neckSpecs[h];
-        const bobX = Math.sin(game.time * 6.5 + e.animSeed + phaseOff) * 3.2;
-        const bobY = Math.cos(game.time * 7.8 + e.animSeed + phaseOff) * 2.8;
-        const hx = tx + bobX;
-        const hy = ty + bobY;
-        const ctrlX = (bx + hx) * 0.5 + Math.cos(game.time * 8 + phaseOff) * 4.5;
-        const ctrlY = (r * 0.2 + hy) * 0.5;
-
-        // Thick INK neck outline + neon fill stroke
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 7.4;
-        ctx.beginPath();
-        ctx.moveTo(bx, r * 0.2);
-        ctx.quadraticCurveTo(ctrlX, ctrlY, hx, hy);
-        ctx.stroke();
-        ctx.strokeStyle = flash ? '#ffffff' : headColors[h];
-        ctx.lineWidth = 3.8;
-        ctx.stroke();
-
-        // Mutant head bulb
-        const hr = Math.max(4.5, h === 1 ? r * 0.5 : r * 0.44);
-        ctx.fillStyle = flash ? '#ffffff' : headColors[h];
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 2.1;
-        ctx.beginPath();
-        ctx.arc(hx, hy, hr, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // Mismatched bulging googly eyes on each head!
-        const bigE = Math.max(1.8, hr * 0.42);
-        const smallE = Math.max(1.3, hr * 0.27);
-        const eyePairs: Array<[number, number, number]> =
-          h % 2 === 0
-            ? [[hx - hr * 0.36, hy - hr * 0.16, bigE], [hx + hr * 0.38, hy - hr * 0.22, smallE]]
-            : [[hx - hr * 0.38, hy - hr * 0.22, smallE], [hx + hr * 0.36, hy - hr * 0.16, bigE]];
-        for (const [ex, ey, er] of eyePairs) {
-          ctx.fillStyle = '#ffffff';
-          ctx.strokeStyle = INK;
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.arc(ex, ey, er, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          this.drawStarPupil(ctx, ex + lx * er * 0.32, ey + ly * er * 0.32, Math.max(1, er * 0.36));
-        }
-
-        // Gaping rainbow vomit mouth OR dripping rainbow drool!
-        if (isSpewing) {
-          this.drawGapingVomitMouth(ctx, game, hx, hy + hr * 0.42, 0.72, true);
-        } else if (!flash) {
-          const droolHue = (game.time * 260 + h * 115 + e.id * 29) % 360;
-          const droolLen = 3.2 + Math.sin(game.time * 9 + h * 2) * 1.4;
-          ctx.fillStyle = `hsl(${droolHue}, 95%, 60%)`;
-          ctx.strokeStyle = INK;
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.ellipse(hx + (h - 1) * 1.2, hy + hr * 0.65 + droolLen * 0.35, 1.8, Math.max(1.5, droolLen), 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
-    } else if (e.kind === 'poop_golem') {
-      // "Fäkal-Brocken": Huge angry 3-tier cartoon poop monster (#8c5327) with glowing yellow eyes, jagged brows, stink waves & crown of 3 flies!
-      const r = Math.max(10, e.radius);
-      const poopCol = flash ? '#ffffff' : '#8c5327';
-      const stomp = Math.sin(game.time * 9 + e.animSeed) * 2.2;
-
-      // Wavy neon-olive stink waves rising above crown
-      if (!flash) {
-        ctx.strokeStyle = 'rgba(168, 217, 38, 0.85)';
-        ctx.lineWidth = 2;
-        ctx.lineCap = 'round';
-        for (const sx of [-r * 0.55, 0, r * 0.55]) {
-          const sway = Math.sin(game.time * 8 + sx + e.animSeed) * 2.8;
-          ctx.beginPath();
-          ctx.moveTo(sx, -r * 0.85);
-          ctx.quadraticCurveTo(sx + sway, -r * 1.25, sx - sway * 0.6, -r * 1.62);
-          ctx.stroke();
-        }
-      }
-
-      // Stompy side mud-fists
-      ctx.fillStyle = poopCol;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.arc(-r * 1.05, r * 0.15 + stomp, Math.max(3, r * 0.34), 0, Math.PI * 2);
-      ctx.arc(r * 1.05, r * 0.15 - stomp, Math.max(3, r * 0.34), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // 3-tier chunky poop tower body!
-      ctx.fillStyle = poopCol;
-      ctx.beginPath();
-      ctx.ellipse(w, r * 0.44, Math.max(4, r * 1.12), Math.max(3, r * 0.52), 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.ellipse(w * 0.6, -r * 0.06, Math.max(4, r * 0.86), Math.max(3, r * 0.46), 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.54, -r * 0.34);
-      ctx.quadraticCurveTo(-r * 0.42, -r * 0.94, r * 0.14, -r * 1.14);
-      ctx.quadraticCurveTo(r * 0.32, -r * 0.72, r * 0.56, -r * 0.34);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      if (!flash) {
-        // Caramel highlights on tiers
-        ctx.fillStyle = '#c4814b';
-        ctx.beginPath();
-        ctx.ellipse(-r * 0.42, r * 0.32, Math.max(1.5, r * 0.28), Math.max(1, r * 0.12), -0.1, 0, Math.PI * 2);
-        ctx.ellipse(-r * 0.28, -r * 0.22, Math.max(1.2, r * 0.2), Math.max(1, r * 0.1), -0.1, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Glowing yellow angry eyes!
-        const lx = Math.cos(e.facing) * 1.4;
-        const ly = Math.sin(e.facing) * 1.2;
-        for (const sx of [-r * 0.34, r * 0.34]) {
-          ctx.fillStyle = '#ffe03d';
-          ctx.strokeStyle = INK;
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.arc(sx, -r * 0.06, Math.max(2.5, r * 0.22), 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = INK;
-          ctx.beginPath();
-          ctx.arc(sx + lx, -r * 0.06 + ly, Math.max(1.2, r * 0.09), 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Heavy jagged angry V-brows!
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 3.2;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.64, -r * 0.36);
-        ctx.lineTo(-r * 0.12, -r * 0.18);
-        ctx.moveTo(r * 0.64, -r * 0.36);
-        ctx.lineTo(r * 0.12, -r * 0.18);
-        ctx.stroke();
-
-        // Jagged angry scowl mouth
-        ctx.fillStyle = '#291408';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.42, r * 0.44);
-        ctx.lineTo(-r * 0.22, r * 0.28);
-        ctx.lineTo(0, r * 0.4);
-        ctx.lineTo(r * 0.22, r * 0.28);
-        ctx.lineTo(r * 0.42, r * 0.44);
-        ctx.quadraticCurveTo(0, r * 0.56, -r * 0.42, r * 0.44);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-
-      // Crown of 3 orbiting buzzing cartoon flies!
-      for (let f = 0; f < 3; f++) {
-        const fa = game.time * 5.2 + e.animSeed + (f * Math.PI * 2) / 3;
-        const fx = Math.cos(fa) * (r * 0.96);
-        const fy = -r * 0.96 + Math.sin(fa) * (r * 0.36);
-        const wing = Math.sin(game.time * 46 + f * 2) * 1.1;
-        ctx.fillStyle = '#d9f6ff';
-        ctx.beginPath();
-        ctx.ellipse(fx - 1.8, fy - 1.4 + wing * 0.4, 2, 1.1, -0.35, 0, Math.PI * 2);
-        ctx.ellipse(fx + 1.8, fy - 1.4 - wing * 0.4, 2, 1.1, 0.35, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = INK;
-        ctx.beginPath();
-        ctx.arc(fx, fy, 1.7, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (e.kind === 'lsd_eyeball') {
-      // "Astral-Glotzer": Giant floating bloodshot eyeball with rapidly cycling psychedelic rainbow iris & twitching optic-nerve tentacles!
-      const r = Math.max(8, e.radius);
-      const hover = Math.sin(game.time * 5.4 + e.animSeed) * 2.8;
-      const backAng = e.facing + Math.PI;
-      const perpX = -Math.sin(backAng);
-      const perpY = Math.cos(backAng);
-
-      // 5 twitching fleshy-magenta/violet optic-nerve tentacles trailing behind!
-      ctx.lineCap = 'round';
-      for (let t = 0; t < 5; t++) {
-        const off = (t - 2) * (r * 0.32);
-        const sway = Math.sin(game.time * 12 + t * 1.6 + e.animSeed) * 6;
-        const sx = Math.cos(backAng) * (r * 0.55) + perpX * off;
-        const sy = hover + Math.sin(backAng) * (r * 0.55) + perpY * off;
-        const mx = Math.cos(backAng) * (r * 1.25) + perpX * (off + sway * 0.6);
-        const my = hover + Math.sin(backAng) * (r * 1.25) + perpY * (off + sway * 0.6);
-        const ex = Math.cos(backAng) * (r * 1.85) + perpX * (off - sway * 0.8);
-        const ey = hover + Math.sin(backAng) * (r * 1.85) + perpY * (off - sway * 0.8);
-
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 4.8;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.quadraticCurveTo(mx, my, ex, ey);
-        ctx.stroke();
-        ctx.strokeStyle = flash ? '#ffffff' : t % 2 === 0 ? '#ff5299' : '#c46bff';
-        ctx.lineWidth = 2.4;
-        ctx.stroke();
-      }
-
-      // Main floating bloodshot eyeball sclera!
-      ctx.fillStyle = flash ? '#ffffff' : '#fffaf0';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(w * 0.4, hover, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      if (!flash) {
-        // Jagged crimson bloodshot veins around sclera rim
-        ctx.strokeStyle = '#ef3f51';
-        ctx.lineWidth = 1.4;
-        for (let v = 0; v < 6; v++) {
-          const va = (v * Math.PI * 2) / 6 + 0.3;
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(va) * (r * 0.94), hover + Math.sin(va) * (r * 0.94));
-          ctx.lineTo(Math.cos(va + 0.14) * (r * 0.66), hover + Math.sin(va + 0.14) * (r * 0.66));
-          ctx.lineTo(Math.cos(va - 0.08) * (r * 0.52), hover + Math.sin(va - 0.08) * (r * 0.52));
-          ctx.stroke();
-        }
-
-        // Rapidly cycling psychedelic rainbow iris!
-        const ix = Math.cos(e.facing) * (r * 0.28);
-        const iy = hover + Math.sin(e.facing) * (r * 0.28);
-        const baseHue = (game.time * 420 + e.animSeed * 45) % 360;
-        const irisR = Math.max(4, r * 0.56);
-
-        ctx.fillStyle = `hsl(${baseHue}, 96%, 56%)`;
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.arc(ix, iy, irisR, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = `hsl(${(baseHue + 120) % 360}, 96%, 60%)`;
-        ctx.beginPath();
-        ctx.arc(ix, iy, Math.max(2.5, irisR * 0.72), 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = `hsl(${(baseHue + 240) % 360}, 96%, 62%)`;
-        ctx.beginPath();
-        ctx.arc(ix, iy, Math.max(1.8, irisR * 0.46), 0, Math.PI * 2);
-        ctx.fill();
-
-        // Dilating black pupil + glossy catchlight!
-        const pupR = Math.max(1.3, irisR * (0.24 + Math.sin(game.time * 10) * 0.06));
-        ctx.fillStyle = INK;
-        ctx.beginPath();
-        ctx.arc(ix, iy, pupR, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(ix - irisR * 0.34, iy - irisR * 0.34, Math.max(1.2, irisR * 0.22), 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (e.kind === 'sarcasm_bot') {
-      // "Zyniker-Drohne": Retro cracked CRT TV head on tiny legs with smug scrolling pixel eyes (-_- / >_<), bent antenna & scanlines!
-      const r = Math.max(9, e.radius);
-      const legStride = Math.sin(game.time * 16 + e.animSeed) * 2.8;
-
-      // Tiny scuttling cartoon robot legs below CRT
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.8;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.42, r * 0.62);
-      ctx.lineTo(-r * 0.48, r * 0.98 + legStride * 0.5);
-      ctx.lineTo(-r * 0.72, r * 0.98 + legStride * 0.5);
-      ctx.moveTo(r * 0.42, r * 0.62);
-      ctx.lineTo(r * 0.48, r * 0.98 - legStride * 0.5);
-      ctx.lineTo(r * 0.72, r * 0.98 - legStride * 0.5);
-      ctx.stroke();
-
-      // Bent crooked retro antenna on top + blinking LED tip!
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(0, -r * 0.75);
-      ctx.lineTo(-4, -r * 1.15);
-      ctx.lineTo(5, -r * 1.38);
-      ctx.stroke();
-      ctx.fillStyle = Math.floor(game.time * 6 + e.id) % 2 === 0 ? '#ff4757' : '#3ad7f2';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(5, -r * 1.38, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Chunky retro CRT TV chassis
-      ctx.fillStyle = flash ? '#ffffff' : (fill || '#70828a');
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.roundRect(-r * 1.05 + w * 0.4, -r * 0.78, r * 2.1, r * 1.48, 5);
-      ctx.fill();
-      ctx.stroke();
-
-      if (!flash) {
-        // Side tuning knobs
-        ctx.fillStyle = '#f4cc3e';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(r * 0.82, -r * 0.25, 1.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#ef3f51';
-        ctx.beginPath();
-        ctx.arc(r * 0.82, r * 0.22, 1.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // Dark glowing phosphor CRT glass screen
-        const sx = -r * 0.84;
-        const sy = -r * 0.56;
-        const sw = r * 1.42;
-        const sh = r * 1.04;
-        ctx.fillStyle = '#102429';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.roundRect(sx, sy, sw, sh, 2.5);
-        ctx.fill();
-        ctx.stroke();
-
-        // Flickering CRT horizontal scanlines
-        const scanOff = (game.time * 14) % 3;
-        ctx.fillStyle = 'rgba(58, 215, 242, 0.14)';
-        for (let y = sy + 1 + scanOff; y < sy + sh - 1; y += 3.2) {
-          ctx.fillRect(sx + 1, y, sw - 2, 1);
-        }
-
-        // Smug scrolling pixel eyes: "-_-" vs annoyed ">_<"
-        const annoyed = e.telegraphTimer > 0 || Math.floor(game.time * 0.8 + e.animSeed) % 4 === 0;
-        const scrollX = Math.sin(game.time * 3.1 + e.animSeed) * 1.6;
-        const cxS = sx + sw * 0.5 + scrollX;
-        const cyS = sy + sh * 0.46;
-        ctx.strokeStyle = annoyed ? '#ffe03d' : '#73ffba';
-        ctx.lineWidth = 2;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        if (annoyed) {
-          // ">_<" expression
-          ctx.moveTo(cxS - 6.2, cyS - 2.2); ctx.lineTo(cxS - 2.6, cyS); ctx.lineTo(cxS - 6.2, cyS + 2.2);
-          ctx.moveTo(cxS + 6.2, cyS - 2.2); ctx.lineTo(cxS + 2.6, cyS); ctx.lineTo(cxS + 6.2, cyS + 2.2);
-          ctx.moveTo(cxS - 2.2, cyS + 3.8); ctx.lineTo(cxS + 2.2, cyS + 3.8);
-        } else {
-          // Smug "-_-" expression
-          ctx.moveTo(cxS - 6.2, cyS - 0.5); ctx.lineTo(cxS - 2.2, cyS - 0.5);
-          ctx.moveTo(cxS + 2.2, cyS - 0.5); ctx.lineTo(cxS + 6.2, cyS - 0.5);
-          ctx.moveTo(cxS - 2.6, cyS + 3.4); ctx.lineTo(cxS + 2.6, cyS + 3.4);
-        }
-        ctx.stroke();
-
-        // Cracked CRT glass corner lines!
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.moveTo(sx + sw - 1, sy + 1);
-        ctx.lineTo(sx + sw - 5.5, sy + 5.5);
-        ctx.lineTo(sx + sw - 3, sy + 8.5);
-        ctx.moveTo(sx + sw - 5.5, sy + 5.5);
-        ctx.lineTo(sx + sw - 8.5, sy + 4.5);
-        ctx.stroke();
-      }
-    } else {
-      // Spore Puff / Tentacle Worm
-      ctx.beginPath();
-      ctx.arc(w, 0, e.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      this.drawMonsterEyes(ctx, e.radius * 0.34, -2, Math.max(3, e.radius * 0.28), e.facing);
-    }
-
-    // Fallback gaping gross-out vomit mouth animation if triggered on any non-spitter/hydra enemy
-    if ((e.vomitMouthTimer ?? 0) > 0 && e.kind !== 'acid_spitter' && e.kind !== 'puke_hydra') {
-      this.drawGapingVomitMouth(ctx, game, 0, e.radius * 0.3, 0.9, false);
+    // Gaping gross-out vomit mouth overlay when vomiting
+    if ((e.vomitMouthTimer ?? 0) > 0) {
+      this.drawGapingVomitMouth(
+        ctx,
+        game,
+        0,
+        e.radius * 0.28,
+        e.kind === 'puke_hydra' ? 0.95 : 0.9,
+        e.kind === 'puke_hydra'
+      );
     }
 
     // Cyan Champion Plasma Shield Bubble
@@ -5562,9 +5295,10 @@ export class CartoonRenderer {
   }
 
   private drawProjectiles(ctx: CanvasRenderingContext2D, game: GameEngine): void {
+    const tripLevel = this.getTripLevel(game);
     for (const pr of game.projectiles) {
       const prR = Math.max(1, pr.radius);
-      const baseAlpha = Math.max(0, Math.min(1, pr.spectral ? 0.78 : 1));
+      const baseAlpha = clampAlpha(pr.spectral ? 0.78 : 1);
       ctx.save();
 
       // Floor Shadow beneath Z-height tear / lobbed beaker (Agent 6 Upgrade)!
@@ -5577,25 +5311,56 @@ export class CartoonRenderer {
 
       const py = pr.y - pr.z;
 
+      // IRONCLAD ELDEN-RING READABILITY PRE-PASS: Every non-ring enemy projectile gets
+      // an outer pulsing danger rim + thick pitch-black contrast ring (#06050a, +2.8px)!
+      if (!pr.fromPlayer && !pr.isRing) {
+        const pulse = 0.5 + 0.5 * Math.sin(game.time * 22 + pr.id * 1.7);
+        const dangerRimCol = pulse > 0.55 ? '#ff2e63' : '#ffe03d';
+        const dangerOuterR = Math.max(2, prR + 5.2 + pulse * 1.3);
+
+        ctx.save();
+        ctx.globalAlpha = clampAlpha(0.38 + pulse * 0.24);
+        ctx.fillStyle = dangerRimCol;
+        ctx.beginPath();
+        ctx.arc(pr.x, py, dangerOuterR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = clampAlpha(0.84 + pulse * 0.16);
+        ctx.strokeStyle = dangerRimCol;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(pr.x, py, Math.max(1.5, prR + 3.9 + pulse * 0.7), 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Thick pitch-black contrast halo (#06050a, +2.8px) separates enemy bullets from ANY kaleidoscope floor!
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#06050a';
+        ctx.beginPath();
+        ctx.arc(pr.x, py, Math.max(1.5, prR + 2.8), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       if (pr.isRing && pr.ringRadius) {
         const ringR = Math.max(2, pr.ringRadius);
         if (!pr.fromPlayer) {
-          ctx.strokeStyle = 'rgba(255, 46, 99, 0.45)';
-          ctx.lineWidth = 11;
+          const pulse = 0.5 + 0.5 * Math.sin(game.time * 20 + pr.id);
+          ctx.strokeStyle = pulse > 0.5 ? 'rgba(255, 46, 99, 0.58)' : 'rgba(255, 224, 61, 0.58)';
+          ctx.lineWidth = 14 + pulse * 2.5;
           ctx.beginPath();
           ctx.arc(pr.x, py, ringR, 0, Math.PI * 2);
           ctx.stroke();
         }
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = pr.isBeamRing ? 9 : 7;
+        ctx.strokeStyle = pr.fromPlayer ? INK : '#06050a';
+        ctx.lineWidth = (pr.isBeamRing ? 9 : 7) + (pr.fromPlayer ? 0 : 4.2);
         ctx.beginPath();
         ctx.arc(pr.x, py, ringR, 0, Math.PI * 2);
         ctx.stroke();
         ctx.strokeStyle = pr.color;
-        ctx.lineWidth = pr.isBeamRing ? 5.5 : 4;
+        ctx.lineWidth = pr.isBeamRing ? 5.5 : 4.4;
         ctx.stroke();
-        ctx.strokeStyle = pr.fromPlayer ? pr.coreColor : '#fff9b0';
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = pr.fromPlayer ? pr.coreColor : '#ffffff';
+        ctx.lineWidth = pr.fromPlayer ? 1.8 : 2.3;
         ctx.stroke();
       } else if (pr.visualStyle === 'vomit') {
         // Lumpy organic multi-blob cartoon vomit globs + wavy lime/rainbow goo trail!
@@ -5605,23 +5370,13 @@ export class CartoonRenderer {
         const gooCol = rainbowGoo ? `hsl(${(game.time * 320 + pr.id * 45) % 360}, 92%, 56%)` : (pr.color || '#88f026');
         const hiCol = rainbowGoo ? `hsl(${(game.time * 320 + pr.id * 45 + 65) % 360}, 95%, 74%)` : '#d8ff66';
 
-        if (!pr.fromPlayer) {
-          ctx.save();
-          ctx.globalAlpha = 0.34;
-          ctx.fillStyle = '#ff2e63';
-          ctx.beginPath();
-          ctx.arc(pr.x, py, Math.max(2, prR + 4.2), 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-
         // Wavy lime/rainbow goo trail behind velocity
         if (spd > 15 && !pr.isLob) {
           const trailLen = Math.min(34, Math.max(12, spd * 0.048 + prR * 1.8));
           ctx.save();
           ctx.translate(pr.x, py);
           ctx.rotate(ang);
-          ctx.globalAlpha = Math.max(0, Math.min(1, baseAlpha * 0.72));
+          ctx.globalAlpha = clampAlpha(baseAlpha * 0.72);
           ctx.strokeStyle = gooCol;
           ctx.lineWidth = Math.max(2.2, prR * 0.65);
           ctx.lineCap = 'round';
@@ -5654,10 +5409,10 @@ export class CartoonRenderer {
           [prR * 0.52, -prR * 0.28 + w2 * 0.4, Math.max(1.3, prR * 0.58)],
         ];
         // Outer INK silhouette pass
-        ctx.fillStyle = INK;
+        ctx.fillStyle = pr.fromPlayer ? INK : '#06050a';
         for (const [bx, by, br] of blobs) {
           ctx.beginPath();
-          ctx.arc(bx, by, Math.max(1, br + 2.1), 0, Math.PI * 2);
+          ctx.arc(bx, by, Math.max(1, br + 2.2), 0, Math.PI * 2);
           ctx.fill();
         }
         // Inner goo fill pass
@@ -5679,16 +5434,6 @@ export class CartoonRenderer {
         ctx.restore();
       } else if (pr.visualStyle === 'poop') {
         // Classic swirled 3-tier steaming cartoon poop + wavy stink lines + 2 buzzing black flies!
-        if (!pr.fromPlayer) {
-          ctx.save();
-          ctx.globalAlpha = 0.34;
-          ctx.fillStyle = '#ff7e29';
-          ctx.beginPath();
-          ctx.arc(pr.x, py, Math.max(2, prR + 4.4), 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-
         ctx.save();
         ctx.globalAlpha = baseAlpha;
         ctx.translate(pr.x, py);
@@ -5770,7 +5515,7 @@ export class CartoonRenderer {
           ctx.translate(pr.x, py);
           ctx.rotate(ang);
           for (let t = 0; t < 3; t++) {
-            ctx.globalAlpha = Math.max(0, Math.min(1, baseAlpha * (0.42 - t * 0.08)));
+            ctx.globalAlpha = clampAlpha(baseAlpha * (0.42 - t * 0.08));
             ctx.strokeStyle = `hsl(${(hue + t * 85) % 360}, 96%, 62%)`;
             ctx.lineWidth = Math.max(1.4, prR * (0.65 - t * 0.14));
             ctx.lineCap = 'round';
@@ -5789,18 +5534,19 @@ export class CartoonRenderer {
 
         ctx.save();
         ctx.translate(pr.x, py);
-        // Outer psychedelic halo (stronger danger rim for enemy orbs)
-        ctx.globalAlpha = Math.max(0, Math.min(1, pr.fromPlayer ? 0.36 : 0.48));
-        ctx.fillStyle = pr.fromPlayer ? altCol : '#ff2e63';
-        ctx.beginPath();
-        ctx.arc(0, 0, Math.max(2, prR + (pr.fromPlayer ? 3.5 : 4.6)), 0, Math.PI * 2);
-        ctx.fill();
+        if (pr.fromPlayer) {
+          ctx.globalAlpha = 0.36;
+          ctx.fillStyle = altCol;
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.max(2, prR + 3.5), 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         // Main rainbow orb body with crisp INK outline
         ctx.globalAlpha = baseAlpha;
         ctx.fillStyle = mainCol;
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 2.3;
+        ctx.strokeStyle = pr.fromPlayer ? INK : '#06050a';
+        ctx.lineWidth = pr.fromPlayer ? 2.3 : 2.8;
         ctx.beginPath();
         ctx.arc(0, 0, prR, 0, Math.PI * 2);
         ctx.fill();
@@ -5839,7 +5585,7 @@ export class CartoonRenderer {
 
         // Energy speed-streak tail
         if (spd > 15) {
-          ctx.globalAlpha = Math.max(0, Math.min(1, baseAlpha * 0.48));
+          ctx.globalAlpha = clampAlpha(baseAlpha * 0.48);
           ctx.strokeStyle = '#3ad7f2';
           ctx.lineWidth = Math.max(1.6, prR * 0.45);
           ctx.lineCap = 'round';
@@ -5892,7 +5638,7 @@ export class CartoonRenderer {
             ctx.rotate(ang);
 
             // Outer glowing plasma teardrop streak
-            ctx.globalAlpha = Math.max(0, Math.min(1, baseAlpha * 0.44));
+            ctx.globalAlpha = clampAlpha(baseAlpha * 0.44);
             ctx.fillStyle = pr.color;
             ctx.beginPath();
             ctx.moveTo(0, -prR * 0.85);
@@ -5902,7 +5648,7 @@ export class CartoonRenderer {
             ctx.fill();
 
             // Inner blazing plasma core streak
-            ctx.globalAlpha = Math.max(0, Math.min(1, baseAlpha * 0.78));
+            ctx.globalAlpha = clampAlpha(baseAlpha * 0.78);
             ctx.fillStyle = pr.coreColor || '#f2ffba';
             ctx.beginPath();
             ctx.moveTo(0, -prR * 0.42);
@@ -5912,7 +5658,7 @@ export class CartoonRenderer {
             ctx.fill();
 
             // Trailing plasma/drool satellite specks
-            ctx.globalAlpha = Math.max(0, Math.min(1, baseAlpha * 0.62));
+            ctx.globalAlpha = clampAlpha(baseAlpha * 0.62);
             ctx.fillStyle = pr.color;
             ctx.beginPath();
             ctx.arc(-trailLen * 0.74, prR * 0.32, Math.max(1, prR * 0.26), 0, Math.PI * 2);
@@ -5923,50 +5669,15 @@ export class CartoonRenderer {
         }
 
         if (!pr.fromPlayer) {
-          // High-Contrast Enemy Projectile: Vibrant Outer Halo + Crisp Dark INK Ring + Blazing White-Yellow Core!
-          const colLow = pr.color.toLowerCase();
-          const haloCol =
-            colLow.includes('ff7') || colLow.includes('ff8') || colLow.includes('ff9') || colLow.includes('f4c')
-              ? '#ff7e29'
-              : colLow.includes('c46') || colLow.includes('ff47d') || colLow.includes('d94') || colLow.includes('b55')
-                ? '#ff47d1'
-                : '#ff2e63';
-
-          // Soft vibrant outer halo glow
-          ctx.save();
-          ctx.globalAlpha = 0.36;
-          ctx.fillStyle = haloCol;
-          ctx.beginPath();
-          ctx.arc(pr.x, py, Math.max(2, prR + 4.4), 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalAlpha = 0.86;
-          ctx.strokeStyle = haloCol;
-          ctx.lineWidth = 1.9;
-          ctx.beginPath();
-          ctx.arc(pr.x, py, Math.max(1.5, prR + 2.2), 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-
-          // Main bullet orb with crisp dark INK outer ring (lineWidth 2.4)
+          // Main enemy bullet orb with bold pitch-black rim (already framed by #06050a +2.8px pre-pass!)
           ctx.globalAlpha = baseAlpha;
           ctx.fillStyle = pr.color;
-          ctx.strokeStyle = INK;
-          ctx.lineWidth = 2.4;
+          ctx.strokeStyle = '#06050a';
+          ctx.lineWidth = 2.6;
           ctx.beginPath();
           ctx.arc(pr.x, py, prR, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-
-          // Blazing bright white-yellow inner core!
-          ctx.fillStyle = '#fff59e';
-          ctx.beginPath();
-          ctx.arc(pr.x, py, Math.max(1, prR * 0.64), 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(pr.x - prR * 0.14, py - prR * 0.14, Math.max(1, prR * 0.38), 0, Math.PI * 2);
-          ctx.fill();
         } else {
           // Player bullet body
           ctx.globalAlpha = baseAlpha;
@@ -5985,15 +5696,30 @@ export class CartoonRenderer {
         }
       }
 
-      // High-contrast pulsing bright white outer danger halo on enemy bullets during SPACE-TRIP!
-      if (!pr.fromPlayer && game.player.spaceTripTimer > 0) {
-        const tripPulse = 0.78 + 0.22 * Math.sin(game.time * 18 + pr.id);
-        const haloRadius =
-          pr.isRing && pr.ringRadius ? Math.max(2, pr.ringRadius + 4) : Math.max(2, pr.radius + 3);
+      // IRONCLAD ELDEN-RING READABILITY POST-PASS: Blazing bright white-hot core on EVERY non-ring enemy projectile!
+      if (!pr.fromPlayer && !pr.isRing) {
         ctx.save();
-        ctx.globalAlpha = Math.max(0, Math.min(1, baseAlpha * tripPulse));
+        ctx.globalAlpha = baseAlpha;
+        ctx.fillStyle = '#fff59e';
+        ctx.beginPath();
+        ctx.arc(pr.x, py, Math.max(1.2, prR * 0.58), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(pr.x - prR * 0.1, py - prR * 0.1, Math.max(1.0, prR * 0.38), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // High-contrast pulsing bright white outer danger halo on enemy bullets at high trip or SPACE-TRIP!
+      if (!pr.fromPlayer && (game.player.spaceTripTimer > 0 || tripLevel >= 0.45)) {
+        const tripPulse = 0.72 + 0.28 * Math.sin(game.time * 18 + pr.id);
+        const haloRadius =
+          pr.isRing && pr.ringRadius ? Math.max(2, pr.ringRadius + 4.5) : Math.max(2, prR + 3.4);
+        ctx.save();
+        ctx.globalAlpha = clampAlpha(baseAlpha * tripPulse * (game.player.spaceTripTimer > 0 ? 1 : 0.75));
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.0;
+        ctx.lineWidth = 1.9;
         ctx.beginPath();
         ctx.arc(pr.x, py, haloRadius, 0, Math.PI * 2);
         ctx.stroke();
@@ -6505,7 +6231,11 @@ export class CartoonRenderer {
   }
 
   private drawAtmosphereOverlays(ctx: CanvasRenderingContext2D, game: GameEngine): void {
-    const clampAlpha = (v: number): number => Math.max(0, Math.min(1, v));
+    const tripLevel = this.getTripLevel(game);
+    const maxTrip = game.meta.settings.psychedelicMax !== false;
+    const ug = game.player.tripDoseUg ?? 150;
+    const rushTimer = game.tripRushTimer ?? 0;
+    const parryFlash = game.parryFlashTimer ?? 0;
 
     // Subtle corner vignette for depth
     const vig = ctx.createRadialGradient(
@@ -6597,45 +6327,73 @@ export class CartoonRenderer {
       ctx.restore();
     }
 
-    // Tier-2 SPACE-TRIP 9000! / LSD Prism / Mirror Brain Rim-Constrained Psychedelic Rainbow Warp!
+    // v5.0 1000µg LSD / SPACE-TRIP 9000! / Trip-Rush Rim-Constrained Kaleidoscopic Post-Overlays!
     const isSpaceTrip = game.player.spaceTripTimer > 0;
-    const isTrippy = isSpaceTrip || mut === 'lsd_prism' || Boolean(game.player.synergy.mirrorBrain);
+    const isHighDose = ug >= 600 || rushTimer > 0;
+    const isTrippy =
+      isSpaceTrip ||
+      isHighDose ||
+      mut === 'lsd_prism' ||
+      Boolean(game.player.synergy.mirrorBrain);
+
+    // Subtle ambient RGB-split chromatic border even at mid doses (scaled by tripLevel)
+    if (tripLevel > 0.15 && !isTrippy) {
+      ctx.save();
+      const softOff = Math.sin(game.time * 5.2) * 1.4 * tripLevel;
+      const softA = clampAlpha(0.11 * tripLevel);
+      ctx.globalAlpha = softA;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#ff2e63';
+      ctx.strokeRect(softOff, -softOff * 0.5, ROOM_WIDTH, ROOM_HEIGHT);
+      ctx.strokeStyle = '#3ad7f2';
+      ctx.strokeRect(-softOff, softOff * 0.5, ROOM_WIDTH, ROOM_HEIGHT);
+      ctx.restore();
+    }
+
     if (isTrippy) {
-      const tripPower = isSpaceTrip ? 1.0 : mut === 'lsd_prism' ? 0.85 : 0.56;
+      const doseFactor = Math.max(0, Math.min(1, (ug - 550) / 450));
+      const rawPower = isSpaceTrip
+        ? 1.0
+        : rushTimer > 0
+          ? 0.95
+          : mut === 'lsd_prism'
+            ? Math.max(0.82, 0.55 + doseFactor * 0.45)
+            : Math.max(0.52, 0.42 + doseFactor * 0.58);
+      const tripPower = maxTrip ? rawPower : rawPower * 0.25;
       const cx = ROOM_WIDTH * 0.5;
       const cy = ROOM_HEIGHT * 0.5;
-      const rot = game.time * (isSpaceTrip ? 2.1 : 0.95);
+      const rot = game.time * (isSpaceTrip || rushTimer > 0 ? 2.25 : 1.05 + doseFactor * 0.7);
       const tick = Math.max(0, Math.floor(game.time * 18));
-      const count = 28;
+      const count = 32;
 
       ctx.save();
       ctx.lineCap = 'round';
       for (let i = 0; i < count; i++) {
         const ang = (i * Math.PI * 2) / count + rot;
-        const hue = (game.time * (isSpaceTrip ? 280 : 130) + i * (360 / count)) % 360;
-        const innerR = 252 + ((i * 37 + tick * 19) % 24);
-        const outerR = 370;
-        const midAng = ang + (isSpaceTrip ? 0.1 : 0.06);
+        const hue = (game.time * (isSpaceTrip ? 290 : 155) + i * (360 / count)) % 360;
+        const innerR = 250 + ((i * 37 + tick * 19) % 24);
+        const outerR = 374;
+        const midAng = ang + (isSpaceTrip || rushTimer > 0 ? 0.12 : 0.07);
         const midR = (innerR + outerR) * 0.52;
 
-        // Rim-constrained HSV neon warp-ribbon (outer 14% rim only, opacity 0.34..0.44!)
-        const rayAlpha = i % 3 === 0 ? 0.44 : i % 2 === 0 ? 0.39 : 0.34;
+        // Rim-constrained HSV neon warp-ribbon (outer 14% rim only!)
+        const rayAlpha = i % 3 === 0 ? 0.46 : i % 2 === 0 ? 0.4 : 0.34;
         ctx.globalAlpha = clampAlpha(rayAlpha * tripPower);
         ctx.strokeStyle = `hsl(${hue}, 96%, 60%)`;
-        ctx.lineWidth = i % 3 === 0 ? 3.8 : 2.1;
+        ctx.lineWidth = i % 3 === 0 ? 4.0 : 2.2;
         ctx.beginPath();
         ctx.moveTo(cx + Math.cos(ang) * innerR, cy + Math.sin(ang) * innerR);
         ctx.quadraticCurveTo(
           cx + Math.cos(midAng) * midR,
           cy + Math.sin(midAng) * midR,
-          cx + Math.cos(ang + 0.16) * outerR,
-          cy + Math.sin(ang + 0.16) * outerR
+          cx + Math.cos(ang + 0.18) * outerR,
+          cy + Math.sin(ang + 0.18) * outerR
         );
         ctx.stroke();
 
-        // Subtle rim-only star-streak every 4th ribbon (never competes with enemy bullet halos!)
+        // Subtle rim-only star-streak every 4th ribbon
         if (i % 4 === 0) {
-          const streakShift = (game.time * 1.8 + i * 0.17) % 1;
+          const streakShift = (game.time * 1.9 + i * 0.17) % 1;
           const sR1 = innerR + streakShift * 54;
           const sR2 = Math.min(outerR, sR1 + 22);
           ctx.globalAlpha = clampAlpha(0.42 * tripPower);
@@ -6648,12 +6406,116 @@ export class CartoonRenderer {
         }
       }
 
+      // 4 Rotating Kaleidoscopic Corner Edge-Fractals!
+      const corners: Array<[number, number, number]> = [
+        [0, 0, 1],
+        [ROOM_WIDTH, 0, -1],
+        [0, ROOM_HEIGHT, -1],
+        [ROOM_WIDTH, ROOM_HEIGHT, 1],
+      ];
+      for (let c = 0; c < corners.length; c++) {
+        const [kx, ky, dir] = corners[c];
+        ctx.save();
+        ctx.translate(kx, ky);
+        ctx.rotate(game.time * 0.65 * dir + c * 0.8);
+        const fPetals = 8;
+        for (let p = 0; p < fPetals; p++) {
+          const pa = (p * Math.PI * 2) / fPetals;
+          const fHue = (game.time * 190 + c * 70 + p * 45) % 360;
+          const len = 42 + Math.sin(game.time * 4.5 + p + c) * 9;
+          ctx.globalAlpha = clampAlpha(0.28 * tripPower);
+          ctx.strokeStyle = `hsl(${fHue}, 96%, 64%)`;
+          ctx.fillStyle = `hsla(${(fHue + 40) % 360}, 95%, 56%, ${clampAlpha(0.12 * tripPower)})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(pa - 0.18) * (len * 0.65), Math.sin(pa - 0.18) * (len * 0.65));
+          ctx.lineTo(Math.cos(pa) * len, Math.sin(pa) * len);
+          ctx.lineTo(Math.cos(pa + 0.18) * (len * 0.65), Math.sin(pa + 0.18) * (len * 0.65));
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Melting Rainbow Color Waves undulating strictly along Top & Bottom Outer Rim!
+      if (isHighDose || isSpaceTrip) {
+        for (const isTop of [true, false]) {
+          const baseY = isTop ? 0 : ROOM_HEIGHT;
+          const dir = isTop ? 1 : -1;
+          for (let layer = 0; layer < 2; layer++) {
+            const wHue = (game.time * 170 + (isTop ? 0 : 180) + layer * 95) % 360;
+            ctx.globalAlpha = clampAlpha((0.18 - layer * 0.05) * tripPower);
+            ctx.fillStyle = `hsl(${wHue}, 96%, 58%)`;
+            ctx.beginPath();
+            ctx.moveTo(0, baseY);
+            for (let wx = 0; wx <= ROOM_WIDTH; wx += 22) {
+              const amp = (9 + layer * 6) * tripPower;
+              const wy =
+                baseY +
+                dir *
+                  (8 +
+                    layer * 6 +
+                    Math.sin(game.time * (3.6 + layer) + wx * 0.032 + (isTop ? 0 : 2.1)) * amp);
+              ctx.lineTo(wx, wy);
+            }
+            ctx.lineTo(ROOM_WIDTH, baseY);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
+        // 6 Floating Translucent Hallucination Eyes along Outer Rim Margins!
+        const eyeAnchors: Array<[number, number]> = [
+          [22, 118],
+          [ROOM_WIDTH - 22, 146],
+          [22, 260],
+          [ROOM_WIDTH - 22, 290],
+          [22, 396],
+          [ROOM_WIDTH - 22, 418],
+        ];
+        for (let ei = 0; ei < eyeAnchors.length; ei++) {
+          const [ex0, ey0] = eyeAnchors[ei];
+          const ex = ex0 + Math.sin(game.time * 1.8 + ei * 2.1) * 4;
+          const ey = ey0 + Math.cos(game.time * 1.4 + ei * 1.7) * 10;
+          const blink = Math.sin(game.time * 2.1 + ei * 2.7) > 0.9;
+          const eHue = (game.time * 220 + ei * 62) % 360;
+          const eyeAlpha = clampAlpha((0.28 + Math.sin(game.time * 2.8 + ei) * 0.12) * tripPower);
+
+          ctx.save();
+          ctx.translate(ex, ey);
+          ctx.globalAlpha = eyeAlpha;
+          ctx.fillStyle = '#fff5ff';
+          ctx.strokeStyle = `hsl(${eHue}, 96%, 62%)`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, Math.max(2, 10.5), Math.max(1.2, blink ? 1.8 : 6.2), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          if (!blink) {
+            const look = Math.atan2(game.player.y - ey, game.player.x - ex);
+            const ix = Math.cos(look) * 2.4;
+            const iy = Math.sin(look) * 1.4;
+            ctx.fillStyle = `hsl(${(eHue + 120) % 360}, 96%, 56%)`;
+            ctx.beginPath();
+            ctx.arc(ix, iy, Math.max(1, 3.8), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#090612';
+            ctx.beginPath();
+            ctx.arc(ix, iy, Math.max(0.8, 1.7), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
       // Rotating prismatic tunnel edge rings pushed cleanly to outer rim!
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(-rot * 1.2);
       ctx.setLineDash([20, 14]);
-      ctx.globalAlpha = clampAlpha(0.24 * tripPower);
+      ctx.globalAlpha = clampAlpha(0.26 * tripPower);
       ctx.strokeStyle = `hsl(${(game.time * 240) % 360}, 95%, 62%)`;
       ctx.lineWidth = 2.8;
       ctx.beginPath();
@@ -6668,21 +6530,26 @@ export class CartoonRenderer {
       ctx.setLineDash([]);
       ctx.restore();
 
-      // Subtle chromatic RGB-split edge strobe (#ff2e63 / #3ad7f2 / #ffe03d)
-      const splitOff = Math.sin(game.time * (isSpaceTrip ? 24 : 11)) * (isSpaceTrip ? 3.2 : 1.8);
-      const strobeA = clampAlpha((0.15 + Math.abs(Math.sin(game.time * 13)) * 0.16) * tripPower);
+      // Juicy Chromatic RGB-Split Border Aberration (#ff2e63 / #3ad7f2 / #46e83a / #ffe03d)
+      const rushBoost = rushTimer > 0 ? 1.55 : 1;
+      const splitOff = Math.sin(game.time * (isSpaceTrip ? 24 : 13)) * (isSpaceTrip ? 3.8 : 2.4) * rushBoost;
+      const strobeA = clampAlpha((0.18 + Math.abs(Math.sin(game.time * 13)) * 0.18) * tripPower * rushBoost);
       ctx.globalAlpha = strobeA;
-      ctx.lineWidth = isSpaceTrip ? 9 : 6;
+      ctx.lineWidth = isSpaceTrip || rushTimer > 0 ? 10 : 7;
       ctx.strokeStyle = '#ff2e63';
       ctx.strokeRect(splitOff, -splitOff * 0.5, ROOM_WIDTH, ROOM_HEIGHT);
       ctx.strokeStyle = '#3ad7f2';
       ctx.strokeRect(-splitOff, splitOff * 0.5, ROOM_WIDTH, ROOM_HEIGHT);
-      ctx.globalAlpha = clampAlpha(strobeA * 0.8);
+      ctx.globalAlpha = clampAlpha(strobeA * 0.72);
+      ctx.strokeStyle = '#46e83a';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(splitOff * 0.6, splitOff * 0.6, ROOM_WIDTH, ROOM_HEIGHT);
+      ctx.globalAlpha = clampAlpha(strobeA * 0.85);
       ctx.strokeStyle = '#ffe03d';
       ctx.lineWidth = isSpaceTrip ? 5 : 3.5;
       ctx.strokeRect(0, splitOff, ROOM_WIDTH, ROOM_HEIGHT);
 
-      // Subtle trippy starfield sparkles strictly in outer 14% border band!
+      // Trippy starfield sparkles strictly in outer 14% border band!
       for (let i = 0; i < 16; i++) {
         const sAng = i * 2.39996 + game.time * 0.35;
         const bandR = 258 + (i % 4) * 18;
@@ -6702,6 +6569,57 @@ export class CartoonRenderer {
         ctx.stroke();
       }
 
+      ctx.restore();
+    }
+
+    // Vivid Rainbow Shockwave Pulse when Trip-Rush triggers (substance pickup / dose spike)!
+    if (rushTimer > 0) {
+      const rushFrac = clampAlpha(rushTimer / 1.4);
+      const prog = 1 - rushFrac;
+      const shockScale = maxTrip ? 1 : 0.38;
+      ctx.save();
+      for (let wIdx = 0; wIdx < 3; wIdx++) {
+        const waveR = Math.max(4, 24 + prog * 310 - wIdx * 26);
+        const wHue = (game.time * 420 + wIdx * 110) % 360;
+        ctx.globalAlpha = clampAlpha(rushFrac * (0.62 - wIdx * 0.14) * shockScale);
+        ctx.strokeStyle = `hsl(${wHue}, 98%, 64%)`;
+        ctx.lineWidth = Math.max(1, (8.5 - wIdx * 2.2) * rushFrac);
+        ctx.beginPath();
+        ctx.arc(game.player.x, game.player.y, waveR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = clampAlpha(rushFrac * 0.24 * shockScale);
+      ctx.strokeStyle = `hsl(${(game.time * 480) % 360}, 98%, 65%)`;
+      ctx.lineWidth = 22;
+      ctx.strokeRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
+      ctx.restore();
+    }
+
+    // Vivid Golden-Rainbow Counter Shockwave Pulse on Elden-Ring Perfect Blink-Parry!
+    if (parryFlash > 0) {
+      const pFrac = clampAlpha(parryFlash / 0.45);
+      const prog = 1 - pFrac;
+      const ringR = Math.max(6, 18 + prog * 235);
+      ctx.save();
+      ctx.globalAlpha = clampAlpha(pFrac * 0.85);
+      ctx.strokeStyle = '#ffe03d';
+      ctx.lineWidth = Math.max(1.5, 9 * pFrac);
+      ctx.beginPath();
+      ctx.arc(game.player.x, game.player.y, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.globalAlpha = clampAlpha(pFrac * 0.72);
+      ctx.strokeStyle = `hsl(${(game.time * 520 + 170) % 360}, 98%, 68%)`;
+      ctx.lineWidth = Math.max(1, 4.5 * pFrac);
+      ctx.beginPath();
+      ctx.arc(game.player.x, game.player.y, Math.max(4, ringR - 14), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Golden-white rim parry flash
+      ctx.globalAlpha = clampAlpha(pFrac * 0.55);
+      ctx.strokeStyle = '#fff199';
+      ctx.lineWidth = 20;
+      ctx.strokeRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
       ctx.restore();
     }
 

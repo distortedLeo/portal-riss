@@ -102,6 +102,7 @@ export interface PassiveItemDef {
   cursedTradeoff?: boolean; // "2x überlegen" high-risk / high-reward item!
   proText?: string;
   conText?: string;
+  doseUg?: number; // v5.0 psychedelic substance dose (µg) added on pickup!
 }
 
 export interface ActiveItemDef {
@@ -195,6 +196,13 @@ export interface SynergyFlags {
   sineLsd?: boolean;
   twinClaws?: boolean;
   blinkShockRing?: boolean;
+  // v5.0 Psychedelic Space-Substance Synergies
+  egoDeath?: boolean;
+  acidBlotter?: boolean;
+  shroomSpores?: boolean;
+  cosmicLean?: boolean;
+  pinealBurst?: boolean;
+  stardustRush?: boolean;
 }
 
 export interface CharacterDef {
@@ -263,6 +271,7 @@ export type EnemyKind =
 export interface EnemyDef {
   kind: EnemyKind;
   name: string;
+  title?: string; // v5.0 Elden-Ring boss epithet subtitle!
   desc: string;
   teaserDesc?: string;
   hp: number;
@@ -322,7 +331,7 @@ export interface PedestalEntity {
 
 export interface RoomMachine {
   id: number;
-  kind: 'reroll' | 'blood' | 'slot' | 'smelter' | 'mutator_pod';
+  kind: 'reroll' | 'blood' | 'slot' | 'smelter' | 'mutator_pod' | 'drug_sampler';
   x: number;
   y: number;
   cost: number;
@@ -383,13 +392,17 @@ export interface EnemyEntity {
     | 'grid'
     | 'andre_cross'
     | 'andre_slam'
-    | 'vomit_fan';
+    | 'vomit_fan'
+    | 'nova_ring'
+    | 'sweeping_laser';
   telegraphX?: number;
   telegraphY?: number;
   portalSpots?: Array<{ x: number; y: number }>;
   burrowed?: boolean;
   dyingFuse?: number; // for fair boom_blob 0.65s fuse before exploding!
   phase: number;
+  comboStep?: number; // v5.0 chained Elden-Ring boss combo counter!
+  sweepStartAngle?: number; // v5.0 rotating boss laser sweep start angle
   hitFlash: number;
   hitSquash: number;
   poisonTimer: number;
@@ -672,6 +685,8 @@ export interface PlayerState {
   hypeMeter: number; // 0..100 ADHS-Overdrive gauge!
   overdriveTimer: number; // Tier 1 active hyper-chaos duration
   spaceTripTimer: number; // Tier 2 LSD SPACE-TRIP 9000! hyperspace duration!
+  tripDoseUg?: number; // v5.0 cumulative psychedelic trip dose (µg, scales visual & audio insanity!)
+  parryBuffTimer?: number; // v5.0 Elden-Ring Perfect Blink-Parry +65% counter-damage timer!
   roomDamageBoost: number;
   hitSpeedBoost: number;
   shopVoucherActive: boolean;
@@ -699,6 +714,7 @@ export interface GameSettings {
   hapticsEnabled: boolean;
   wobbleEnabled: boolean;
   showLiveStats: boolean;
+  psychedelicMax?: boolean; // v5.0 1000µg full psychedelic warp (true by default!)
 }
 
 export interface AchievementDef {
@@ -793,6 +809,7 @@ export interface InspectPrompt {
   isCursed?: boolean;
   proText?: string;
   conText?: string;
+  doseUg?: number;
   holdProgress?: number; // 0..1 when standing near to auto-confirm or tap button
   targetId: number;
   targetKind: 'pedestal' | 'pickup' | 'machine';
