@@ -703,8 +703,8 @@ export class MenuController {
       <div class="title-screen">
         <div class="hero-portal-wrap">${HERO_PORTAL_SVG}</div>
         <h1 class="game-logo">PORTAL-RISS</h1>
-        <div class="version-pill">v5.0 · ELDEN-TRIP · 1000µg FIEBERTRAUM</div>
-        <p class="game-tagline">ELDEN-RING-HÄRTE · 1000µg KOSMO-STOFF · NULL GNADE</p>
+        <div class="version-pill">v5.1 · STUFEN-TRIP · 1000µg FIEBERTRAUM</div>
+        <p class="game-tagline">STARTET NORMAL · ESKALIERT BIS ELDEN-RING-HÄRTE</p>
         <div class="speech-bubble">${quote}</div>
 
         <div class="menu-stack">
@@ -878,8 +878,8 @@ export class MenuController {
     const infoUnlocked = meta.unlockedChars.includes(this.previewChar);
     const isChaos = this.selectedDiff === 'chaos';
     const diffSummaryText = isChaos
-      ? 'ALBTRAUM 2000µg: Brutale Boss-Combos · +25% HP · +16% Tempo · Mehr Champions · +50% Score!'
-      : 'ELDEN-TRIP (BRUTAL): Gnadenlose Souls-Härte · Perfektes Blink-Parieren · 1000µg Space-Trip';
+      ? 'SOFORT ELDEN · 2000µg: Gnadenlos ab Raum 1 · +25% HP · +18% Tempo · Max Champions · +50% Score!'
+      : 'STUFEN-TRIP: Startet fair (Normal) in Dim 1 & eskaliert Schritt für Schritt bis Elden-Ring-Härte bei ANDRE!';
     const diffSummaryStyle = isChaos
       ? 'background:#2a121a;border:2px solid #ef3f51;color:#ff9ba6;'
       : 'background:#13241d;border:2px solid #2d664a;color:#a7e8c4;';
@@ -904,10 +904,10 @@ export class MenuController {
         <div style="display:flex;flex-direction:column;gap:6px;">
           <div class="diff-toggle-row" role="group" aria-label="Schwierigkeitsgrad">
             <button id="diff-normal" class="diff-pill ${!isChaos ? 'active-normal' : ''}" style="white-space:nowrap;" type="button">
-              ELDEN-TRIP (BRUTAL)
+              STUFEN-TRIP
             </button>
             <button id="diff-chaos" class="diff-pill ${isChaos ? 'active-chaos' : ''}" style="white-space:nowrap;" type="button">
-              ALBTRAUM 2000µg
+              SOFORT ELDEN · 2000µg
             </button>
           </div>
           <div id="diff-modifier-strip" style="${diffSummaryStyle}border-radius:9px;padding:5px 8px;font-family:var(--font-mono);font-size:9.8px;font-weight:700;text-align:center;line-height:1.3;">

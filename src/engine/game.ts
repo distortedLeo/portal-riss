@@ -524,8 +524,11 @@ export class GameEngine {
     this.saveAutoSnapshot();
     this.callbacks.onStateDirty();
     this.callbacks.onToast({
-      title: `DIMENSION ${this.floor.code}${difficulty === 'chaos' ? ' · CHAOS' : ''}`,
-      subtitle: this.floor.name,
+      title: `DIMENSION ${this.floor.code}${difficulty === 'chaos' ? ' · SOFORT ELDEN' : ' · STUFE 1/3'}`,
+      subtitle:
+        difficulty === 'chaos'
+          ? `${this.floor.name} · ALBTRAUM 2000µg ab Raum 1!`
+          : `${this.floor.name} · Normaler Einstieg — rüste dich für ANDRE!`,
       quote: cdef.quote,
       duration: 2.8,
     });
@@ -3311,11 +3314,12 @@ export class GameEngine {
       const toPlayerAngle = Math.atan2(dy, dx);
       e.facing = toPlayerAngle;
 
+      const step = this.getStepScale();
       const loopSpeedBoost =
-        1.32 +
+        step.speed +
         Math.min(0.45, this.floor.loopCount * 0.13) +
-        (this.difficulty === 'chaos' ? 0.22 : 0) +
-        (e.champion === 'red' ? 0.3 : 0);
+        (this.difficulty === 'chaos' ? 0.18 : 0) +
+        (e.champion === 'red' ? 0.25 : 0);
       const glassSpeedMult = p.synergy.glassGod ? 1.25 : 1;
 
       if (e.telegraphTimer > 0) {
@@ -3333,7 +3337,7 @@ export class GameEngine {
       e.vx *= Math.pow(0.06, dt);
       e.vy *= Math.pow(0.06, dt);
 
-      // v5.0 Lethal Elden-Ring Contact Damage: ALL bosses (Dim 1/2/3), Red/Dim2+ Champions, and heavy enemies deal 2 half-hearts!
+      // v5.1 Step-by-Step Contact Damage: Dim 1 Normal = fair 1 half-heart (bosses 2) -> Dim 2 Escalation -> Dim 3/Chaos Full Elden Ring!
       if (!e.burrowed && e.z < 14 && p.invulnTimer <= 0 && Math.hypot(p.x - e.x, p.y - e.y) < p.radius + e.radius - 2) {
         const isHeavyEnemy =
           e.kind === 'poop_golem' ||
@@ -3341,23 +3345,62 @@ export class GameEngine {
           e.kind === 'flesh_charger' ||
           e.kind === 'shredder_bot' ||
           e.kind === 'clone_vex';
-        const isLethalChamp = e.champion === 'red' || (Boolean(e.champion) && this.floor.dimension >= 2);
-        const dmg = def.isBoss || isLethalChamp || isHeavyEnemy ? 2 : def.contactDamage;
+        let dmg: number;
+        if (step.tier === 1) {
+          // Dim 1 Normal: bosses deal 2 on direct body slam, all normal enemies & champions deal 1!
+          dmg = def.isBoss && e.kind !== 'boss_glibber_half' ? 2 : 1;
+        } else if (step.tier === 2) {
+          // Dim 2 Escalation: bosses, red champions & heavy brutes deal 2; standard mobs deal 1!
+          dmg = def.isBoss || e.champion === 'red' || isHeavyEnemy ? 2 : 1;
+        } else {
+          // Dim 3 / Chaos / Loop+: full Elden-Ring brutality!
+          const isLethalChamp = Boolean(e.champion);
+          dmg = def.isBoss || isLethalChamp || isHeavyEnemy ? 2 : def.contactDamage;
+        }
         this.damagePlayer(dmg, def.name);
         if (!this.running || this.dyingPlayerTimer > 0) return;
       }
     }
   }
 
-  private leadAimPoint(leadSec = 0.22): { x: number; y: number } {
-    const p = this.player;
+  private getStepScale(): {
+    tier: 1 | 2 | 3;
+    speed: number;
+    bullet: number;
+    lead: number;
+    invuln: number;
+    grace: number;
+  } {
+    if (this.difficulty === 'chaos' || this.floor.loopCount > 0 || this.floor.dimension === 3) {
+      return { tier: 3, speed: 1.3, bullet: 1.42, lead: 0.22, invuln: 0.62, grace: 0.34 };
+    }
+    if (this.floor.dimension === 2) {
+      return { tier: 2, speed: 1.15, bullet: 1.24, lead: 0.15, invuln: 0.78, grace: 0.44 };
+    }
+    // Dim 1 Normal: gentle ramp from Room 1 (dist 1) -> deeper rooms on floor 1!
+    const roomDist = Math.abs(this.room.gx) + Math.abs(this.room.gy);
+    const isOpening = roomDist <= 1 && this.room.type !== 'boss';
     return {
-      x: Math.max(TILE_SIZE + 14, Math.min(ROOM_WIDTH - TILE_SIZE - 14, p.x + p.vx * leadSec)),
-      y: Math.max(TILE_SIZE + 14, Math.min(ROOM_HEIGHT - TILE_SIZE - 14, p.y + p.vy * leadSec)),
+      tier: 1,
+      speed: isOpening ? 0.94 : 1.02,
+      bullet: isOpening ? 1.0 : 1.08,
+      lead: isOpening ? 0.04 : 0.08,
+      invuln: 0.96,
+      grace: 0.56,
     };
   }
 
-  private leadAimAngle(e: EnemyEntity, leadSec = 0.22): number {
+  private leadAimPoint(leadSec?: number): { x: number; y: number } {
+    const p = this.player;
+    const stepLead = this.getStepScale().lead;
+    const sec = leadSec !== undefined ? Math.min(leadSec, stepLead) : stepLead;
+    return {
+      x: Math.max(TILE_SIZE + 14, Math.min(ROOM_WIDTH - TILE_SIZE - 14, p.x + p.vx * sec)),
+      y: Math.max(TILE_SIZE + 14, Math.min(ROOM_HEIGHT - TILE_SIZE - 14, p.y + p.vy * sec)),
+    };
+  }
+
+  private leadAimAngle(e: EnemyEntity, leadSec?: number): number {
     const pt = this.leadAimPoint(leadSec);
     return Math.atan2(pt.y - e.y, pt.x - e.x);
   }
@@ -3378,7 +3421,7 @@ export class GameEngine {
     );
     const ringN = newPhase >= 3 ? 14 : 10;
     const spin = this.time * 1.4;
-    const dmg = e.kind === 'boss_glibber_half' ? 1 : 2;
+    const dmg = this.getStepScale().tier === 1 || e.kind === 'boss_glibber_half' ? 1 : 2;
     for (let i = 0; i < ringN; i++) {
       this.spawnEnemyBullet(e.x, e.y, spin + (i * Math.PI * 2) / ringN, 142, 6, color, { damage: dmg });
     }
@@ -4110,14 +4153,23 @@ export class GameEngine {
     e.telegraphType = undefined;
     const extraRed = e.champion === 'red' ? 1 : 0;
     const isBoss = Boolean(ENEMY_DEFS[e.kind].isBoss);
-    const isLethalChamp = e.champion === 'red' || (Boolean(e.champion) && this.floor.dimension >= 2);
-    const heavyBulletDmg = isBoss
-      ? e.kind === 'boss_glibber_half'
+    const stepTier = this.getStepScale().tier;
+    const isLethalChamp =
+      stepTier === 1
+        ? false
+        : stepTier === 2
+          ? e.champion === 'red'
+          : Boolean(e.champion);
+    const heavyBulletDmg =
+      stepTier === 1
         ? 1
-        : 2
-      : isLethalChamp || e.kind === 'poop_golem' || e.kind === 'puke_hydra' || e.kind === 'clone_vex'
-        ? 2
-        : 1;
+        : isBoss
+          ? e.kind === 'boss_glibber_half'
+            ? 1
+            : 2
+          : isLethalChamp || e.kind === 'poop_golem' || e.kind === 'puke_hydra' || e.kind === 'clone_vex'
+            ? 2
+            : 1;
 
     // Warm high-contrast enemy bullet palette (#ff4d5a, #ff7e29, #ff47d1, #ffe03d) — NEVER player green!
     if (t === 'shot') {
@@ -4721,10 +4773,12 @@ export class GameEngine {
       damage?: number;
     }
   ): void {
-    // v5.0 Faster enemy projectiles (+22-30%), Chaos +18%, egoDeath +20%!
-    const chaosMult = this.difficulty === 'chaos' ? 1.18 : 1;
+    // v5.1 Step-by-step projectile speed: Normal Dim 1 (1.00-1.08x) -> Dim 2 (1.24x) -> Dim 3/Chaos (1.42x+); egoDeath +20%!
+    const step = this.getStepScale();
+    const chaosMult = this.difficulty === 'chaos' ? 1.15 : 1;
     const egoMult = this.player.synergy.egoDeath ? 1.2 : 1;
-    const loopSpd = (1.48 + Math.min(0.48, this.floor.loopCount * 0.13)) * chaosMult * egoMult;
+    const loopSpd = (step.bullet + Math.min(0.45, this.floor.loopCount * 0.13)) * chaosMult * egoMult;
+    const defaultBossDmg = this.room.type === 'boss' && step.tier >= 2 ? 2 : 1;
     this.projectiles.push({
       id: allocEntityId(),
       fromPlayer: false,
@@ -4735,7 +4789,7 @@ export class GameEngine {
       vx: Math.cos(angle) * speed * loopSpd,
       vy: Math.sin(angle) * speed * loopSpd,
       radius,
-      damage: opts?.damage ?? (this.room.type === 'boss' ? 2 : 1),
+      damage: opts?.damage ?? defaultBossDmg,
       knockback: 0,
       rangeLeft: 460,
       initialRange: 460,
@@ -5278,13 +5332,15 @@ export class GameEngine {
       this.triggerShake(0.42, 9);
       this.audio.playBossPhaseRoar();
       this.audio.playBurp();
+      const splitTier = this.getStepScale().tier;
+      const splitHpMult = splitTier === 1 ? 0.66 : splitTier === 2 ? 0.88 : 1.0;
       for (let i = 0; i < 10; i++) {
-        this.spawnEnemyBullet(e.x, e.y, (i * Math.PI * 2) / 10, 140, 6, '#9aff4d', { damage: 2 });
+        this.spawnEnemyBullet(e.x, e.y, (i * Math.PI * 2) / 10, 140, 6, '#9aff4d', { damage: splitTier === 1 ? 1 : 2 });
       }
       const s1 = this.findSafeFloorPos(e.x - 28, e.y, 19, false);
       const s2 = this.findSafeFloorPos(e.x + 28, e.y, 19, false);
-      const h1 = spawnEnemyEntity('boss_glibber_half', s1.x, s1.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.35);
-      const h2 = spawnEnemyEntity('boss_glibber_half', s2.x, s2.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.35);
+      const h1 = spawnEnemyEntity('boss_glibber_half', s1.x, s1.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.45, splitHpMult);
+      const h2 = spawnEnemyEntity('boss_glibber_half', s2.x, s2.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.45, splitHpMult);
       h1.phase = 2;
       h2.phase = 2;
       this.room.enemies.push(h1, h2);
@@ -5482,11 +5538,12 @@ export class GameEngine {
       this.audio.playPoopSplat();
     }
 
-    // v5.0 Champion & Enemy Drops (red hearts ~45% scarcer so every hit hurts & Blorg's Apothecary matters!)
+    // v5.1 Step-by-step Champion & Enemy Drops (forgiving hearts in Dim 1 -> Souls-scarce in Dim 3!)
     const safeDrop = this.findSafeFloorPos(e.x, e.y, 10, false);
+    const stepTier = this.getStepScale().tier;
     if (e.champion) {
       const champDropMap: Record<NonNullable<EnemyEntity['champion']>, PickupEntity['kind']> = {
-        red: this.rng.chance(0.55) ? 'heart_half' : 'coin_5',
+        red: stepTier === 1 ? 'heart_full' : this.rng.chance(0.55) ? 'heart_half' : 'coin_5',
         cyan: 'shield_heart',
         green: this.rng.chance(0.5) ? 'bomb' : 'chip',
         gold: 'coin_5',
@@ -5504,10 +5561,11 @@ export class GameEngine {
         chipId: dk === 'chip' ? this.rng.pick(CHIPS).id : undefined,
         bobPhase: 0,
       });
-    } else if (!def.isBoss && this.rng.chance(0.18 + this.effectiveLuck() * 0.03)) {
+    } else if (!def.isBoss && this.rng.chance((stepTier === 1 ? 0.24 : 0.18) + this.effectiveLuck() * 0.03)) {
       const r = this.rng.next();
+      const heartCut = stepTier === 1 ? 0.8 : stepTier === 2 ? 0.74 : 0.7;
       const kind: PickupEntity['kind'] =
-        r < 0.54 ? 'coin' : r < 0.63 ? 'coin_5' : r < 0.74 ? 'heart_half' : r < 0.87 ? 'bomb' : 'key';
+        r < 0.48 ? 'coin' : r < 0.56 ? 'coin_5' : r < heartCut ? 'heart_half' : r < 0.88 ? 'bomb' : 'key';
       this.room.pickups.push({
         id: allocEntityId(),
         kind,
@@ -5525,11 +5583,12 @@ export class GameEngine {
   private damagePlayer(halfHearts: number, sourceName = 'Dimensions-Anomalie'): void {
     const p = this.player;
     if (p.invulnTimer > 0 || this.dyingPlayerTimer > 0) return;
+    const step = this.getStepScale();
 
     // Allianz Quantum Mantle (Holy Mantle): absorbs first hit per room FREE!
     if (p.holyMantleReady) {
       p.holyMantleReady = false;
-      p.invulnTimer = 0.65;
+      p.invulnTimer = Math.max(0.65, step.invuln * 0.9);
       this.edgeFlashColor = '#fff199';
       this.edgeFlashTimer = 0.25;
       this.spawnBurst(p.x, p.y, '#fff199', 14, 130, 'shard');
@@ -5539,7 +5598,7 @@ export class GameEngine {
       return;
     }
 
-    p.invulnTimer = 0.62;
+    p.invulnTimer = step.invuln;
     p.squashX = 1.25;
     p.squashY = 0.78;
     // Taking a hit drains ADHS / Space-Trip momentum!
@@ -6783,7 +6842,7 @@ export class GameEngine {
             taken: false,
           });
         } else {
-          for (let k = 0; k < 3; k++) spawnRoomReward(this.room, this.rng, this.effectiveLuck(), pk.x, pk.y);
+          for (let k = 0; k < 3; k++) spawnRoomReward(this.room, this.rng, this.effectiveLuck(), pk.x, pk.y, this.floor.dimension);
         }
         return true;
       }
@@ -7280,12 +7339,12 @@ export class GameEngine {
       } else if (r.type === 'boss') {
         this.onBossRoomCleared();
       } else if (this.rng.chance(0.75 + this.effectiveLuck() * 0.04)) {
-        spawnRoomReward(r, this.rng, this.effectiveLuck());
+        spawnRoomReward(r, this.rng, this.effectiveLuck(), 5.5 * TILE_SIZE, 6.5 * TILE_SIZE, this.floor.dimension);
       }
 
       // Blood Chaos Mutator: guaranteed bonus pickup drop on room clear!
       if (r.mutator === 'blood_chaos') {
-        spawnRoomReward(r, this.rng, this.effectiveLuck() + 2, ROOM_WIDTH * 0.5 + 26, ROOM_HEIGHT * 0.5 + 14);
+        spawnRoomReward(r, this.rng, this.effectiveLuck() + 2, ROOM_WIDTH * 0.5 + 26, ROOM_HEIGHT * 0.5 + 14, this.floor.dimension);
         this.addFloatingText(ROOM_WIDTH * 0.5, ROOM_HEIGHT * 0.5 - 24, 'CHAOS-BONUS-LOOT!', '#ff2e63', 1.05);
       }
 
@@ -7475,7 +7534,7 @@ export class GameEngine {
       // Reset spawn grace on entry & ensure no non-boss enemy ambushes the player's doorway!
       for (const e of nextRoom.enemies) {
         const def = ENEMY_DEFS[e.kind];
-        e.spawnGrace = def.isBoss ? 0.85 : 0.34;
+        e.spawnGrace = def.isBoss ? 0.85 : this.getStepScale().grace;
         if (!def.isBoss && Math.hypot(e.x - this.player.x, e.y - this.player.y) < 115) {
           const canFly = Boolean(def.flying);
           const distNow = Math.hypot(e.x - this.player.x, e.y - this.player.y);
@@ -7670,15 +7729,15 @@ export class GameEngine {
       this.audio.playRadioStatic();
       if (nextDim === 2) {
         this.callbacks.onToast({
-          title: 'ANDRE FUNKT REIN',
-          subtitle: `DIMENSION ${this.floor.code} · ${this.floor.name}`,
+          title: 'STUFE 2/3 · ESKALATION!',
+          subtitle: `DIMENSION ${this.floor.code} · Härtere Gegner, mehr Champions & 1❤-Bosse!`,
           quote: pickRandom(ANDRE_RADIO_DIM2),
           duration: 3.6,
         });
       } else {
         this.callbacks.onToast({
-          title: 'ANDRE ERWARTET DICH',
-          subtitle: `DIMENSION ${this.floor.code} · ${this.floor.name}`,
+          title: 'STUFE 3/3 · ELDEN-RING-HÄRTE!',
+          subtitle: `DIMENSION ${this.floor.code} · 45 % Champions, 1❤-Treffer & GOTT-IMPERATOR ANDRE!`,
           quote: pickRandom(ANDRE_RADIO_DIM3),
           duration: 3.8,
         });

@@ -386,14 +386,15 @@ export function spawnEnemyEntity(
   rng: SeededRng,
   difficulty: DifficultyMode = 'normal',
   champion?: ChampionKind,
-  spawnGrace = 0.34
+  spawnGrace = 0.42,
+  hpMult = 1
 ): EnemyEntity {
   const def = ENEMY_DEFS[kind];
-  // Exponential endless scaling (Agent 7)!
+  // Exponential endless scaling (Agent 7) + v5.1 step-by-step dimension ramp!
   const loopScale = Math.pow(1.58, loopCount);
   const diffScale = difficulty === 'chaos' ? 1.25 : 1;
   const champMult = champion ? CHAMPION_INFO[champion].hpMult : 1;
-  const maxHp = Math.round(def.hp * loopScale * diffScale * champMult);
+  const maxHp = Math.max(6, Math.round(def.hp * loopScale * diffScale * champMult * hpMult));
 
   return {
     id: allocEntityId(),
@@ -413,8 +414,8 @@ export function spawnEnemyEntity(
     radius: champion ? Math.round(def.radius * 1.15) : def.radius,
     facing: rng.float(0, Math.PI * 2),
     spawnGrace: def.isBoss ? 0.85 : spawnGrace,
-    stateTimer: rng.float(0.38, 1.05),
-    attackCooldown: def.isBoss ? 0.92 : rng.float(0.62, 1.28),
+    stateTimer: rng.float(0.45, 1.15),
+    attackCooldown: def.isBoss ? 1.05 : rng.float(0.75, 1.45),
     telegraphTimer: 0,
     phase: 1,
     comboStep: 0,
@@ -602,15 +603,26 @@ function populateCombatRoom(
     }
   }
 
-  // v5.0 Elden-Ring Action Encounter Budget (+35% danger pressure from Dim 1 onward, 110px safe doorway radius)!
+  // v5.1 Step-by-Step Difficulty Curve: Normal start in Dim 1 -> Escalation in Dim 2 -> Full Elden Ring in Dim 3 / Chaos!
   const theme = DIMENSION_THEMES[dimension];
   const isRoom1Dim1 = dimension === 1 && Math.abs(room.gx) + Math.abs(room.gy) === 1;
+  const isInstantElden = difficulty === 'chaos' || loopCount > 0;
   const rawBudget =
-    (dimension === 1 ? 12.5 : dimension === 2 ? 17.3 : 22.3) +
-    Math.min(6.0, distFromStart * 1.45) +
+    (dimension === 1 ? (isInstantElden ? 12.2 : 7.6) : dimension === 2 ? 13.8 : 20.5) +
+    Math.min(dimension === 1 ? 4.2 : 6.0, distFromStart * (dimension === 1 ? 1.15 : 1.4)) +
     loopCount * 4.6 +
-    (difficulty === 'chaos' ? 4.8 : 0);
-  const baseBudget = isRoom1Dim1 ? rawBudget * 0.82 : rawBudget;
+    (difficulty === 'chaos' ? 4.6 : 0);
+  const baseBudget = isRoom1Dim1 && !isInstantElden ? rawBudget * 0.76 : rawBudget;
+
+  // Step-by-step enemy HP multiplier & spawnGrace per dimension + room depth!
+  const roomHpMult = isInstantElden
+    ? 1.0
+    : dimension === 1
+      ? 0.56 + Math.min(0.14, distFromStart * 0.045)
+      : dimension === 2
+        ? 0.84 + Math.min(0.12, distFromStart * 0.035)
+        : 1.04 + Math.min(0.1, distFromStart * 0.03);
+  const roomSpawnGrace = isInstantElden ? 0.34 : dimension === 1 ? 0.56 : dimension === 2 ? 0.44 : 0.34;
 
   const doorPoints = [
     { x: DOOR_COL * TILE_SIZE + 20, y: TILE_SIZE + 20 },
@@ -633,58 +645,75 @@ function populateCombatRoom(
   rng.shuffle(floorSpots);
 
   const typeCounts: Partial<Record<EnemyKind, number>> = {};
-  const baseChampChance = Math.min(
-    0.78,
-    (dimension === 1 ? 0.26 : dimension === 2 ? 0.38 : 0.48) +
-      loopCount * 0.1 +
-      (difficulty === 'chaos' ? 0.2 : 0)
-  );
+  const baseChampChance =
+    isRoom1Dim1 && !isInstantElden
+      ? 0
+      : Math.min(
+          0.78,
+          (dimension === 1 ? (isInstantElden ? 0.28 : 0.08) : dimension === 2 ? 0.24 : 0.45) +
+            loopCount * 0.1 +
+            (difficulty === 'chaos' ? 0.2 : 0)
+        );
   // blood_chaos mutator boosts Champion roll chance by +0.25!
   const champChance = Math.min(0.9, baseChampChance + (room.mutator === 'blood_chaos' ? 0.25 : 0));
 
   let budgetLeft = baseBudget;
   let spotIdx = 0;
   let attempts = 0;
-  const maxEnemies = Math.min(11, 6 + dimension + Math.min(2, loopCount) + (difficulty === 'chaos' ? 1 : 0));
+  const maxEnemies = isRoom1Dim1 && !isInstantElden
+    ? 3
+    : Math.min(10, (dimension === 1 ? 5 : dimension === 2 ? 7 : 9) + Math.min(2, loopCount) + (difficulty === 'chaos' ? 1 : 0));
 
   while (budgetLeft >= 1.5 && room.enemies.length < maxEnemies && spotIdx < floorSpots.length && attempts < 34) {
     attempts++;
     const kind = rng.pick(theme.enemyPool);
     const def = ENEMY_DEFS[kind];
+    // Keep Dim 1 Room 1 approachable (no heavy poop_golem/puke_hydra on the very first room in Normal!)
+    if (isRoom1Dim1 && !isInstantElden && (kind === 'poop_golem' || kind === 'puke_hydra')) continue;
     const cap =
       kind === 'slime_hive'
-        ? isRoom1Dim1
+        ? dimension === 1
           ? 1
           : 2
         : kind === 'shield_guard' || kind === 'synapse_leech' || kind === 'tentacle_worm'
           ? 2
           : 3;
     if ((typeCounts[kind] ?? 0) >= cap) continue;
-    if (def.dangerCost > budgetLeft + 0.5 && room.enemies.length >= 4) continue;
+    if (def.dangerCost > budgetLeft + 0.5 && room.enemies.length >= (dimension === 1 ? 2 : 4)) continue;
 
     const spot = floorSpots[spotIdx++];
     const champion = rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
-    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion));
+    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion, roomSpawnGrace, roomHpMult));
     typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
-    budgetLeft -= def.dangerCost + (champion ? 0.85 : 0);
+    budgetLeft -= def.dangerCost + (champion ? 0.9 : 0);
   }
 
-  // Guarantee immediate punchy action (3 enemies in Dim 1 Room 1, 4+ everywhere else)!
-  const minEnemies = isRoom1Dim1 ? 3 : 4;
+  // Smooth enemy floor: 2-3 in Dim 1 Room 1, 3 in Dim 1, 4+ in Dim 2/3!
+  const minEnemies = isRoom1Dim1 && !isInstantElden ? 2 : dimension === 1 && !isInstantElden ? 3 : 4;
   while (room.enemies.length < minEnemies && spotIdx < floorSpots.length) {
     const spot = floorSpots[spotIdx++];
     const fallbackPool =
-      isRoom1Dim1 && (typeCounts.slime_hive ?? 0) >= 1
-        ? theme.enemyPool.filter((k) => k !== 'slime_hive')
-        : theme.enemyPool;
+      isRoom1Dim1 && !isInstantElden
+        ? theme.enemyPool.filter((k) => k !== 'slime_hive' && k !== 'poop_golem' && k !== 'puke_hydra')
+        : isRoom1Dim1 && (typeCounts.slime_hive ?? 0) >= 1
+          ? theme.enemyPool.filter((k) => k !== 'slime_hive')
+          : theme.enemyPool;
     const kind = rng.pick(fallbackPool.length > 0 ? fallbackPool : theme.enemyPool);
     const champion = rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
-    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion));
+    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion, roomSpawnGrace, roomHpMult));
     typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
   }
 
-  // Mid-fight Portal Rift reinforcement waves keep rooms relentless!
-  if (distFromStart >= 1 && rng.chance(dimension === 1 ? 0.38 : dimension === 2 ? 0.48 : 0.58)) {
+  // Mid-fight Portal Rift reinforcement waves ramp smoothly across dimensions (none in Dim 1 Room 1!)
+  const riftChance =
+    isRoom1Dim1 && !isInstantElden
+      ? 0
+      : dimension === 1
+        ? isInstantElden ? 0.38 : 0.14
+        : dimension === 2
+          ? 0.32
+          : 0.52;
+  if (distFromStart >= 1 && riftChance > 0 && rng.chance(riftChance)) {
     room.reinforcementPending = true;
   }
 }
@@ -692,7 +721,7 @@ function populateCombatRoom(
 /**
  * v4.1 Chaos-Karussell (`warp_arena`): uncleared combat arena with a swirling central Gravity Vortex,
  * guaranteed varied mutator from the floor bag, 2 opposite mid-edge tactical barrels, cleared center 3x3,
- * and 5–8 safely spaced enemies.
+ * and 4–8 safely spaced enemies scaling cleanly by dimension.
  */
 function populateWarpArena(
   room: RoomData,
@@ -749,13 +778,17 @@ function populateWarpArena(
   rng.shuffle(arenaSpots);
 
   const theme = DIMENSION_THEMES[dimension];
+  const isInstantElden = difficulty === 'chaos' || loopCount > 0;
+  const warpHpMult = isInstantElden ? 1.0 : dimension === 1 ? 0.66 : dimension === 2 ? 0.88 : 1.06;
+  const warpGrace = isInstantElden ? 0.34 : dimension === 1 ? 0.54 : dimension === 2 ? 0.44 : 0.34;
+  const minWarp = dimension === 1 && !isInstantElden ? 4 : 5;
   const targetCount = Math.min(
     8,
-    Math.max(5, 5 + (dimension >= 2 ? 1 : 0) + (difficulty === 'chaos' || loopCount > 0 ? 1 : rng.int(0, 1)))
+    Math.max(minWarp, (dimension === 1 && !isInstantElden ? 4 : 5) + (dimension >= 2 ? 1 : 0) + (isInstantElden ? 1 : rng.int(0, 1)))
   );
   const baseChampChance = Math.min(
     0.82,
-    (dimension === 1 ? 0.3 : dimension === 2 ? 0.42 : 0.52) +
+    (dimension === 1 ? (isInstantElden ? 0.3 : 0.14) : dimension === 2 ? 0.3 : 0.5) +
       loopCount * 0.1 +
       (difficulty === 'chaos' ? 0.2 : 0)
   );
@@ -771,16 +804,15 @@ function populateWarpArena(
     if ((typeCounts[kind] ?? 0) >= cap) continue;
     const spot = arenaSpots[spotIdx++];
     const champion = rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
-    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion));
+    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion, warpGrace, warpHpMult));
     typeCounts[kind] = (typeCounts[kind] ?? 0) + 1;
   }
 
-  // Guarantee at least 5 enemies in the Warp Arena wave
-  while (room.enemies.length < 5 && spotIdx < arenaSpots.length) {
+  while (room.enemies.length < minWarp && spotIdx < arenaSpots.length) {
     const spot = arenaSpots[spotIdx++];
     const kind = rng.pick(theme.enemyPool);
     const champion = rng.chance(champChance) ? rng.pick(CHAMPIONS) : undefined;
-    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion));
+    room.enemies.push(spawnEnemyEntity(kind, spot.x, spot.y, loopCount, rng, difficulty, champion, warpGrace, warpHpMult));
   }
 }
 
@@ -1487,8 +1519,10 @@ export function generateFloor(
           room.propHp[`${bc},${br}`] = 9;
         }
       }
-      // Spawn boss dead-center with generous 0.85s grace period!
-      const boss = spawnEnemyEntity(bossKind, 5.5 * TILE_SIZE, 6.2 * TILE_SIZE, loopCount, rng, difficulty, undefined, 0.85);
+      // Spawn boss dead-center with generous 0.85s grace period & step-by-step HP scaling (Dim 1 fair -> Dim 2 hard -> Dim 3 ANDRE full Elden Ring!)
+      const bossHpMult =
+        difficulty === 'chaos' || loopCount > 0 ? 1.0 : dimension === 1 ? 0.68 : dimension === 2 ? 0.88 : 1.0;
+      const boss = spawnEnemyEntity(bossKind, 5.5 * TILE_SIZE, 6.2 * TILE_SIZE, loopCount, rng, difficulty, undefined, 0.85, bossHpMult);
       room.enemies.push(boss);
       room.bossTotalMaxHp = boss.maxHp;
       room.bossName = bossKind === 'boss_andre' ? 'ANDRE — DER ABSOLUTE ENDBOSS' : ENEMY_DEFS[bossKind].name;
@@ -1726,9 +1760,13 @@ export function createWaveEnemies(
   rng.shuffle(poolSpots);
 
   const out: EnemyEntity[] = [];
-  const waveChampChance = (wave === 2 ? 0.42 : 0.24) + (difficulty === 'chaos' ? 0.18 : 0);
+  const isInstantElden = difficulty === 'chaos' || loopCount > 0;
+  const waveHpMult = isInstantElden ? 1.0 : dimension === 1 ? 0.64 : dimension === 2 ? 0.86 : 1.04;
+  const waveChampChance =
+    (dimension === 1 && !isInstantElden ? (wave === 2 ? 0.18 : 0.08) : wave === 2 ? 0.38 : 0.22) +
+    (difficulty === 'chaos' ? 0.18 : 0);
   for (let i = 0; i < Math.min(count, poolSpots.length); i++) {
-    const champ = (wave === 2 && i === 0) || rng.chance(waveChampChance) ? rng.pick(CHAMPIONS) : undefined;
+    const champ = (wave === 2 && i === 0 && (dimension >= 2 || isInstantElden)) || rng.chance(waveChampChance) ? rng.pick(CHAMPIONS) : undefined;
     out.push(
       spawnEnemyEntity(
         rng.pick(theme.enemyPool),
@@ -1738,22 +1776,31 @@ export function createWaveEnemies(
         rng,
         difficulty,
         champ,
-        0.65
+        0.65,
+        waveHpMult
       )
     );
   }
   return out;
 }
 
-export function spawnRoomReward(room: RoomData, rng: SeededRng, luck = 0, x = 5.5 * TILE_SIZE, y = 6.5 * TILE_SIZE): void {
+export function spawnRoomReward(
+  room: RoomData,
+  rng: SeededRng,
+  luck = 0,
+  x = 5.5 * TILE_SIZE,
+  y = 6.5 * TILE_SIZE,
+  dimension: DimensionId = 2
+): void {
   const roll = rng.next();
   let kind: PickupEntity['kind'];
-  // v5.0 Elden-Ring economy: free red heart drops cut by ~45% (20% -> 11%) so Blorg's Apothecary healing matters!
-  if (roll < 0.34) kind = rng.chance(0.18 + luck * 0.02) ? 'coin_5' : 'coin';
-  else if (roll < 0.45) kind = rng.chance(0.38) ? 'heart_full' : 'heart_half';
-  else if (roll < 0.6) kind = 'bomb';
-  else if (roll < 0.73) kind = 'key';
-  else if (roll < 0.81) kind = 'battery';
+  // v5.1 Step-by-step heart economy: forgiving 24% in Dim 1 -> 16% in Dim 2 -> Souls-scarce 10% in Dim 3!
+  const heartTop = dimension === 1 ? 0.56 : dimension === 2 ? 0.48 : 0.42;
+  if (roll < 0.32) kind = rng.chance(0.18 + luck * 0.02) ? 'coin_5' : 'coin';
+  else if (roll < heartTop) kind = rng.chance(dimension === 1 ? 0.55 : 0.4) ? 'heart_full' : 'heart_half';
+  else if (roll < heartTop + 0.14) kind = 'bomb';
+  else if (roll < heartTop + 0.26) kind = 'key';
+  else if (roll < heartTop + 0.34) kind = 'battery';
   else if (roll < 0.92) kind = 'chip';
   else if (roll < 0.97) kind = 'trinket';
   else kind = 'chest_normal';
