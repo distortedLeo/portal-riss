@@ -704,7 +704,7 @@ export class MenuController {
       <div class="title-screen">
         <div class="hero-portal-wrap">${HERO_PORTAL_SVG}</div>
         <h1 class="game-logo">PORTAL-RISS</h1>
-        <div class="version-pill">v5.5 · ANDRE PEPTID-GOTT-UPDATE · 1000µg</div>
+        <div class="version-pill">v5.6 · MOBILE-AUDIO-FIX · 1000µg</div>
         <p class="game-tagline">WÄCHST MIT DEINEM BUILD · ESKALIERT BIS ELDEN RING</p>
         <div class="speech-bubble">${quote}</div>
 

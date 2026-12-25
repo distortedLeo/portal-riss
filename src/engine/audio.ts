@@ -2,12 +2,55 @@ import type { DimensionId, GameSettings } from './types';
 
 export type MusicMode = 'off' | 'title' | 'explore' | 'combat' | 'boss' | 'shop' | 'pact' | 'allianz';
 
+/**
+ * Builds a valid 0.25-second 8kHz 8-bit unsigned mono PCM silent WAV (0x80 = exact zero amplitude).
+ * Playing this once on a user gesture reliably switches iOS Safari / Chrome iOS / Home-Screen PWAs
+ * out of the muted "ambient" audio session into "playback" mode even when the physical silent switch is ON.
+ */
+function buildSilentWavDataUri(): string {
+  const sampleRate = 8000;
+  const numSamples = 2000; // 0.25 seconds of pure digital silence
+  const buf = new Uint8Array(44 + numSamples);
+  const view = new DataView(buf.buffer);
+  const writeStr = (off: number, str: string) => {
+    for (let i = 0; i < str.length; i++) buf[off + i] = str.charCodeAt(i);
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, 1, true); // Mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate, true); // ByteRate
+  view.setUint16(32, 1, true); // BlockAlign
+  view.setUint16(34, 8, true); // 8-bit unsigned PCM
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples, true);
+  buf.fill(128, 44); // 128 = 0x80 = silent midpoint for 8-bit unsigned PCM
+  let bin = '';
+  for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+  return `data:audio/wav;base64,${btoa(bin)}`;
+}
+
+let cachedSilentWavUri: string | null = null;
+function getSilentWavUri(): string {
+  if (!cachedSilentWavUri) {
+    cachedSilentWavUri = typeof btoa === 'function' ? buildSilentWavDataUri() : '';
+  }
+  return cachedSilentWavUri;
+}
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private iosAudioEl: HTMLAudioElement | null = null;
+  private iosSessionUnlocked = false;
+  private pendingClickOnResume = false;
 
   private seqTimer: number | null = null;
   private nextNoteTime = 0;
@@ -31,9 +74,36 @@ export class AudioEngine {
     this.tripDoseUg = Math.max(0, ug);
   }
 
+  public isRunning(): boolean {
+    return Boolean(this.ctx && this.ctx.state === 'running');
+  }
+
+  public getDebugState(): string {
+    return this.ctx ? this.ctx.state : 'uninitialized';
+  }
+
+  /** Pauses silent iOS playback keep-alive and re-arms unlock when app enters background or screen locks. */
+  public onPageBackground(): void {
+    this.iosSessionUnlocked = false;
+    try {
+      this.iosAudioEl?.pause();
+    } catch {
+      // Ignore
+    }
+  }
+
   updateSettings(settings: GameSettings): void {
     this.settings = settings;
     this.syncGains();
+    const anyAudio = settings.sfxEnabled || settings.musicEnabled;
+    if (!anyAudio) {
+      try {
+        this.iosAudioEl?.pause();
+      } catch {
+        // Ignore
+      }
+      this.iosSessionUnlocked = false;
+    }
     if (!settings.musicEnabled || this.mode === 'off') {
       this.stopScheduler();
     } else if (this.ctx && this.seqTimer === null) {
@@ -41,74 +111,225 @@ export class AudioEngine {
     }
   }
 
-  unlock(): void {
-    if (!this.ctx) {
+  private enableIosPlaybackSession(): void {
+    if (!this.settings.sfxEnabled && !this.settings.musicEnabled) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+
+    // 1. Official iOS Safari 16.4+ Web AudioSession API (bypasses hardware ringer/silent switch just like native games!)
+    let hasNativeAudioSession = false;
+    try {
+      const nav = navigator as unknown as { audioSession?: { type: string } };
+      if (nav.audioSession) {
+        hasNativeAudioSession = true;
+        if (nav.audioSession.type !== 'playback') {
+          nav.audioSession.type = 'playback';
+        }
+      }
+    } catch {
+      // Ignore unsupported browsers
+    }
+
+    // 2. Battle-tested HTML5 <audio playsinline loop> silent keep-alive for iOS Safari / Chrome iOS / WKWebView / PWAs:
+    // keeps iOS in "playback" audio category even when the physical silent switch is ON!
+    if (this.iosSessionUnlocked && this.iosAudioEl && !this.iosAudioEl.paused) return;
+    if (typeof Audio === 'undefined') return;
+    const uri = getSilentWavUri();
+    if (!uri) return;
+    try {
+      if (!this.iosAudioEl) {
+        const el = new Audio();
+        el.src = uri;
+        el.preload = 'auto';
+        el.loop = !hasNativeAudioSession;
+        el.muted = false;
+        el.volume = 0.001;
+        el.setAttribute('playsinline', '');
+        el.setAttribute('webkit-playsinline', '');
+        this.iosAudioEl = el;
+      } else {
+        this.iosAudioEl.loop = !hasNativeAudioSession;
+      }
+      const p = this.iosAudioEl.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          this.iosSessionUnlocked = true;
+        }).catch(() => {
+          // Will retry cleanly on the next user gesture
+        });
+      } else {
+        this.iosSessionUnlocked = true;
+      }
+    } catch {
+      // Ignore in non-DOM test harnesses
+    }
+  }
+
+  private playWebAudioWarmupPulse(): void {
+    if (!this.ctx) return;
+    try {
+      const buf = this.ctx.createBuffer(1, 1, Math.max(22050, this.ctx.sampleRate || 44100));
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(this.ctx.destination);
+      src.start(0);
+    } catch {
+      // Ignore
+    }
+  }
+
+  unlock(playClickWhenReady = false): void {
+    if (playClickWhenReady) {
+      this.pendingClickOnResume = true;
+    }
+
+    this.enableIosPlaybackSession();
+
+    // Create (or recreate if OS closed it) the AudioContext synchronously inside the user gesture!
+    if (!this.ctx || this.ctx.state === 'closed') {
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
-        this.ctx = new AudioCtx();
-        this.buildBusGraph();
+        try {
+          this.ctx = new AudioCtx();
+          this.buildBusGraph();
+          this.ctx.onstatechange = () => {
+            if (this.ctx && this.ctx.state === 'running') {
+              this.syncGains();
+              if (this.mode !== 'off' && this.settings.musicEnabled && this.seqTimer === null) {
+                this.startScheduler();
+              }
+              if (this.pendingClickOnResume) {
+                this.pendingClickOnResume = false;
+                this.playUiClick();
+              }
+            }
+          };
+        } catch {
+          this.ctx = null;
+        }
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+
+    if (!this.ctx) return;
+
+    // Handle BOTH 'suspended' AND iOS Safari's non-standard 'interrupted' state!
+    if (this.ctx.state !== 'running') {
+      this.playWebAudioWarmupPulse();
+      this.ctx
+        .resume()
+        .then(() => {
+          this.syncGains();
+          if (this.mode !== 'off' && this.settings.musicEnabled && this.seqTimer === null) {
+            this.startScheduler();
+          }
+          if (this.pendingClickOnResume) {
+            this.pendingClickOnResume = false;
+            this.playUiClick();
+          }
+        })
+        .catch(() => {});
+    } else {
+      this.syncGains();
+      if (this.pendingClickOnResume) {
+        this.pendingClickOnResume = false;
+        this.playUiClick();
+      }
     }
-    if (this.mode !== 'off' && this.settings.musicEnabled && this.seqTimer === null && this.ctx) {
+
+    if (this.mode !== 'off' && this.settings.musicEnabled && this.seqTimer === null) {
       this.startScheduler();
     }
   }
 
   private buildBusGraph(): void {
     if (!this.ctx) return;
-    // Gentle sub-rumble highpass protects small mobile speakers from inaudible sub-35Hz clipping
-    const subCut = this.ctx.createBiquadFilter();
-    subCut.type = 'highpass';
-    subCut.frequency.value = 36;
-    subCut.Q.value = 0.7;
-
-    // Smooth bus glue compressor keeps dense combat huge and tight
-    const comp = this.ctx.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.knee.value = 14;
-    comp.ratio.value = 4.5;
-    comp.attack.value = 0.004;
-    comp.release.value = 0.14;
-
-    // Fast safety limiter prevents mobile speaker distortion on stacked transients
-    const limiter = this.ctx.createDynamicsCompressor();
-    limiter.threshold.value = -3.5;
-    limiter.knee.value = 3;
-    limiter.ratio.value = 18;
-    limiter.attack.value = 0.001;
-    limiter.release.value = 0.08;
-
     this.masterGain = this.ctx.createGain();
     this.sfxGain = this.ctx.createGain();
     this.musicGain = this.ctx.createGain();
 
-    this.sfxGain.connect(subCut);
-    this.musicGain.connect(subCut);
-    subCut.connect(comp);
-    comp.connect(limiter);
-    limiter.connect(this.masterGain);
+    // Set initial gain values directly so Safari/WebKit never leaves them stuck at 0 before currentTime advances!
+    const sfxVol = this.settings.sfxEnabled ? this.clampVol(this.settings.sfxVolume, 0.85) : 0;
+    const musVol = this.settings.musicEnabled ? this.clampVol(this.settings.musicVolume, 0.65) : 0;
+    this.masterGain.gain.value = 1.0;
+    this.sfxGain.gain.value = sfxVol;
+    this.musicGain.gain.value = musVol;
+
+    try {
+      // Gentle sub-rumble highpass protects small mobile speakers from inaudible sub-35Hz clipping
+      const subCut = this.ctx.createBiquadFilter();
+      subCut.type = 'highpass';
+      subCut.frequency.value = 36;
+      subCut.Q.value = 0.7;
+
+      // Smooth bus glue compressor keeps dense combat huge and tight
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -12;
+      comp.knee.value = 14;
+      comp.ratio.value = 4.0;
+      comp.attack.value = 0.004;
+      comp.release.value = 0.14;
+
+      // Fast safety limiter prevents mobile speaker distortion on stacked transients
+      const limiter = this.ctx.createDynamicsCompressor();
+      limiter.threshold.value = -2.5;
+      limiter.knee.value = 3;
+      limiter.ratio.value = 16;
+      limiter.attack.value = 0.001;
+      limiter.release.value = 0.08;
+
+      this.sfxGain.connect(subCut);
+      this.musicGain.connect(subCut);
+      subCut.connect(comp);
+      comp.connect(limiter);
+      limiter.connect(this.masterGain);
+    } catch {
+      // Safe fallback direct routing if compressor/filter unavailable
+      this.sfxGain.connect(this.masterGain);
+      this.musicGain.connect(this.masterGain);
+    }
     this.masterGain.connect(this.ctx.destination);
 
     // Pre-allocate reusable 2-second white noise buffer (zero GC pressure!)
-    const len = this.ctx.sampleRate * 2;
-    this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const sr = Math.max(22050, this.ctx.sampleRate || 44100);
+    const len = sr * 2;
+    this.noiseBuffer = this.ctx.createBuffer(1, len, sr);
     const data = this.noiseBuffer.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
 
     this.syncGains();
   }
 
+  private clampVol(v: number, fallback: number): number {
+    if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+    return Math.max(0, Math.min(1, v));
+  }
+
   private syncGains(): void {
     if (!this.ctx || !this.sfxGain || !this.musicGain || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    this.masterGain.gain.setTargetAtTime(0.92, now, 0.02);
-    this.sfxGain.gain.setTargetAtTime(this.settings.sfxEnabled ? this.settings.sfxVolume : 0, now, 0.02);
-    this.musicGain.gain.setTargetAtTime(this.settings.musicEnabled ? this.settings.musicVolume : 0, now, 0.04);
+    const sfxTarget = this.settings.sfxEnabled ? this.clampVol(this.settings.sfxVolume, 0.85) : 0;
+    const musTarget = this.settings.musicEnabled ? this.clampVol(this.settings.musicVolume, 0.65) : 0;
+
+    if (this.ctx.state !== 'running') {
+      this.masterGain.gain.value = 1.0;
+      this.sfxGain.gain.value = sfxTarget;
+      this.musicGain.gain.value = musTarget;
+      return;
+    }
+
+    try {
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.sfxGain.gain.cancelScheduledValues(now);
+      this.musicGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setTargetAtTime(1.0, now, 0.015);
+      this.sfxGain.gain.setTargetAtTime(sfxTarget, now, 0.015);
+      this.musicGain.gain.setTargetAtTime(musTarget, now, 0.03);
+    } catch {
+      this.masterGain.gain.value = 1.0;
+      this.sfxGain.gain.value = sfxTarget;
+      this.musicGain.gain.value = musTarget;
+    }
   }
 
   vibrate(pattern: number | number[]): void {
@@ -257,8 +478,8 @@ export class AudioEngine {
     if (this.mode === 'title') {
       const notes = [220, 261.63, 329.63, 440, 392, 329.63, 293.66, 261.63, 220, 277.18, 329.63, 493.88, 440, 329.63, 293.66, 246.94];
       const n = notes[step % 16];
-      if (step % 2 === 0) this.mTone(t, n, n, 0.2, 'triangle', 0.05, 1300);
-      if (step % 4 === 0) this.mTone(t, n * 0.5, n * 0.5, 0.22, 'sawtooth', 0.04, 480);
+      if (step % 2 === 0) this.mTone(t, n, n, 0.2, 'triangle', 0.09, 1550);
+      if (step % 4 === 0) this.mTone(t, n * 0.5, n * 0.5, 0.22, 'sawtooth', 0.068, 560);
       return;
     }
 
@@ -755,7 +976,7 @@ export class AudioEngine {
   }
 
   playUiClick(): void {
-    this.sTone(540, 710, 0.04, 'triangle', 0.065);
+    this.sTone(540, 740, 0.045, 'triangle', 0.125);
   }
 
   playError(): void {

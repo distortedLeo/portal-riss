@@ -58,15 +58,19 @@ function togglePause(): void {
 }
 
 function toggleQuickSound(): void {
-  audio.unlock();
   const turnOn = !(meta.settings.sfxEnabled || meta.settings.musicEnabled);
   meta.settings.sfxEnabled = turnOn;
   meta.settings.musicEnabled = turnOn;
+  if (turnOn && meta.settings.sfxVolume <= 0.05) meta.settings.sfxVolume = 0.85;
+  if (turnOn && meta.settings.musicVolume <= 0.05) meta.settings.musicVolume = 0.65;
   saveMeta(meta);
   audio.updateSettings(meta.settings);
+  audio.unlock(turnOn);
   deck.applySettings(meta.settings);
   if (turnOn && game.running && !game.paused) {
     game.syncRoomMusic();
+  } else if (turnOn && !game.running) {
+    audio.setMusicContext('title');
   }
 }
 
@@ -235,6 +239,7 @@ menus = new MenuController({
     renderer.resizeToContainer();
   },
   onResumePaused: () => {
+    audio.unlock();
     game.paused = false;
     menus.hide();
     game.syncRoomMusic();
@@ -272,6 +277,9 @@ menus = new MenuController({
   onSettingsChanged: (settings) => {
     saveMeta(meta);
     audio.updateSettings(settings);
+    if (settings.sfxEnabled || settings.musicEnabled) {
+      audio.unlock();
+    }
     deck.applySettings(settings);
     if (game.running) hud.sync(game);
   },
@@ -287,18 +295,31 @@ menus = new MenuController({
     return meta;
   },
   onUiClick: () => {
-    audio.unlock();
-    audio.playUiClick();
+    audio.unlock(true);
   },
 });
 
-// Auto-pause cleanly when user switches apps or locks phone
+// Auto-pause cleanly when user switches apps or locks phone, and re-arm mobile audio on return!
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && game.running && !game.paused) {
-    input.resetAll();
-    game.saveAutoSnapshot();
-    togglePause();
+  if (document.hidden) {
+    audio.onPageBackground();
+    if (game.running && !game.paused) {
+      input.resetAll();
+      game.saveAutoSnapshot();
+      togglePause();
+    }
+  } else {
+    audio.unlock();
+    if (game.running && !game.paused) {
+      game.syncRoomMusic();
+    } else if (!game.running && meta.settings.musicEnabled) {
+      audio.setMusicContext('title');
+    }
   }
+});
+
+window.addEventListener('pageshow', () => {
+  audio.unlock();
 });
 
 // Prevent accidental iOS pinch-zoom gestures
@@ -329,15 +350,21 @@ if (incomingRival) {
   menus.showTitle(meta);
 }
 
-// Gentle Title Screen synth groove upon first tap
-window.addEventListener(
-  'pointerdown',
-  () => {
+// Persistent mobile-safe Audio Unlock (handles iOS Safari touchend/click, silent-switch bypass, and 'interrupted' recovery!)
+const ensureMobileAudioUnlocked = (): void => {
+  const wasRunning = audio.isRunning();
+  if (!wasRunning) {
     audio.unlock();
-    if (!game.running) audio.setMusicContext('title');
-  },
-  { once: true }
-);
+  }
+  if (!game.running && meta.settings.musicEnabled) {
+    audio.setMusicContext('title');
+  } else if (game.running && !game.paused && !wasRunning) {
+    game.syncRoomMusic();
+  }
+};
+for (const evt of ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown'] as const) {
+  window.addEventListener(evt, ensureMobileAudioUnlocked, { capture: true, passive: true });
+}
 
 // 60 FPS Simulation & Render Loop (RAF scheduled FIRST + try/catch so no transient error ever freezes the game!)
 let lastTime = performance.now();

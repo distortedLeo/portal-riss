@@ -71,6 +71,14 @@ export function loadMeta(): MetaSaveData {
       settings: {
         ...DEFAULT_SETTINGS,
         ...(parsed.settings ?? {}),
+        sfxVolume:
+          typeof parsed.settings?.sfxVolume === 'number' && Number.isFinite(parsed.settings.sfxVolume)
+            ? Math.max(0, Math.min(1, parsed.settings.sfxVolume))
+            : DEFAULT_SETTINGS.sfxVolume,
+        musicVolume:
+          typeof parsed.settings?.musicVolume === 'number' && Number.isFinite(parsed.settings.musicVolume)
+            ? Math.max(0, Math.min(1, parsed.settings.musicVolume))
+            : DEFAULT_SETTINGS.musicVolume,
         psychedelicMax: parsed.settings?.psychedelicMax ?? true,
       },
     };
