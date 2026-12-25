@@ -328,7 +328,7 @@ export class HudController {
     this.bossIntro.classList.toggle('andre-boss', isAndre);
     this.bossIntro.classList.toggle('armin-boss', isArmin);
     this.bossIntroTag.textContent = isAndre
-      ? 'DER ABSOLUTE ENDBOSS'
+      ? 'PEPTID- & ANABOLIKA-GOTT'
       : isArmin
         ? 'KOSMISCHER PREDIGER'
         : 'DIMENSIONS-ANOMALIE';
@@ -568,7 +568,7 @@ export class HudController {
       const kind = g5.eldenBannerKind ?? 'death';
       const fallbackText =
         kind === 'andre_win'
-          ? 'GOTT-IMPERATOR ANDRE GESTÜRZT'
+          ? 'PEPTID-GOTT ANDRE GESTÜRZT'
           : kind === 'boss_win'
             ? 'GROSSER GEGNER ERLEGT'
             : 'DU BIST VERGLITCHT';

@@ -1721,7 +1721,7 @@ export function generateFloor(
       room.bossTotalMaxHp = boss.maxHp;
       room.bossName =
         bossKind === 'boss_andre'
-          ? 'ANDRE — DER ABSOLUTE ENDBOSS'
+          ? 'ANDRE — GOTT DER PEPTIDE & ANABOLIKA'
           : bossKind === 'boss_armin'
             ? 'ARMIN — DER HIPPIE-PREDIGER'
             : ENEMY_DEFS[bossKind].name;

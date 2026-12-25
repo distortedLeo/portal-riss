@@ -3842,12 +3842,12 @@ export class GameEngine {
         break;
       case 'boss_andre':
         if (ratio <= 0.66 && e.phase === 1) {
-          this.triggerBossPhaseTransition(e, 2, 'ANDRE PHASE 2: BLITZ-KOMBO!!', '#ff2e63');
-          this.addSpeechBubble(e.x, e.y - 38, pickRandom(ANDRE_PHASE2_QUOTES), false, 'andre');
+          this.triggerBossPhaseTransition(e, 2, 'ANDRE PHASE 2: ANABOLIKA-PUMP!!', '#ff5a1f');
+          this.addSpeechBubble(e.x, e.y - 46, pickRandom(ANDRE_PHASE2_QUOTES), false, 'andre');
           this.audio.playAndreRoar();
         } else if (ratio <= 0.33 && e.phase === 2) {
-          this.triggerBossPhaseTransition(e, 3, 'PHASE 3: EGO-TOD-IMPERATOR!!', '#ffe03d');
-          this.addSpeechBubble(e.x, e.y - 40, pickRandom(ANDRE_PHASE3_QUOTES), false, 'andre');
+          this.triggerBossPhaseTransition(e, 3, 'PHASE 3: TRENBOLON-OVERDRIVE!!', '#ffe03d');
+          this.addSpeechBubble(e.x, e.y - 48, pickRandom(ANDRE_PHASE3_QUOTES), false, 'andre');
           this.audio.playAndreRoar();
           if (this.room.enemies.length < 3) {
             const s1 = this.findSafeFloorPos(e.x - 56, e.y + 32, 13, false);
@@ -4523,7 +4523,7 @@ export class GameEngine {
       }
 
       case 'boss_andre': {
-        // === FINAL BOSS ANDRE („GOTT-IMPERATOR DES [ZENSIERT] · FSK 99“) ===
+        // === FINAL BOSS ANDRE („GOTT DER PEPTIDE & ANABOLIKA · FSK 99“) ===
         // Fast aggressive hover strafing that escalates per phase
         const hoverMult = e.phase === 3 ? 1.48 : e.phase === 2 ? 1.26 : 1.05;
         const strafeFreq = e.phase === 3 ? 2.9 : e.phase === 2 ? 2.35 : 1.85;
@@ -4532,14 +4532,21 @@ export class GameEngine {
 
         if (e.attackCooldown <= 0) {
           const slamRoll = this.rng.next();
-          const wantSlam = (dist <= 220 && slamRoll < 0.28) || (dist > 220 && slamRoll < 0.14);
+          // Hauptwaffe: sein mächtiges [ZENSIERT]-Glied bleibt die Signature-Hauptattacke in allen 3 Phasen!
+          const wantSlam = (dist <= 245 && slamRoll < 0.42) || (dist > 245 && slamRoll < 0.24);
           if (wantSlam) {
             e.comboStep = 0;
             e.telegraphType = 'andre_slam';
             e.slamAngle = ang;
             e.telegraphTimer = e.phase === 3 ? 0.56 : 0.6;
-            this.addFloatingText(e.x, e.y - 44, pickRandom(ANDRE_SLAM_QUOTES), '#ffe03d', 1.38);
-            this.addSpeechBubble(e.x, e.y - 38, e.phase === 3 ? 'OVER-MEGA [ZENSIERT]!!' : 'FSK 99 — AUS DEM WEG!!', false, 'andre');
+            this.addFloatingText(e.x, e.y - 48, pickRandom(ANDRE_SLAM_QUOTES), '#ffe03d', 1.38);
+            this.addSpeechBubble(
+              e.x,
+              e.y - 48,
+              e.phase === 3 ? 'TREN-OVER-MEGA [ZENSIERT]!!' : 'ANABOLIKA-[ZENSIERT] — AUS DEM WEG!!',
+              false,
+              'andre'
+            );
           } else {
             const r = this.rng.next();
             if (e.phase === 3) {
@@ -4837,31 +4844,31 @@ export class GameEngine {
           }
         }
       } else if (e.kind === 'boss_andre') {
-        // ANDRE dual-cannon signature: Phase 1 (7-shot fan + 10-arm spiral), Phase 2 (7-shot + 12-arm), Phase 3 (16-arm counter-rotating golden-rainbow bullet-hell!)
+        // ANDRE Peptide-Syringe Dual-Cannon: fiery anabolic-orange (#ff5a1f) + peptide-lime + crimson-gold!
         const spin = this.time * 2.7;
         if (e.phase === 1) {
           for (let i = -3; i <= 3; i++) {
-            this.spawnEnemyBullet(e.x, e.y, ang + i * 0.14, 202, 6, i === 0 ? '#ffe03d' : '#ff2e63', { damage: 2 });
+            this.spawnEnemyBullet(e.x, e.y, ang + i * 0.14, 202, 6, i === 0 ? '#ffe03d' : i % 2 === 0 ? '#ff5a1f' : '#ff2e63', { damage: 2 });
           }
           for (let i = 0; i < 10; i++) {
-            this.spawnEnemyBullet(e.x, e.y, spin + (i * Math.PI * 2) / 10, 144, 5.5, '#ff47d1', { damage: 2 });
+            this.spawnEnemyBullet(e.x, e.y, spin + (i * Math.PI * 2) / 10, 144, 5.5, i % 2 === 0 ? '#7aff3d' : '#ff5a1f', { damage: 2 });
           }
         } else if (e.phase === 2) {
           for (let i = -3; i <= 3; i++) {
-            this.spawnEnemyBullet(e.x, e.y, ang + i * 0.14, 214, 6, i % 2 === 0 ? '#ffe03d' : '#ff2e63', { damage: 2 });
+            this.spawnEnemyBullet(e.x, e.y, ang + i * 0.14, 214, 6, i % 2 === 0 ? '#ff5a1f' : '#ffe03d', { damage: 2 });
           }
           for (let i = 0; i < 12; i++) {
-            this.spawnEnemyBullet(e.x, e.y, spin + (i * Math.PI * 2) / 12, 154, 5.5, '#ff47d1', { damage: 2 });
+            this.spawnEnemyBullet(e.x, e.y, spin + (i * Math.PI * 2) / 12, 154, 5.5, i % 2 === 0 ? '#ff2e63' : '#7aff3d', { damage: 2 });
           }
         } else {
-          // Phase 3: 16-arm counter-rotating golden-rainbow bullet-hell!
-          const rb = ['#ff2e63', '#ffe03d', '#ff47d1', '#3ad7f2'];
+          // Phase 3: 16-arm counter-rotating Trenbolon-rainbow bullet-hell!
+          const rb = ['#ff5a1f', '#ffe03d', '#ff2e63', '#7aff3d'];
           for (let i = 0; i < 16; i++) {
             this.spawnEnemyBullet(e.x, e.y, spin + (i * Math.PI * 2) / 16, 166, 6, rb[i % rb.length], {
               visualStyle: 'rainbow',
               damage: 2,
             });
-            this.spawnEnemyBullet(e.x, e.y, -spin + (i * Math.PI * 2) / 16 + 0.2, 130, 5.5, '#ffe03d', { damage: 2 });
+            this.spawnEnemyBullet(e.x, e.y, -spin + (i * Math.PI * 2) / 16 + 0.2, 130, 5.5, '#ff5a1f', { damage: 2 });
           }
         }
       }
@@ -6158,7 +6165,7 @@ export class GameEngine {
       const isArmin = e.kind === 'boss_armin';
       this.eldenBannerKind = isAndre ? 'andre_win' : 'boss_win';
       this.eldenBannerText = isAndre
-        ? 'GOTT-IMPERATOR ANDRE GESTÜRZT!'
+        ? 'PEPTID-GOTT ANDRE GESTÜRZT!'
         : isArmin
           ? 'ARMIN ERLEUCHTET! ☮'
           : 'GROSSER GEGNER ERLEGT';
@@ -6170,7 +6177,7 @@ export class GameEngine {
       this.checkRivalBeaten();
       this.dyingBoss = { entity: e, timer: isAndre ? 2.0 : isArmin ? 1.55 : 1.35, nextPop: isAndre ? 0.08 : 0.05 };
       if (isAndre) {
-        this.addSpeechBubble(e.x, e.y - 36, 'NEIIIIN!! MEINE ZEITLINIE!!', false, 'andre');
+        this.addSpeechBubble(e.x, e.y - 46, 'NEIIIIN!! MEINE GAINS UND MEIN [ZENSIERT]!!', false, 'andre');
         this.audio.playAndreRoar();
       } else if (isArmin) {
         this.addSpeechBubble(e.x, e.y - 40, pickRandom(ARMIN_DEATH_QUOTES), false, 'armin');
@@ -8399,7 +8406,7 @@ export class GameEngine {
         const isAndre = bKind === 'boss_andre';
         const isArmin = bKind === 'boss_armin';
         const bName = isAndre
-          ? 'ANDRE — DER ABSOLUTE ENDBOSS'
+          ? 'ANDRE — GOTT DER PEPTIDE & ANABOLIKA'
           : isArmin
             ? 'ARMIN — DER HIPPIE-PREDIGER'
             : ENEMY_DEFS[bKind].name;
@@ -8559,7 +8566,7 @@ export class GameEngine {
       } else {
         this.callbacks.onToast({
           title: 'STUFE 3/3 · ELDEN-RING-HÄRTE!',
-          subtitle: `DIMENSION ${this.floor.code} · 45 % Champions, 1❤-Treffer & GOTT-IMPERATOR ANDRE!`,
+          subtitle: `DIMENSION ${this.floor.code} · 45 % Champions, 1❤-Treffer & PEPTID-GOTT ANDRE!`,
           quote: pickRandom(ANDRE_RADIO_DIM3),
           duration: 3.8,
         });

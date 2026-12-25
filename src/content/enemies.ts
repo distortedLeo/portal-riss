@@ -428,10 +428,10 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   boss_andre: {
     kind: 'boss_andre',
     name: 'ANDRE',
-    title: 'GOTT-IMPERATOR DES [ZENSIERT] · FSK 99',
-    desc: 'DER ABSOLUTE ELDEN-ENDBOSS DES MULTIVERSUMS! 3 tödliche Chaos-Phasen: Doppel-Spiralen, 4 Wand-Portale, 8-Wege-Stern-Laser, Blitz-Dash, Klon-Armee & sein legendärer [ZENSIERT]-Balken-Mega-Slam!',
+    title: 'GOTT DER PEPTIDE & ANABOLIKA · FSK 99',
+    desc: 'DER ABSOLUTE ENDBOSS DES MULTIVERSUMS! Vollgepumpt mit Trenbolon, BPC-157 & 1000µg-Peptiden — orange Spritze zwischen den Zähnen, tätowierte Stier-Brust & als Hauptwaffe sein mächtiges [ZENSIERT]-Glied im FSK-99-Mega-Slam!',
     teaserDesc:
-      'Gefahrenstufe: ELDEN-GOTT · Spezialwaffe: [ZENSIERT] (FSK 99) · Alle bisherigen Forscher wurden in 3 Sekunden wegpariert. Besiege ihn in Dimension ANDRE-01 für die unzensierte Akte!',
+      'Gefahrenstufe: PEPTID-GOTT · Hauptwaffe: MÄCHTIGES [ZENSIERT] (FSK 99) · Beißt auf die Peptid-Spritze, pumpt pure Anabolika & zerschmettert Dimension ANDRE-01 mit seinem legendären [ZENSIERT]-Mega-Slam!',
     hp: 1680,
     speed: 108,
     radius: 31,

@@ -600,23 +600,36 @@ export function enemyPortraitSvg(kind: EnemyKind, size = 34): string {
   }
   if (kind === 'boss_andre') {
     return `<svg ${s}>
-      <polygon points="18,1 21,6.5 27,3.2 26.8,9.4 33,9.6 30,15 35,18 30,21 33,26.4 26.8,26.6 27,32.8 21,29.5 18,35 15,29.5 9,32.8 9.2,26.6 3,26.4 6,21 1,18 6,15 3,9.6 9.2,9.4 9,3.2 15,6.5" fill="#d9164d" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>
-      <polygon points="18,4 20.6,9 26,6.6 25.2,12 30.6,12.8 27.4,17 31.6,20 26.6,21.8 28.4,27 23,25.8 21.8,31.2 18,27.8 14.2,31.2 13,25.8 7.6,27 9.4,21.8 4.4,20 8.6,17 5.4,12.8 10.8,12 10,6.6 15.4,9" fill="#ffe03d"/>
-      <circle cx="18" cy="19.5" r="11.5" fill="#29071a" stroke="${INK}" stroke-width="1.6"/>
-      <path d="M9 32.5L7.5 25.5l5.5 3h10l5.5-3-1.5 7z" fill="#180d22" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>
-      <polygon points="14.5,29 18,33.2 21.5,29" fill="#ff2e63" stroke="#ffe03d" stroke-width="1"/>
-      <polygon points="18,7.5 22,12.5 30,8.5 27.2,15.5 34.2,17.2 28.2,21.2 30.8,25 5.2,25 7.8,21.2 1.8,17.2 8.8,15.5 6,8.5 14,12.5" fill="#1a1029" stroke="${INK}" stroke-width="1.9" stroke-linejoin="round"/>
-      <ellipse cx="18" cy="22" rx="9" ry="9.2" fill="#f7cfa9" stroke="${INK}" stroke-width="2"/>
-      <polygon points="6.8,16.8 17.6,19.2 16.2,23.2 8.2,21.8" fill="#ff2e63" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>
-      <polygon points="29.4,15.8 18.4,19.2 19.8,23.2 28,21.4" fill="#3ad7f2" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>
-      <path d="M17.2 19.8h1.6" stroke="${INK}" stroke-width="1.8"/>
-      <path d="M9.6 18.2l3.4 3.4M12.5 18.5l1.8 1.8M21.4 18.8l3.2 3.2M24.6 17.6l1.7 1.7" stroke="#ffffff" stroke-width="1.45" stroke-linecap="round"/>
-      <path d="M12.5 26.2q5.6 4.4 11.2-0.6q-5.2 1.1-11.2 0.6z" fill="#ffffff" stroke="${INK}" stroke-width="1.65" stroke-linejoin="round"/>
-      <g transform="translate(19.2,8.4) rotate(9)">
-        <path d="M-8.8 4.6L-10.8-4.2L-4.4 0.6L0-6.6L4.4 0.6L10.8-4.2L8.8 4.6Z" fill="#ffe03d" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>
-        <circle cx="0" cy="1.8" r="1.6" fill="#ff2e63"/>
-        <circle cx="-5.2" cy="2.1" r="1.05" fill="#3ad7f2"/>
-        <circle cx="5.2" cy="2.1" r="1.05" fill="#3ad7f2"/>
+      <polygon points="18,0.8 20.8,6.2 26.8,2.8 26.6,9 33,9.2 29.8,14.8 35,18 29.8,21.2 33,26.8 26.6,27 26.8,33.2 20.8,29.8 18,35.2 15.2,29.8 9.2,33.2 9.4,27 3,26.8 6.2,21.2 1,18 6.2,14.8 3,9.2 9.4,9 9.2,2.8 15.2,6.2" fill="#d9164d" stroke="${INK}" stroke-width="1.35" stroke-linejoin="round"/>
+      <polygon points="18,3.6 20.5,8.6 25.8,6.2 25,11.6 30.4,12.4 27.4,16.8 31.6,19.8 26.6,21.6 28.4,26.8 23,25.6 21.8,31 18,27.6 14.2,31 13,25.6 7.6,26.8 9.4,21.6 4.4,19.8 8.6,16.8 5.6,12.4 11,11.6 10.2,6.2 15.5,8.6" fill="#ff7326" opacity="0.88"/>
+      <path d="M4.2 34.6c1.2-6.4 5.8-8.8 13.8-8.8s12.6 2.4 13.8 8.8z" fill="#e4ad8a" stroke="${INK}" stroke-width="1.75" stroke-linejoin="round"/>
+      <path d="M7.8 32.5q3.8-3.4 7.4-.6M28.2 32.5q-3.8-3.4-7.4-.6" fill="none" stroke="#474952" stroke-width="1.75" stroke-linecap="round"/>
+      <path d="M16.2 31.4l1.8 1.6 1.8-1.6" fill="none" stroke="#4d3222" stroke-width="1" stroke-linecap="round"/>
+      <path d="M9.8 13.2C9.5 7.4 13.6 5.2 18 5.4c3.4.2 6.6 1.4 7.8 4.8l2.2-3.2-.4 4.8c.5 1.2.4 2.4-.2 3.2H8.6c-.5-.8-.2-1.4 1.2-1.8z" fill="#7c756b" stroke="${INK}" stroke-width="1.55" stroke-linejoin="round"/>
+      <path d="M12.2 8.2l3.4 1.2M19.2 7.4l4.2 1.2M24 8.8l2.2-2.2" stroke="#ccc6ba" stroke-width="1.05" stroke-linecap="round"/>
+      <ellipse cx="18" cy="16.4" rx="8.6" ry="9" fill="#e4ad8a" stroke="${INK}" stroke-width="1.65"/>
+      <path d="M9.8 12.2c1.6-3.4 5.2-4 8.2-3.9 3.1.1 6.6.8 8.2 3.9-3.2-1.8-13.2-1.8-16.4 0z" fill="#7e776c"/>
+      <path d="M9.6 17.6C8.3 22.8 11 28.6 18 29.2c7-.6 9.7-6.4 8.4-11.6-2.1 2-4.1 1.2-8.4 1-4.3.2-6.3 1-8.4-1z" fill="#2a1d16" stroke="${INK}" stroke-width="1.65" stroke-linejoin="round"/>
+      <path d="M12.6 25.6q1.5 1.2 2.8.2M20.8 26.2q1.7.7 2.6-.7M16.6 27.5q1.4.7 2.8 0" fill="none" stroke="#c0b8ac" stroke-width="0.85" stroke-linecap="round"/>
+      <path d="M10.8 13q2.4-1.3 4.8-.2M20.4 12.8q2.4-1.1 4.8.2" fill="none" stroke="#241a15" stroke-width="1.45" stroke-linecap="round"/>
+      <ellipse cx="13.7" cy="15.8" rx="2.75" ry="2.45" fill="#ffffff" stroke="${INK}" stroke-width="0.95"/>
+      <ellipse cx="22.3" cy="15.8" rx="2.75" ry="2.45" fill="#ffffff" stroke="${INK}" stroke-width="0.95"/>
+      <circle cx="13.8" cy="15.9" r="1.15" fill="#241b16"/>
+      <circle cx="22.2" cy="15.9" r="1.15" fill="#241b16"/>
+      <circle cx="13.3" cy="15.4" r="0.45" fill="#ffffff"/>
+      <circle cx="21.7" cy="15.4" r="0.45" fill="#ffffff"/>
+      <rect x="13.8" y="20.4" width="8.4" height="3.6" rx="1.5" fill="#2f1012" stroke="${INK}" stroke-width="0.9"/>
+      <rect x="14.5" y="20.9" width="7" height="1.25" fill="#ffffff"/>
+      <rect x="14.7" y="22.5" width="6.6" height="1.05" fill="#ffffff"/>
+      <rect x="16.7" y="19.6" width="2.6" height="4.2" rx="0.7" fill="#ff5a1f" stroke="${INK}" stroke-width="0.7"/>
+      <rect x="16.6" y="13.6" width="2.8" height="6.2" rx="0.6" fill="#d4f5ff" stroke="${INK}" stroke-width="0.7"/>
+      <path d="M17.1 15.5h1.2M17.1 17.2h1.2M17.1 18.8h1.2" stroke="#26333a" stroke-width="0.6"/>
+      <rect x="14.4" y="12.7" width="7.2" height="1.65" rx="0.8" fill="#ffffff" stroke="${INK}" stroke-width="0.7"/>
+      <rect x="17.3" y="9.4" width="1.4" height="3.4" fill="#ffffff" stroke="${INK}" stroke-width="0.65"/>
+      <ellipse cx="18" cy="9.1" rx="2.1" ry="1" fill="#ffffff" stroke="${INK}" stroke-width="0.7"/>
+      <g transform="translate(18.5,4.3) rotate(7)">
+        <path d="M-5.8 2.8L-7-2.2L-2.8 0.4L0-3.8L2.8 0.4L7-2.2L5.8 2.8Z" fill="#ffe03d" stroke="${INK}" stroke-width="1.25" stroke-linejoin="round"/>
+        <circle cx="0" cy="1" r="1.05" fill="#ff5a1f"/>
       </g>
     </svg>`;
   }

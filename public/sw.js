@@ -1,4 +1,4 @@
-const CACHE_NAME = 'portal-riss-v5.4';
+const CACHE_NAME = 'portal-riss-v5.5';
 const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {

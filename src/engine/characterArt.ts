@@ -4791,34 +4791,35 @@ function drawBossAndre(
   flash: boolean,
   w: number
 ): void {
-  // === ANDRE — GOTT-IMPERATOR DES [ZENSIERT] · FSK 99 (FULL-BODY ELDEN-RING GOD-EMPEROR!) ===
+  // === ANDRE — GOTT DER PEPTIDE & ANABOLIKA · FSK 99 (PHOTO-ACCURATE BODYBUILDER GOD-BOSS!) ===
   const r = posR(Math.max(26, e.radius));
-  const hover = Math.sin(time * 5.2) * 3.5;
+  const hover = Math.sin(time * 5.2) * 3.2;
   const p2 = e.phase >= 2;
   const p3 = e.phase >= 3;
   const hue = (time * 260) % 360;
+  const pump = 1 + Math.sin(time * (p3 ? 14 : 7.5)) * (p3 ? 0.045 : 0.025);
 
   ctx.save();
 
-  // 1. Pulsing Crimson-Gold-Rainbow Cosmic Aura behind ANDRE!
-  const auraR = posR(r + (p3 ? 19 : p2 ? 14 : 9) + Math.sin(time * (p3 ? 18 : 10)) * 3.8);
+  // 1. Pulsing Anabolic Orange-Crimson-Gold Aura behind ANDRE!
+  const auraR = posR(r + (p3 ? 20 : p2 ? 15 : 10) + Math.sin(time * (p3 ? 18 : 10)) * 3.8);
   ctx.fillStyle = p3
-    ? `hsla(${hue}, 96%, 60%, 0.26)`
+    ? `hsla(${hue}, 96%, 58%, 0.28)`
     : p2
-      ? 'rgba(255, 224, 61, 0.24)'
+      ? 'rgba(255, 118, 36, 0.25)'
       : 'rgba(255, 46, 99, 0.22)';
   ctx.beginPath();
   ctx.arc(0, hover, auraR, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = p3 ? `hsl(${(hue + 60) % 360}, 96%, 62%)` : p2 ? '#ffe03d' : '#ff2e63';
-  ctx.lineWidth = p3 ? 3.4 : 2.4;
+  ctx.strokeStyle = p3 ? `hsl(${(hue + 40) % 360}, 96%, 62%)` : p2 ? '#ff6a1f' : '#ff2e63';
+  ctx.lineWidth = p3 ? 3.4 : 2.5;
   ctx.beginPath();
   ctx.arc(0, hover, posR(auraR - 3), 0, Math.PI * 2);
   ctx.stroke();
 
-  // Phase 2/3 Crackling Chaos Lightning Bolts!
+  // Phase 2/3 Crackling Anabolic-Trenbolon Lightning Bolts!
   if (p2) {
-    ctx.strokeStyle = p3 ? '#ffe03d' : '#ff47d1';
+    ctx.strokeStyle = p3 ? '#ffe03d' : '#ff6a1f';
     ctx.lineWidth = 2.5;
     const bolts = p3 ? 6 : 3;
     for (let b = 0; b < bolts; b++) {
@@ -4837,47 +4838,60 @@ function drawBossAndre(
     }
   }
 
-  // 2. Two Orbiting Floating Portal-Cannons!
-  const orbitSpd = p3 ? 4.2 : p2 ? 3.2 : 2.2;
-  for (let c = 0; c < 2; c++) {
-    const oa = time * orbitSpd + c * Math.PI;
-    const cx = Math.cos(oa) * (r + 19);
-    const cy = hover + Math.sin(oa) * (r + 14);
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(e.facing);
-    ctx.fillStyle = flash ? '#ffffff' : '#23162b';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.roundRect(-8.5, -5.5, 17, 11, 4);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = c === 0 ? '#ff2e63' : '#ffe03d';
-    ctx.beginPath();
-    ctx.arc(6.8, 0, 3.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+  // 2. Orbiting Glowing Peptide Syringes & Anabolic TREN Vials!
+  const orbitSpd = p3 ? 4.2 : p2 ? 3.1 : 2.1;
+  for (let c = 0; c < 3; c++) {
+    const oa = time * orbitSpd + (c * Math.PI * 2) / 3;
+    const cx = Math.cos(oa) * (r + 21);
+    const cy = hover + Math.sin(oa) * (r + 15);
+    if (c < 2) {
+      drawMiniSyringe(
+        ctx,
+        cx,
+        cy,
+        e.facing + (c === 0 ? 0.18 : -0.18),
+        c === 0 ? '#ff5a1f' : p3 ? '#ffe03d' : '#7aff3d',
+        0.92
+      );
+    } else if (!flash) {
+      // Glowing Peptide Vial (BPC-157 / TREN-500)
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(Math.sin(time * 6) * 0.25);
+      ctx.fillStyle = '#e7f4ff';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.roundRect(-5.5, -7, 11, 14, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = p3 ? '#ff2e63' : '#ff6a1f';
+      ctx.fillRect(-4, -1, 8, 6.5);
+      ctx.fillStyle = '#ffe03d';
+      ctx.fillRect(-4.2, -9.5, 8.4, 3);
+      ctx.strokeRect(-4.2, -9.5, 8.4, 3);
+      ctx.restore();
+    }
   }
 
   ctx.translate(0, hover);
+  ctx.scale(pump, 2 - pump);
 
-  // 3. BILLOWING ROYAL CRIMSON-GOLD EMPEROR CAPE!
+  // 3. BILLOWING CRIMSON-GOLD PEPTIDE-GOD CAPE behind his massive bare shoulders!
   const capeWave = Math.sin(time * 6.5) * 6;
   ctx.fillStyle = flash ? '#ffffff' : '#9c0c30';
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3.0;
   ctx.beginPath();
-  ctx.moveTo(-22, -4);
-  ctx.quadraticCurveTo(-39, 14 + capeWave * 0.4, -34, 34 + capeWave * 0.5);
+  ctx.moveTo(-24, -4);
+  ctx.quadraticCurveTo(-40, 14 + capeWave * 0.4, -35, 34 + capeWave * 0.5);
   ctx.quadraticCurveTo(-12, 26, 0, 36 - capeWave * 0.4);
-  ctx.quadraticCurveTo(12, 26, 34, 34 - capeWave * 0.5);
-  ctx.quadraticCurveTo(39, 14 - capeWave * 0.4, 22, -4);
+  ctx.quadraticCurveTo(12, 26, 35, 34 - capeWave * 0.5);
+  ctx.quadraticCurveTo(40, 14 - capeWave * 0.4, 24, -4);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
   if (!flash) {
-    // Gold royal cape trim
     ctx.strokeStyle = '#ffe03d';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
@@ -4886,237 +4900,345 @@ function drawBossAndre(
     ctx.stroke();
   }
 
-  // 4. ARTICULATED ARMORED HOVER-BOOTS & MUSCULAR LEGS KICKING IN MID-AIR!
+  // 4. MUSCULAR LEGS + GOLD-TRIMMED HOVER BOOTS!
   const kick = Math.sin(time * 6.2) * 3.5;
-  drawInkLimb(ctx, -7, 16, -12, 23, -11, 30 + kick * 0.5, 6.2, flash ? '#ffffff' : '#1b1026', 2.8);
-  drawInkLimb(ctx, 7, 16, 12, 23, 11, 28 - kick * 0.5, 6.2, flash ? '#ffffff' : '#1b1026', 2.8);
-  drawBoot(ctx, -11.5, 31.5 + kick * 0.5, 6.8, 3.6, flash ? '#ffffff' : '#ff2e63', '#ffe03d');
-  drawBoot(ctx, 11.5, 29.5 - kick * 0.5, 6.8, 3.6, flash ? '#ffffff' : '#ff2e63', '#ffe03d');
+  drawInkLimb(ctx, -8, 17, -13, 24, -12, 31 + kick * 0.5, 6.8, flash ? '#ffffff' : '#1b1026', 2.8);
+  drawInkLimb(ctx, 8, 17, 13, 24, 12, 29 - kick * 0.5, 6.8, flash ? '#ffffff' : '#1b1026', 2.8);
+  drawBoot(ctx, -12.5, 32 + kick * 0.5, 7.0, 3.6, flash ? '#ffffff' : '#ff2e63', '#ffe03d');
+  drawBoot(ctx, 12.5, 30 - kick * 0.5, 7.0, 3.6, flash ? '#ffffff' : '#ff2e63', '#ffe03d');
   if (!flash) {
-    // Golden hover-boot jets!
     const jet = 5.5 + Math.sin(time * 32) * 2;
-    ctx.fillStyle = '#ffe03d';
+    ctx.fillStyle = '#ff6a1f';
     ctx.beginPath();
-    ctx.moveTo(-14, 34.5 + kick * 0.5);
-    ctx.lineTo(-11.5, 34.5 + kick * 0.5 + jet);
-    ctx.lineTo(-9, 34.5 + kick * 0.5);
-    ctx.moveTo(9, 32.5 - kick * 0.5);
-    ctx.lineTo(11.5, 32.5 - kick * 0.5 + jet);
-    ctx.lineTo(14, 32.5 - kick * 0.5);
+    ctx.moveTo(-15, 35 + kick * 0.5);
+    ctx.lineTo(-12.5, 35 + kick * 0.5 + jet);
+    ctx.lineTo(-10, 35 + kick * 0.5);
+    ctx.moveTo(10, 33 - kick * 0.5);
+    ctx.lineTo(12.5, 33 - kick * 0.5 + jet);
+    ctx.lineTo(15, 33 - kick * 0.5);
     ctx.fill();
   }
 
-  // 5. MUSCULAR ARMORED COSMIC-EMPEROR TORSO + POPPED COLLAR + ENERGY ABS!
-  ctx.fillStyle = flash ? '#ffffff' : '#1b1026';
+  // 5. MASSIVE SHIRTLESS JACKED BODYBUILDER TORSO WITH CHEST TATTOOS & HAIR (from Andre's photo!)
+  const skin = flash ? '#ffffff' : '#e2aa86';
+  const skinShade = '#b87a58';
+  ctx.fillStyle = skin;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3.0;
   ctx.beginPath();
-  ctx.moveTo(-25, -4);
-  ctx.lineTo(-30, -14);
-  ctx.lineTo(-14, -6);
-  ctx.lineTo(14, -6);
-  ctx.lineTo(30, -14);
-  ctx.lineTo(25, -4);
-  ctx.lineTo(16, 18);
-  ctx.lineTo(-16, 18);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Spiked golden cosmic pauldrons
-  ctx.fillStyle = flash ? '#ffffff' : '#ffe03d';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.moveTo(-18, -5);
-  ctx.lineTo(-32, -8);
-  ctx.lineTo(-24, 3);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(18, -5);
-  ctx.lineTo(32, -8);
-  ctx.lineTo(24, 3);
+  ctx.moveTo(-27, -2);
+  ctx.quadraticCurveTo(-24, -10, -11, -11);
+  ctx.lineTo(11, -11);
+  ctx.quadraticCurveTo(24, -10, 27, -2);
+  ctx.lineTo(17, 19);
+  ctx.lineTo(-17, 19);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
   if (!flash) {
-    // Glowing Gold V-Chest Emblem & Pulsing Energy Abs/Ribs!
-    ctx.fillStyle = '#ff2e63';
+    // Bulging Pec Contours & Ripped 6-Pack Abs!
+    ctx.strokeStyle = skinShade;
+    ctx.lineWidth = 2.0;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-11, 1);
-    ctx.lineTo(0, 11);
-    ctx.lineTo(11, 1);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#ffe03d';
-    ctx.lineWidth = 2.1;
+    ctx.moveTo(-20, 4);
+    ctx.quadraticCurveTo(-10, 9.5, -1.5, 5.5);
+    ctx.moveTo(20, 4);
+    ctx.quadraticCurveTo(10, 9.5, 1.5, 5.5);
+    ctx.moveTo(0, 5.5);
+    ctx.lineTo(0, 15.5);
+    ctx.moveTo(-8, 11.5);
+    ctx.lineTo(8, 11.5);
     ctx.stroke();
 
-    // Pulsing energy abs & gold emperor belt!
-    ctx.fillStyle = p3 ? '#ffe03d' : '#ff47d1';
-    ctx.fillRect(-5, 11.5, 4, 3.2);
-    ctx.fillRect(1, 11.5, 4, 3.2);
+    // UNMISTAKABLE SYMMETRICAL DARK-GRAY CHEST TATTOOS curving across both pecs (like the photo!)
+    ctx.strokeStyle = 'rgba(46, 48, 54, 0.72)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    // Left pec swirling wing/scroll tattoo
+    ctx.moveTo(-21, -2);
+    ctx.quadraticCurveTo(-13, -6, -6, 1.5);
+    ctx.quadraticCurveTo(-12, 6, -18, 2.5);
+    // Right pec swirling wing/scroll tattoo
+    ctx.moveTo(21, -2);
+    ctx.quadraticCurveTo(13, -6, 6, 1.5);
+    ctx.quadraticCurveTo(12, 6, 18, 2.5);
+    ctx.stroke();
+
+    // Subtle masculine chest hair strokes between the pecs!
+    ctx.strokeStyle = 'rgba(56, 38, 28, 0.58)';
+    ctx.lineWidth = 1.25;
+    for (const [hx, hy] of [
+      [-4, 1],
+      [0, 2.5],
+      [4, 1],
+      [-2.5, 5.5],
+      [2.5, 5.5],
+      [0, 8.5],
+    ]) {
+      ctx.beginPath();
+      ctx.moveTo(hx - 1.5, hy);
+      ctx.quadraticCurveTo(hx, hy + 1.8, hx + 1.5, hy);
+      ctx.stroke();
+    }
+
+    // Pulsing Anabolic Veins on Chest/Shoulders in Phase 2/3!
+    if (p2) {
+      ctx.strokeStyle = p3 ? '#ff2e63' : '#ff6a1f';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-22, -4);
+      ctx.lineTo(-17, 1);
+      ctx.moveTo(22, -4);
+      ctx.lineTo(17, 1);
+      ctx.stroke();
+    }
+
+    // Gold Peptide-Champion Belt + Crimson Buckle!
     ctx.fillStyle = '#ffe03d';
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.6;
-    ctx.fillRect(-15, 15.5, 30, 3.6);
-    ctx.strokeRect(-15, 15.5, 30, 3.6);
+    ctx.lineWidth = 1.9;
+    ctx.fillRect(-17, 15.2, 34, 4.4);
+    ctx.strokeRect(-17, 15.2, 34, 4.4);
+    ctx.fillStyle = '#ff2e63';
+    ctx.beginPath();
+    ctx.roundRect(-5.5, 14.5, 11, 5.8, 2);
+    ctx.fill();
+    ctx.stroke();
   }
 
-  // 6. TWO MASSIVE MUSCULAR ARMS CRACKLING WITH POWER!
+  // 6. TWO GIGANTIC PUMPED BARE MUSCULAR ARMS (flexing / winding up his mighty [ZENSIERT]-Slam!)
   const armFlex = Math.sin(time * (p3 ? 12 : 6)) * 3.5;
-  const slamPose = (e.slamSweepTimer ?? 0) > 0 || e.telegraphType === 'andre_slam' ? -6 : 0;
-  const fistCol = flash ? '#ffffff' : '#ffd8b0';
-  drawInkLimb(ctx, -22, 0, -34, 4 + slamPose, -31, 13 + armFlex + slamPose, 7.6, '#23162b', 3.0);
-  drawInkLimb(ctx, 22, 0, 34, 4 + slamPose, 31, 13 - armFlex + slamPose, 7.6, '#23162b', 3.0);
-  // Crackling power fists!
-  for (const [fx, fy] of [[-31, 13 + armFlex + slamPose], [31, 13 - armFlex + slamPose]]) {
+  const slamPose = (e.slamSweepTimer ?? 0) > 0 || e.telegraphType === 'andre_slam' ? -8 : 0;
+  drawInkLimb(ctx, -25, -1, -38, 3 + slamPose, -33, 13 + armFlex + slamPose, 9.6, skin, 3.0);
+  drawInkLimb(ctx, 25, -1, 38, 3 + slamPose, 33, 13 - armFlex + slamPose, 9.6, skin, 3.0);
+  for (const [fx, fy, side] of [
+    [-33, 13 + armFlex + slamPose, -1],
+    [33, 13 - armFlex + slamPose, 1],
+  ] as const) {
     if (!flash) {
-      ctx.fillStyle = p3 ? 'rgba(255,224,61,0.52)' : 'rgba(255,46,99,0.45)';
+      // Glowing Anabolic Power Fist Aura + bicep vein
+      ctx.fillStyle = p3 ? 'rgba(255,224,61,0.52)' : 'rgba(255,90,31,0.45)';
       ctx.beginPath();
-      ctx.arc(fx, fy, posR(9.2 + Math.sin(time * 20) * 1.5), 0, Math.PI * 2);
+      ctx.arc(fx, fy, posR(9.5 + Math.sin(time * 20) * 1.5), 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(130, 56, 42, 0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(side * 28, 1 + slamPose * 0.5);
+      ctx.lineTo(side * 34, 6 + slamPose * 0.6);
+      ctx.stroke();
     }
-    ctx.fillStyle = fistCol;
+    ctx.fillStyle = skin;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.arc(fx, fy, 6.0, 0, Math.PI * 2);
+    ctx.arc(fx, fy, 6.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
 
-  // 7. Spiky Anime-Cartoon Villain Hair!
-  ctx.fillStyle = flash ? '#ffffff' : '#1f1533';
+  // 7. ANDRE'S UNMISTAKABLE HEAD FROM THE PHOTO!
+  // Short messy tousled salt-and-pepper / ash-brown hair (with wild tuft on top-right!)
+  ctx.fillStyle = flash ? '#ffffff' : '#6f695f';
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 3.0;
+  ctx.lineWidth = 2.8;
   ctx.beginPath();
-  ctx.moveTo(-21, -13);
-  ctx.lineTo(-30, -31);
-  ctx.lineTo(-14, -24);
-  ctx.lineTo(-16, -41);
-  ctx.lineTo(-3, -28);
-  ctx.lineTo(4, -43);
-  ctx.lineTo(12, -27);
-  ctx.lineTo(26, -37);
-  ctx.lineTo(20, -21);
-  ctx.lineTo(30, -23);
-  ctx.lineTo(21, -11);
+  ctx.moveTo(-18, -16);
+  ctx.quadraticCurveTo(-20, -29, -11, -33);
+  ctx.lineTo(-10, -37);
+  ctx.lineTo(-4, -34);
+  ctx.quadraticCurveTo(3, -36, 9, -34);
+  ctx.lineTo(15, -40); // Iconic wild messy hair spike on top-right!
+  ctx.lineTo(15.5, -32);
+  ctx.quadraticCurveTo(21, -28, 18.5, -16);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // 8. Boss Head (Cartoon Oval)
-  ctx.fillStyle = flash ? '#ffffff' : '#ffd8b0';
+  // Rugged broad face oval
+  ctx.fillStyle = skin;
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 3.0;
+  ctx.lineWidth = 2.8;
   ctx.beginPath();
-  ctx.ellipse(w * 0.5, -11, 20, 17.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(w * 0.4, -14.5, 17.5, 16.5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // 9. Signature Shades (Phase 1) -> Shattered Blazing Twin Laser Eyes (Phase 2 & 3!)
   if (!flash) {
-    if (!p2) {
-      ctx.lineWidth = 2.6;
-      ctx.strokeStyle = INK;
-      ctx.fillStyle = '#ff2e63';
+    // Tousled salt-and-pepper messy bangs & silver hair texture on forehead!
+    ctx.fillStyle = '#736d62';
+    ctx.beginPath();
+    ctx.moveTo(-16.5, -21);
+    ctx.quadraticCurveTo(-11, -32, 0, -31.5);
+    ctx.quadraticCurveTo(12, -31.5, 16.5, -21);
+    ctx.quadraticCurveTo(8, -26.5, 0, -26);
+    ctx.quadraticCurveTo(-8, -26.5, -16.5, -21);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#b9b3a7';
+    ctx.lineWidth = 1.45;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-10, -29.5);
+    ctx.lineTo(-4, -27.2);
+    ctx.moveTo(2, -31);
+    ctx.lineTo(11, -28.5);
+    ctx.moveTo(10, -33.5);
+    ctx.lineTo(14.5, -38.5);
+    ctx.stroke();
+
+    // MASSIVE WILD BUSHY DARK FULL BEARD & MUSTACHE framing jaw & cheeks (signature photo feature!)
+    ctx.fillStyle = '#261c17';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-17.5, -12.5);
+    ctx.bezierCurveTo(-21, -2, -16, 8, -7, 10.5);
+    ctx.quadraticCurveTo(0, 12.2, 7, 10.5);
+    ctx.bezierCurveTo(16, 8, 21, -2, 17.5, -12.5);
+    ctx.quadraticCurveTo(13, -7.5, 9, -8.5);
+    ctx.quadraticCurveTo(0, -11, -9, -8.5);
+    ctx.quadraticCurveTo(-13, -7.5, -17.5, -12.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle salt-and-pepper stray beard curls for rich rugged texture!
+    ctx.strokeStyle = 'rgba(184, 178, 168, 0.52)';
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.moveTo(-11, 2.5);
+    ctx.quadraticCurveTo(-8, 5.5, -6, 4);
+    ctx.moveTo(6, 5.2);
+    ctx.quadraticCurveTo(10, 6.5, 12, 3);
+    ctx.moveTo(-3, 7.2);
+    ctx.quadraticCurveTo(1, 9.2, 4, 7.4);
+    ctx.stroke();
+
+    // Thick Expressive Raised Dark Eyebrows!
+    ctx.strokeStyle = '#241a15';
+    ctx.lineWidth = 2.7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-13.8, -22.5);
+    ctx.quadraticCurveTo(-8.2, -25.2, -3.2, -22.8);
+    ctx.moveTo(3.2, -22.8);
+    ctx.quadraticCurveTo(8.2, -25.2, 13.8, -22.5);
+    ctx.stroke();
+
+    // HUGE WIDE-OPEN CRAZY PSYCHO-STARE EYES! (Blazing crimson-gold rims in Phase 2/3!)
+    const lookX = Math.cos(e.facing) * 0.9;
+    const lookY = Math.sin(e.facing) * 0.6;
+    for (const ex of [-7.4, 7.4]) {
+      ctx.fillStyle = p3 ? '#fff7c4' : '#ffffff';
+      ctx.strokeStyle = p2 ? '#ff2e63' : INK;
+      ctx.lineWidth = p2 ? 2.2 : 1.9;
       ctx.beginPath();
-      ctx.moveTo(-16.5, -18);
-      ctx.lineTo(-2, -17);
-      ctx.lineTo(-4, -8);
-      ctx.lineTo(-14.5, -9);
-      ctx.closePath();
+      ctx.ellipse(ex, -17.4, 4.9, 4.4, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#3ad7f2';
+
+      // Intense staring dark iris & pinpoint crazy pupil!
+      ctx.fillStyle = p3 ? '#ff2e63' : '#241b16';
       ctx.beginPath();
-      ctx.moveTo(2, -17);
-      ctx.lineTo(16.5, -18);
-      ctx.lineTo(14.5, -9);
-      ctx.lineTo(4, -8);
-      ctx.closePath();
+      ctx.arc(ex + lookX, -17.2 + lookY, 2.2, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
+      ctx.fillStyle = '#0a0808';
       ctx.beginPath();
-      ctx.moveTo(-2, -15);
-      ctx.lineTo(2, -15);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-      ctx.lineWidth = 1.8;
+      ctx.arc(ex + lookX, -17.2 + lookY, 1.05, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.moveTo(-12.5, -16);
-      ctx.lineTo(-7.5, -11);
-      ctx.moveTo(5.5, -16);
-      ctx.lineTo(10.5, -11);
-      ctx.stroke();
-    } else {
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.4;
-      for (const ex of [-7.5, 7.5]) {
-        ctx.fillStyle = '#ffe03d';
-        ctx.beginPath();
-        ctx.ellipse(ex, -13, 5.4, 4.1, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#ff2e63';
-        ctx.beginPath();
-        ctx.arc(ex + Math.cos(e.facing) * 1.8, -13 + Math.sin(e.facing) * 1.5, 2.3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = p3 ? '#ffe03d' : '#ff2e63';
-        ctx.lineWidth = 2.1;
-        ctx.beginPath();
-        ctx.moveTo(ex - 11.5, -13);
-        ctx.lineTo(ex + 11.5, -13);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3.0;
+      ctx.arc(ex + lookX - 0.8, -18.2 + lookY, 0.75, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Bared Gritting White Teeth framed by thick mustache!
+    ctx.fillStyle = '#331214';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(-8.2, -7.2, 16.4, 7.2, 3.2);
+    ctx.fill();
+    ctx.stroke();
+    // Upper & lower clenched white teeth rows
+    ctx.fillStyle = '#fffdf8';
+    ctx.fillRect(-7.0, -6.4, 14.0, 2.7);
+    ctx.fillRect(-6.6, -2.9, 13.2, 2.2);
+    ctx.strokeStyle = '#9c8f86';
+    ctx.lineWidth = 0.8;
+    for (const tx of [-4.2, -1.5, 1.5, 4.2]) {
       ctx.beginPath();
-      ctx.moveTo(-14.5, -20);
-      ctx.lineTo(-2.5, -17);
-      ctx.moveTo(14.5, -20);
-      ctx.lineTo(2.5, -17);
+      ctx.moveTo(tx, -6.4);
+      ctx.lineTo(tx, -0.7);
       ctx.stroke();
     }
 
-    // Cocky Boss Smirk (Phase 1) -> Unhinged Roar (Phase 2/3)
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.5;
-    if (!p2) {
+    // === ICONIC VERTICAL PEPTIDE / INSULIN SYRINGE HELD RIGHT IN HIS TEETH UP HIS NOSE! ===
+    ctx.save();
+    ctx.translate(0, -14.5);
+    // Subtle glowing anabolic aura around the syringe in Phase 2/3!
+    if (p2) {
+      ctx.save();
+      ctx.globalAlpha = clampAlpha(0.45 + Math.sin(time * 20) * 0.15);
+      ctx.fillStyle = '#ff6a1f';
       ctx.beginPath();
-      ctx.moveTo(-8.5, -2.5);
-      ctx.quadraticCurveTo(0, 2.5, 10.5, -4.5);
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.moveTo(3, -1.5);
-      ctx.lineTo(7, -2.5);
-      ctx.lineTo(5, 1.5);
-      ctx.closePath();
+      ctx.ellipse(0, 1, 5.5, 14, 0, 0, Math.PI * 2);
       ctx.fill();
-    } else {
-      ctx.fillStyle = '#470a1d';
-      ctx.beginPath();
-      ctx.ellipse(0, -1.5, 9.6, 5.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-6.8, -5.8, 13.6, 2.8);
+      ctx.restore();
     }
+    // Bright ORANGE insulin cap gripped straight between his teeth!
+    ctx.fillStyle = '#ff5a1f';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.65;
+    ctx.beginPath();
+    ctx.roundRect(-2.1, 4.6, 4.2, 6.8, 1.3);
+    ctx.fill();
+    ctx.stroke();
+    // Clear graduated syringe barrel rising straight up his nose bridge!
+    ctx.fillStyle = '#d4f5ff';
+    ctx.beginPath();
+    ctx.roundRect(-2.3, -5.8, 4.6, 10.8, 1.1);
+    ctx.fill();
+    ctx.stroke();
+    // Black graduation ticks on clear barrel
+    ctx.strokeStyle = '#2c3438';
+    ctx.lineWidth = 0.9;
+    for (const ty of [-3.5, -1.2, 1.1, 3.2]) {
+      ctx.beginPath();
+      ctx.moveTo(-1.8, ty);
+      ctx.lineTo(0.4, ty);
+      ctx.stroke();
+    }
+    // White horizontal T-shaped finger-flange wings right between his wide eyes!
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.55;
+    ctx.beginPath();
+    ctx.roundRect(-6.4, -7.2, 12.8, 3.0, 1.4);
+    ctx.fill();
+    ctx.stroke();
+    // Vertical white plunger stem + round white thumb disc sticking up to his eyebrows!
+    ctx.fillRect(-1.3, -13.6, 2.6, 6.6);
+    ctx.strokeRect(-1.3, -13.6, 2.6, 6.6);
+    ctx.beginPath();
+    ctx.ellipse(0, -14.2, 3.2, 1.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
-  // 10. Floating Crooked Jeweled Royal Gold Crown!
+  // 8. Floating Crooked Jeweled Royal Gold Crown atop his messy salt-and-pepper hair!
   drawGoldCrown(
     ctx,
     2,
-    -44 + Math.sin(time * 8) * 2.4,
-    1.04,
+    -44 + Math.sin(time * 8) * 2.2,
+    0.98,
     0.12 + Math.sin(time * 4) * 0.06,
     flash,
-    '#ff2e63'
+    '#ff5a1f'
   );
 
   ctx.restore();

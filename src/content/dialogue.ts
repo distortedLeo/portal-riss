@@ -109,11 +109,11 @@ export const SARCASM_BOT_QUOTES: string[] = [
 ];
 
 export const ANDRE_SLAM_QUOTES: string[] = [
-  '„GOTT-IMPERATOR ANDRE SCHWINGT SEIN [ZENSIERT]!!“',
-  '„FSK 99! ZENSURBEHÖRDE KOMPLETT ÜBERLASTET!“',
-  '„DER ELDEN-ÜBERKOMPENSATOR-9000!“',
-  '„WARNUNG: PIXELBALKEN ZU GROSS FÜR DIE HITBOX-NORM!“',
-  '„JUGENDSCHUTZ-NOTFALL! [ZENSIERT]-MEGA-SLAM INCOMING!!“',
+  '„PEPTID-GOTT ANDRE SCHWINGT SEIN MÄCHTIGES [ZENSIERT]!!“',
+  '„ANABOLIKA-PUMP AUF 9000 — FSK-99-[ZENSIERT]-SLAM!!“',
+  '„TRENBOLON-SCHWUNG!! ZENSURBALKEN KOMPLETT ÜBERLASTET!!“',
+  '„BPC-157 HEILT NICHT, WAS MEIN [ZENSIERT] ZERHÄMMERT!!“',
+  '„JUGENDSCHUTZ-NOTFALL! MÄCHTIGES [ZENSIERT] INCOMING!!“',
 ];
 
 export const CURSED_PICKUP_QUOTES: string[] = [
@@ -170,19 +170,19 @@ export const FERRIS_RUST_BARKS: string[] = [
 ];
 
 export const ANDRE_PHASE1_QUOTES: string[] = [
-  'ICH BIN GOTT-IMPERATOR ANDRE! Dein Trip endet HIER!',
-  'Netter 1000µg-Build — gleich nur noch Konfetti!',
-  'Knie nieder vor ANDRE, Beherrscher des [ZENSIERT]!',
+  'ICH BIN ANDRE — GOTT DER PEPTIDE & ANABOLIKA!!',
+  'Frisch 500mg Tren & BPC-157 gedrückt — jetzt frisst du mein [ZENSIERT]!!',
+  'Du bist natty?! Lachhaft — knie nieder vor dem PEPTID-GOTT!!',
 ];
 
 export const ANDRE_PHASE2_QUOTES: string[] = [
-  'BRILLE WEG — ELDEN-PHASE 2 AN!!',
-  'Genug aufgewärmt — JETZT BRECHEN ALLE DIMENSIONEN!',
+  'SPRITZE LEER — ANABOLIKA-PUMP PHASE 2 AN!!',
+  'TREN-RAGE!! MEIN [ZENSIERT] WIRD NOCH MÄCHTIGER!!',
 ];
 
 export const ANDRE_PHASE3_QUOTES: string[] = [
-  'ANDRE OVERDRIVE 9000!! KEIN BLINK RETTET DICH!!',
-  'STERN-LASER!! DIE REALITÄT SCHMILZT!!',
+  '1000mg TRENBOLON-OVERDRIVE!! KEIN NATTY ÜBERLEBT DAS!!',
+  'MAXIMALER PEPTID-PUMP!! STERN-LASER & MEGA-[ZENSIERT]!!',
 ];
 
 export const ARMIN_INTRO_QUOTES: string[] = [
@@ -256,15 +256,15 @@ export const ENEMY_BARK_QUOTES: string[] = [
 ];
 
 export const ANDRE_RADIO_DIM2: string[] = [
-  '„Hier spricht Gott-Imperator ANDRE aus Zitadelle ANDRE-01: Süßes Aufwärmen im Schleim, Vex — komm rauf, wenn du dich traust!“',
-  '„Funkspruch von Overlord ANDRE: Sektor X-99 ist erst der Vorgeschmack — meine Cronenbergs fressen 1000µg-Helden zum Frühstück!“',
-  '„Overlord ANDRE auf Kanal 666: Netter Ausbruch aus dem Labor, Professor — im Fleisch-Sektor endet dein Fiebertraum!“',
+  '„Hier spricht ANDRE, Gott der Peptide & Anabolika: Süßes Aufwärmen im Schleim, Vex — komm rauf, wenn du kein Natty bist!“',
+  '„Funkspruch von Peptid-Gott ANDRE: Sektor X-99 ist erst der Warmup-Satz — ich drück schon mal frisches BPC-157 & Tren!“',
+  '„ANDRE auf Kanal 666: Netter Ausbruch aus dem Labor, Professor — im Fleisch-Sektor endet dein Fiebertraum!“',
 ];
 
 export const ANDRE_RADIO_DIM3: string[] = [
-  '„Willkommen in ANDRE-01! Mein Thronsaal wartet am Ende des Ganges — bring Ersatzherzen und perfekte Parries mit!“',
-  '„Gott-Imperator ANDRE an alle Eliten: Prof. Vex ist in der Zitadelle — lasst keinen Klon bis zum Thron durch!“',
-  '„Endstation Zitadelle ANDRE-01, Vex! Gleich zeige ich dir, wer der wahre Endboss des Multiversums ist!“',
+  '„Willkommen in ANDRE-01! Mein Thronsaal riecht nach Trenbolon & meinem mächtigen [ZENSIERT] — bring Ersatzherzen mit!“',
+  '„Peptid-Gott ANDRE an alle Eliten: Prof. Vex ist in der Zitadelle — lasst keinen Natty-Klon bis zum Thron durch!“',
+  '„Endstation Zitadelle ANDRE-01, Vex! Orange Spritze zwischen den Zähnen — gleich knallt mein [ZENSIERT]-Mega-Slam!“',
 ];
 
 export const ROOM_CLEAR_QUOTES: string[] = [
