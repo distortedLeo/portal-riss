@@ -704,7 +704,7 @@ export class MenuController {
       <div class="title-screen">
         <div class="hero-portal-wrap">${HERO_PORTAL_SVG}</div>
         <h1 class="game-logo">PORTAL-RISS</h1>
-        <div class="version-pill">v5.3 · ADAPTIVER STUFEN-TRIP · 1000µg</div>
+        <div class="version-pill">v5.4 · ARMIN PREDIGER-UPDATE · 1000µg</div>
         <p class="game-tagline">WÄCHST MIT DEINEM BUILD · ESKALIERT BIS ELDEN RING</p>
         <div class="speech-bubble">${quote}</div>
 
@@ -1081,22 +1081,28 @@ export class MenuController {
       listHtml = [...trinketRows, ...chipRows].join('');
     } else if (this.compTab === 'enemies') {
       const sortedEnemies = Object.values(ENEMY_DEFS).sort((a, b) => {
-        const tierA = a.kind === 'boss_andre' ? 0 : seenEnemies.has(a.kind) ? 1 : 2;
-        const tierB = b.kind === 'boss_andre' ? 0 : seenEnemies.has(b.kind) ? 1 : 2;
+        const tierA = a.kind === 'boss_andre' ? 0 : a.kind === 'boss_armin' ? 1 : seenEnemies.has(a.kind) ? 2 : 3;
+        const tierB = b.kind === 'boss_andre' ? 0 : b.kind === 'boss_armin' ? 1 : seenEnemies.has(b.kind) ? 2 : 3;
         return tierA - tierB;
       });
       listHtml = sortedEnemies
         .map((e) => {
           const isAndre = e.kind === 'boss_andre';
+          const isArmin = e.kind === 'boss_armin';
           const andreUnlocked = seenEnemies.has('boss_andre');
-          const found = seenEnemies.has(e.kind) || isAndre;
+          const arminUnlocked = seenEnemies.has('boss_armin');
+          const found = seenEnemies.has(e.kind) || isAndre || isArmin;
           const descText = isAndre
             ? andreUnlocked
               ? e.desc
               : (e.teaserDesc ?? ANDRE_NON_SPOILER_TEASER)
-            : found
-              ? e.desc
-              : 'Begegne dieser Kreatur im Multiversum.';
+            : isArmin
+              ? arminUnlocked
+                ? e.desc
+                : (e.teaserDesc ?? e.desc)
+              : found
+                ? e.desc
+                : 'Begegne dieser Kreatur im Multiversum.';
           const titleEpithetHtml =
             found && e.title ? `<div class="comp-epithet">${escapeHtml(e.title)}</div>` : '';
 
@@ -1112,6 +1118,22 @@ export class MenuController {
                   <div class="comp-desc" style="color:#e6cfd6;">${escapeHtml(descText)}</div>
                 </div>
                 <span class="comp-tag boss" style="border-color:#ffe03d;color:#ffe03d;background:linear-gradient(180deg,#ff2e63,#a80f38);">ENDBOSS</span>
+              </div>
+            `;
+          }
+
+          if (isArmin) {
+            return `
+              <div class="comp-item" style="border:2.5px solid #ffe03d;background:linear-gradient(135deg,#2d2414 0%,#1d1726 62%,#2c1f10 100%);box-shadow:0 0 12px rgba(255,224,61,0.34),inset 0 0 0 1px rgba(241,236,223,0.22);">
+                <div class="comp-ico" style="width:42px;height:42px;border-radius:10px;border:2px solid #ffe03d;background:radial-gradient(circle at 35% 30%,#594418 0%,#1f1826 78%);box-shadow:0 0 10px rgba(255,224,61,0.48),inset 0 0 6px rgba(241,236,223,0.28);">
+                  ${enemyPortraitSvg(e.kind, 36)}
+                </div>
+                <div class="comp-meta">
+                  <div class="comp-title" style="color:#fff4b8;text-shadow:1.5px 1.5px 0 #0c1012;letter-spacing:0.04em;">${e.name}</div>
+                  ${titleEpithetHtml}
+                  <div class="comp-desc" style="color:#ede5cf;">${escapeHtml(descText)}</div>
+                </div>
+                <span class="comp-tag boss" style="border-color:#fff3b0;color:#1f1404;background:linear-gradient(180deg,#ffe03d,#d69a00);">HIPPIE-BOSS</span>
               </div>
             `;
           }

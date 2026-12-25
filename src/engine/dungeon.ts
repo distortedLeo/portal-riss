@@ -997,7 +997,8 @@ export function generateFloor(
   difficulty: DifficultyMode = 'normal',
   unlockedAchievements: string[] = [],
   luck = 0,
-  allianzChance = 0.25
+  allianzChance = 0.25,
+  prevBossKind?: EnemyKind
 ): FloorData {
   const theme = DIMENSION_THEMES[dimension];
   // Expanded room counts so Shop economy & Active Item charges shine (Agent 7)!
@@ -1269,7 +1270,23 @@ export function generateFloor(
 
   // Cap Tinted Rocks strictly to 2 per floor (Agent 3 & 7)!
   const tintedBudget = { left: 2 };
-  const bossKind: EnemyKind = dimension === 3 ? 'boss_andre' : rng.pick(theme.bossPool);
+  let bossKind: EnemyKind;
+  if (dimension === 3) {
+    bossKind = 'boss_andre';
+  } else {
+    const filteredPool = theme.bossPool.filter((k) => k !== prevBossKind);
+    const pool = filteredPool.length > 0 ? filteredPool : theme.bossPool;
+    const arminEligible = pool.includes('boss_armin');
+    const arminChance = dimension === 1 ? 0.45 : 0.38;
+    const nonArmin = pool.filter((k) => k !== 'boss_armin');
+    if (arminEligible && rng.chance(arminChance)) {
+      bossKind = 'boss_armin';
+    } else if (nonArmin.length > 0) {
+      bossKind = rng.pick(nonArmin);
+    } else {
+      bossKind = rng.pick(pool);
+    }
+  }
   const shopItemPrice = dimension === 1 ? 11 : dimension === 2 ? 12 : 13;
 
   // v4.1 Deterministically shuffled floor mutator bag so every floor showcases diverse mutators
@@ -1696,12 +1713,18 @@ export function generateFloor(
         }
       }
       // Spawn boss dead-center with generous 0.85s grace period & step-by-step HP scaling (adaptively scaled further on entry by player build!)
-      const bossHpMult =
+      const baseBossHpMult =
         difficulty === 'chaos' || loopCount > 0 ? 1.08 : dimension === 1 ? 0.82 : dimension === 2 ? 0.95 : 1.05;
+      const bossHpMult = bossKind === 'boss_armin' && dimension === 2 ? baseBossHpMult * 1.28 : baseBossHpMult;
       const boss = spawnEnemyEntity(bossKind, 5.5 * TILE_SIZE, 6.2 * TILE_SIZE, loopCount, rng, difficulty, undefined, 0.85, bossHpMult);
       room.enemies.push(boss);
       room.bossTotalMaxHp = boss.maxHp;
-      room.bossName = bossKind === 'boss_andre' ? 'ANDRE — DER ABSOLUTE ENDBOSS' : ENEMY_DEFS[bossKind].name;
+      room.bossName =
+        bossKind === 'boss_andre'
+          ? 'ANDRE — DER ABSOLUTE ENDBOSS'
+          : bossKind === 'boss_armin'
+            ? 'ARMIN — DER HIPPIE-PREDIGER'
+            : ENEMY_DEFS[bossKind].name;
     }
 
     // Final safety guarantee: clear any hazard/obstacle inside the strict 2-tile doorway buffer!

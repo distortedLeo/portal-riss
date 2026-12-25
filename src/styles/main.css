@@ -1689,6 +1689,63 @@ body.mild-trip .stat-box.dose-stat-box.dose-max {
   text-shadow: 1.5px 1.5px 0 var(--ink), 0 0 12px rgba(255, 46, 99, 0.75);
 }
 
+/* Cosmic Hippie Preacher ARMIN Cream-Gold-Rainbow Showcase Theme */
+.boss-bar.armin-boss {
+  border-color: #ffe03d;
+  background: linear-gradient(180deg, rgba(44, 34, 16, 0.96), rgba(22, 16, 30, 0.96));
+  box-shadow: 0 0 14px rgba(255, 224, 61, 0.56), 0 0 0 1.5px var(--ink);
+}
+
+.boss-bar.armin-boss .boss-name {
+  color: #fff3b0;
+  text-shadow: 1.5px 1.5px 0 #5b3800;
+}
+
+.boss-bar.armin-boss .boss-title {
+  color: #f4e6c2;
+}
+
+.boss-bar.armin-boss .boss-phase {
+  color: #1f1404;
+  background: linear-gradient(180deg, #ffe03d, #e0a800);
+  border-color: #fff6c2;
+}
+
+.boss-bar.armin-boss .boss-hp-fill {
+  background: linear-gradient(90deg, #ffe03d 0%, #ff7be5 50%, #5cf2ff 100%);
+}
+
+.boss-intro.armin-boss {
+  background:
+    radial-gradient(circle at 50% 40%, rgba(255, 224, 61, 0.36), rgba(196, 107, 255, 0.16) 40%, transparent 68%),
+    rgba(16, 12, 20, 0.94);
+}
+
+.boss-intro.armin-boss .boss-intro-tag {
+  color: #fff3b0;
+  background: #3d2a08;
+  border-color: #ffe03d;
+  box-shadow: 0 0 14px rgba(255, 224, 61, 0.65);
+}
+
+.boss-intro.armin-boss .boss-intro-art {
+  width: 112px;
+  height: 112px;
+  filter: drop-shadow(0 0 16px rgba(255, 224, 61, 0.65)) drop-shadow(0 6px 0 var(--ink));
+}
+
+.boss-intro.armin-boss .boss-intro-name {
+  font-size: 26px;
+  color: #fff4b8;
+  text-shadow: 3px 3px 0 #704900, 5px 5px 0 var(--ink);
+}
+
+.boss-intro.armin-boss .boss-intro-title {
+  color: #ffe03d;
+  border-color: rgba(255, 224, 61, 0.68);
+  text-shadow: 1.5px 1.5px 0 var(--ink), 0 0 12px rgba(255, 224, 61, 0.72);
+}
+
 /* Full Floor Map Overlay */
 .fullmap-overlay {
   position: absolute;

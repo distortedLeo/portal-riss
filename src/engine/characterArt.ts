@@ -5122,6 +5122,506 @@ function drawBossAndre(
   ctx.restore();
 }
 
+function drawBossArmin(
+  ctx: CanvasRenderingContext2D,
+  e: EnemyEntity,
+  time: number,
+  flash: boolean,
+  w: number
+): void {
+  const p2 = e.phase >= 2;
+  const p3 = e.phase >= 3;
+  const isPraising = e.telegraphType === 'praise_lord' || (e.praiseBeamTimer ?? 0) > 0;
+  const hover = Math.sin(time * (p3 ? 5.2 : 3.4) + e.animSeed) * 3.4 - (isPraising ? 6.5 : 1.5);
+  const hue = (time * (p3 ? 210 : 95)) % 360;
+
+  ctx.save();
+  ctx.translate(0, hover);
+
+  // 1. Radiant Cosmic Peace-Mandala Halo & Heavenly Sunbeams behind Armin's peaked hood!
+  if (!flash) {
+    ctx.save();
+    ctx.translate(0, -12);
+
+    // Expanding golden-rainbow sunbeams during PRAISE THE LORD!! (and softly in Phase 2/3)
+    const rayCount = isPraising ? 14 : p2 ? 10 : 8;
+    const rayLen = isPraising ? 66 + Math.sin(time * 22) * 8 : p3 ? 50 : p2 ? 43 : 36;
+    ctx.save();
+    ctx.rotate(time * (isPraising ? 1.4 : p3 ? 0.9 : 0.45));
+    for (let i = 0; i < rayCount; i++) {
+      const a = (i / rayCount) * Math.PI * 2;
+      const spread = isPraising ? 0.14 : 0.1;
+      const rHue = (hue + i * (360 / rayCount)) % 360;
+      ctx.globalAlpha = clampAlpha(isPraising ? 0.42 : p2 ? 0.24 : 0.14);
+      ctx.fillStyle = i % 2 === 0 ? '#ffe03d' : `hsl(${rHue}, 95%, 64%)`;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a - spread) * rayLen, Math.sin(a - spread) * rayLen);
+      ctx.lineTo(Math.cos(a + spread) * rayLen, Math.sin(a + spread) * rayLen);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Spinning Sacred Mandala Halo Ring
+    const haloR = posR(isPraising ? 35 + Math.sin(time * 24) * 2.5 : 30 + Math.sin(time * 4) * 1.4);
+    ctx.globalAlpha = clampAlpha(isPraising ? 0.92 : p2 ? 0.72 : 0.52);
+    ctx.strokeStyle = isPraising ? '#ffe03d' : `hsl(${hue}, 94%, 66%)`;
+    ctx.lineWidth = isPraising ? 3.2 : 2.1;
+    ctx.beginPath();
+    ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner dashed golden ring + tiny sacred peace-dots
+    ctx.save();
+    ctx.rotate(-time * (isPraising ? 1.8 : 0.7));
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = '#fff5b8';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, posR(haloR - 5.5), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Floating incense smoke wisps rising serenely from behind his shoulders
+    for (let s = 0; s < 4; s++) {
+      const ph = (time * 0.55 + s * 0.25) % 1;
+      const side = s % 2 === 0 ? -1 : 1;
+      const sx = side * (25 + Math.sin(time * 3.5 + s * 2) * 5);
+      const sy = 22 - ph * 48;
+      ctx.globalAlpha = clampAlpha(Math.sin(ph * Math.PI) * 0.36);
+      ctx.fillStyle = s % 2 === 0 ? '#d8b4ff' : '#ffe994';
+      ctx.beginPath();
+      ctx.arc(sx, sy, posR(3.5 + ph * 4.5), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 2. Levitating Cross-Legged Hippie Sandals peeking beneath his draped blanket robe
+  if (!flash) {
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = '#c99677';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.ellipse(side * 12, 27.5, 6.2, 3.4, side * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Brown leather hippie sandal strap
+      ctx.strokeStyle = '#6b452a';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(side * 8.5, 26.2);
+      ctx.lineTo(side * 15, 28.4);
+      ctx.stroke();
+    }
+  }
+
+  // 3. Articulated Preacher Arms — raised straight up skyward (\o/) for PRAISE THE LORD!!
+  const armSway = Math.sin(time * 4.2) * 2.6;
+  const sleeveCol = flash ? '#ffffff' : '#e7e0ce';
+  const handCol = flash ? '#ffffff' : '#c99677';
+  const lHandX = isPraising ? -27 : -31;
+  const lHandY = isPraising ? -31 + Math.sin(time * 24) * 2.2 : 1 + armSway;
+  const rHandX = isPraising ? 27 : 31;
+  const rHandY = isPraising ? -31 - Math.sin(time * 24) * 2.2 : -5 - armSway;
+  const lElbowX = isPraising ? -34 : -33;
+  const lElbowY = isPraising ? -9 : 11;
+  const rElbowX = isPraising ? 34 : 33;
+  const rElbowY = isPraising ? -9 : 7;
+
+  drawInkLimb(ctx, -18, 8, lElbowX, lElbowY, lHandX, lHandY, 9.2, sleeveCol, 3.0);
+  drawInkLimb(ctx, 18, 8, rElbowX, rElbowY, rHandX, rHandY, 9.2, sleeveCol, 3.0);
+
+  // Preacher Hands + Glowing Golden Blessing / Praise-Orbs!
+  for (const [hx, hy, side] of [
+    [lHandX, lHandY, -1],
+    [rHandX, rHandY, 1],
+  ] as const) {
+    if (!flash) {
+      const orbR = posR(isPraising ? 11 + Math.sin(time * 26) * 2.2 : 6.2 + Math.sin(time * 7 + side) * 1.1);
+      ctx.save();
+      ctx.globalAlpha = clampAlpha(isPraising ? 0.65 : 0.34);
+      ctx.fillStyle = isPraising ? '#ffe03d' : side < 0 ? '#ffe03d' : `hsl(${(hue + 140) % 360}, 95%, 65%)`;
+      ctx.beginPath();
+      ctx.arc(hx, hy - (isPraising ? 4 : 0), orbR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = handCol;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Open praise fingers (or mellow Peace-V sign when hovering normally!)
+    if (!flash) {
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      if (isPraising) {
+        for (const fa of [-0.55, -0.15, 0.25, 0.65]) {
+          const ang = -Math.PI * 0.5 + fa * side;
+          ctx.beginPath();
+          ctx.moveTo(hx + Math.cos(ang) * 3.2, hy + Math.sin(ang) * 3.2);
+          ctx.lineTo(hx + Math.cos(ang) * 8.2, hy + Math.sin(ang) * 8.2);
+          ctx.stroke();
+        }
+      } else if (side > 0) {
+        // Right hand throwing a chill Peace-V sign!
+        ctx.beginPath();
+        ctx.moveTo(hx - 1.5, hy - 3.5);
+        ctx.lineTo(hx - 4.2, hy - 10.2);
+        ctx.moveTo(hx + 1.5, hy - 3.5);
+        ctx.lineTo(hx + 4.4, hy - 10.2);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // 4. Iconic Thick Draped Cream-White Woven Blanket Robe with Charcoal Diagonal Stripes!
+  ctx.fillStyle = flash ? '#ffffff' : '#ede7d7';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3.0;
+  ctx.beginPath();
+  ctx.moveTo(-25, 4);
+  ctx.quadraticCurveTo(-30, 17, -22, 26);
+  ctx.quadraticCurveTo(0, 31, 22, 26);
+  ctx.quadraticCurveTo(30, 17, 25, 4);
+  ctx.quadraticCurveTo(0, -1, -25, 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  if (!flash) {
+    // Clip stripes & blanket folds neatly inside the draped robe silhouette
+    ctx.save();
+    ctx.clip();
+
+    // Soft woven blanket shading folds
+    ctx.fillStyle = '#ddd4be';
+    ctx.beginPath();
+    ctx.moveTo(-28, 13);
+    ctx.quadraticCurveTo(0, 22, 28, 11);
+    ctx.lineTo(28, 32);
+    ctx.lineTo(-28, 32);
+    ctx.closePath();
+    ctx.fill();
+
+    // Signature dark charcoal woven geometric stripe bands sweeping diagonally across the chest!
+    ctx.strokeStyle = '#333a3e';
+    ctx.lineCap = 'round';
+    // Main bold woven stripe band
+    ctx.lineWidth = 3.4;
+    ctx.setLineDash([4.2, 2.4]);
+    ctx.beginPath();
+    ctx.moveTo(-26, 22);
+    ctx.quadraticCurveTo(-2, 16, 26, 6);
+    ctx.stroke();
+    // Companion thin parallel stripe
+    ctx.lineWidth = 1.9;
+    ctx.setLineDash([3.0, 2.2]);
+    ctx.beginPath();
+    ctx.moveTo(-24, 27.5);
+    ctx.quadraticCurveTo(2, 22, 27, 12.5);
+    ctx.stroke();
+    // Subtle upper blanket fold line
+    ctx.setLineDash([]);
+    ctx.strokeStyle = '#b9ae94';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-24, 9.5);
+    ctx.quadraticCurveTo(0, 15.5, 24, 8.5);
+    ctx.stroke();
+    ctx.restore();
+
+    // Re-stroke crisp outer blanket outline
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(-25, 4);
+    ctx.quadraticCurveTo(-30, 17, -22, 26);
+    ctx.quadraticCurveTo(0, 31, 22, 26);
+    ctx.quadraticCurveTo(30, 17, 25, 4);
+    ctx.stroke();
+  }
+
+  // 5. ICONIC TALL PEAKED CREAM-WHITE WOVEN HOOD (Signature silhouette from the photo!)
+  ctx.fillStyle = flash ? '#ffffff' : '#f1ecdf';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3.1;
+  ctx.beginPath();
+  ctx.moveTo(-24, 7);
+  ctx.bezierCurveTo(-26, -12, -16, -32, -2 + w * 0.4, -43);
+  ctx.bezierCurveTo(9, -43.5, 23, -24, 25, 7);
+  ctx.quadraticCurveTo(0, 14, -24, 7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  if (!flash) {
+    // Soft inner-rim shading + signature dark charcoal woven stripe along viewer's right hood edge!
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = '#ddd4be';
+    ctx.beginPath();
+    ctx.moveTo(-25, -44);
+    ctx.lineTo(-10, -44);
+    ctx.lineTo(-15, 14);
+    ctx.lineTo(-25, 14);
+    ctx.closePath();
+    ctx.fill();
+
+    // Iconic stitched dark charcoal stripe running down the right edge of the hood (just like the photo!)
+    ctx.strokeStyle = '#333a3e';
+    ctx.lineWidth = 2.6;
+    ctx.setLineDash([3.6, 2.0]);
+    ctx.beginPath();
+    ctx.moveTo(11, -34);
+    ctx.quadraticCurveTo(21.5, -16, 21.5, 6);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Re-stroke outer hood contour
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3.0;
+    ctx.beginPath();
+    ctx.moveTo(-24, 7);
+    ctx.bezierCurveTo(-26, -12, -16, -32, -2 + w * 0.4, -43);
+    ctx.bezierCurveTo(9, -43.5, 23, -24, 25, 7);
+    ctx.stroke();
+
+    // Dark recessed interior of the peaked hood framing Armin's face & hair
+    ctx.fillStyle = '#241e1c';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-17.5, 4);
+    ctx.bezierCurveTo(-19, -12, -11, -28, -1, -34);
+    ctx.bezierCurveTo(9, -32, 18, -14, 17.5, 4);
+    ctx.quadraticCurveTo(0, 10, -17.5, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // 6. ARMIN'S UNMISTAKABLE FACE (Dark wavy hair, olive skin, heavy-lidded chill eyes, SILVER NOSE RING, dark horseshoe mustache & soul patch!)
+  // Dark wavy hair tucked inside the hood along top & sides
+  ctx.fillStyle = flash ? '#ffffff' : '#161313';
+  ctx.beginPath();
+  ctx.ellipse(0, -14, 15.8, 17.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Warm olive-tan oval face
+  ctx.fillStyle = flash ? '#ffffff' : '#c99677';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.3;
+  ctx.beginPath();
+  ctx.ellipse(0, -11.5, 13.2, 15.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (!flash) {
+    // Dark swept wavy bangs across the upper forehead & dark locks hugging left temple
+    ctx.fillStyle = '#161313';
+    ctx.beginPath();
+    ctx.moveTo(-13.2, -16.5);
+    ctx.quadraticCurveTo(-10, -27.5, 1.5, -27.5);
+    ctx.quadraticCurveTo(11, -26.8, 13.2, -16.5);
+    ctx.quadraticCurveTo(5, -22.8, -4.5, -22.0);
+    ctx.quadraticCurveTo(-10.5, -21.2, -13.2, -16.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle soft cheek shading
+    ctx.fillStyle = 'rgba(138, 86, 62, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(-9.4, -7.5, 3.0, 4.6, 0.15, 0, Math.PI * 2);
+    ctx.ellipse(9.4, -7.5, 3.0, 4.6, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft jawline & chin beard stubble
+    ctx.fillStyle = 'rgba(22, 18, 18, 0.42)';
+    ctx.beginPath();
+    ctx.moveTo(-11.2, -5.5);
+    ctx.quadraticCurveTo(-10.5, 4.5, 0, 5.2);
+    ctx.quadraticCurveTo(10.5, 4.5, 11.2, -5.5);
+    ctx.quadraticCurveTo(6.5, 1.8, 0, 2.2);
+    ctx.quadraticCurveTo(-6.5, 1.8, -11.2, -5.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Glowing Third Eye on forehead in Phase 2/3 or PRAISE THE LORD!
+    if (p2 || isPraising) {
+      ctx.fillStyle = isPraising ? '#ffe03d' : `hsl(${(hue + 60) % 360}, 98%, 68%)`;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(0, -19.8, 3.4, 1.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, -19.8, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Thick Prominent Dark Eyebrows (clean skin gap above half-closed chill eyes!)
+    ctx.strokeStyle = '#141111';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    const browLift = isPraising ? -1.4 : 0;
+    ctx.beginPath();
+    ctx.moveTo(-10.5, -16.2 + browLift);
+    ctx.quadraticCurveTo(-6.4, -17.6 + browLift, -2.5, -16.3 + browLift);
+    ctx.moveTo(2.5, -16.3 + browLift);
+    ctx.quadraticCurveTo(6.4, -17.6 + browLift, 10.5, -16.2 + browLift);
+    ctx.stroke();
+
+    // Signature Heavy-Lidded / Half-Closed Chill Hippie Eyes! (Glowing gold-rainbow when Praising!)
+    const lookX = Math.cos(e.facing) * 0.85;
+    for (const ex of [-5.8, 5.8]) {
+      // Eye sclera
+      ctx.fillStyle = isPraising ? '#fff7b2' : '#f8f2ea';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.ellipse(ex, -11.9, 3.6, 2.35, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Iris & pupil
+      ctx.fillStyle = isPraising ? '#ffaa00' : p3 ? `hsl(${hue}, 95%, 56%)` : '#261812';
+      ctx.beginPath();
+      ctx.arc(ex + lookX, -11.6, 1.72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ex + lookX - 0.6, -12.1, 0.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Heavy drooping upper eyelid covering top ~42% of the eye (signature spaced-out gaze!)
+      ctx.fillStyle = '#c48f71';
+      ctx.beginPath();
+      ctx.ellipse(ex, -13.1, 3.7, 1.35, 0, Math.PI, Math.PI * 2);
+      ctx.lineTo(ex + 3.6, -12.2);
+      ctx.lineTo(ex - 3.6, -12.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#141111';
+      ctx.lineWidth = 1.45;
+      ctx.beginPath();
+      ctx.moveTo(ex - 3.6, -12.3);
+      ctx.quadraticCurveTo(ex, -13.0, ex + 3.6, -12.3);
+      ctx.stroke();
+    }
+
+    // Soft nose tip contour
+    ctx.strokeStyle = '#996449';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-1.4, -7.8);
+    ctx.quadraticCurveTo(0, -6.5, 1.8, -7.6);
+    ctx.stroke();
+
+    // UNMISTAKABLE SILVER LEFT-NOSTRIL NOSE RING (sleek hoop hugging viewer's right nostril!)
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.15;
+    ctx.beginPath();
+    ctx.arc(3.0, -7.3, 1.65, -0.5, Math.PI * 1.15);
+    ctx.stroke();
+    ctx.strokeStyle = '#eef8ff';
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.arc(3.0, -7.3, 1.65, -0.5, Math.PI * 1.15);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(4.2, -6.6, 0.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Slightly parted mellow lips (or wide chanting golden mouth during PRAISE THE LORD!!)
+    if (isPraising) {
+      ctx.fillStyle = '#fff1a6';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(0, -1.8, 4.6, 3.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#a6655a';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.ellipse(0, -2.5, 3.6, 1.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#291513';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-2.5, -2.6);
+      ctx.lineTo(2.5, -2.6);
+      ctx.stroke();
+    }
+
+    // Thick Dark Drooping Horseshoe Mustache curving cleanly around the mouth!
+    ctx.fillStyle = '#151212';
+    ctx.beginPath();
+    ctx.moveTo(-8.0, 0.8);
+    ctx.quadraticCurveTo(-7.6, -5.8, 0, -5.6);
+    ctx.quadraticCurveTo(7.6, -5.8, 8.0, 0.8);
+    ctx.quadraticCurveTo(6.2, 1.5, 5.4, -0.6);
+    ctx.quadraticCurveTo(4.0, -3.5, 0, -3.4);
+    ctx.quadraticCurveTo(-4.0, -3.5, -5.4, -0.6);
+    ctx.quadraticCurveTo(-6.2, 1.5, -8.0, 0.8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Distinct Dark Triangular Soul Patch right beneath lower lip!
+    ctx.fillStyle = '#151212';
+    ctx.beginPath();
+    ctx.moveTo(-2.6, -0.4);
+    ctx.lineTo(2.6, -0.4);
+    ctx.lineTo(0, 3.2);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 7. Thick Overlapping Cream-White Blanket Collar Fold tucked right under Armin's chin (photo signature!)
+  ctx.fillStyle = flash ? '#ffffff' : '#f4f0e4';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.moveTo(-24.5, 3.5);
+  ctx.quadraticCurveTo(-9, 1.5, 0, 6.2);
+  ctx.quadraticCurveTo(10, 10.5, 24.5, 3.5);
+  ctx.quadraticCurveTo(19, 14.5, 0, 15.5);
+  ctx.quadraticCurveTo(-19, 14.5, -24.5, 3.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  if (!flash) {
+    // Subtle dark woven stripe highlight hugging the underside of the chin cowl fold
+    ctx.strokeStyle = '#333a3e';
+    ctx.lineWidth = 1.9;
+    ctx.setLineDash([3.0, 2.0]);
+    ctx.beginPath();
+    ctx.moveTo(-16, 11.2);
+    ctx.quadraticCurveTo(0, 13.8, 17, 10.6);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.restore();
+}
+
 export function drawArticulatedEnemy(
   ctx: CanvasRenderingContext2D,
   e: EnemyEntity,
@@ -5212,6 +5712,9 @@ export function drawArticulatedEnemy(
     case 'boss_bureaucrat':
     case 'boss_hydra':
       drawBossMechWalker(ctx, e, time, flash, fill, w);
+      break;
+    case 'boss_armin':
+      drawBossArmin(ctx, e, time, flash, w);
       break;
     case 'boss_andre':
       drawBossAndre(ctx, e, time, flash, w);

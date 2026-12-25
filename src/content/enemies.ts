@@ -407,6 +407,24 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     primaryColor: '#4888a8',
     accentColor: '#ff5c6c',
   },
+  boss_armin: {
+    kind: 'boss_armin',
+    name: 'ARMIN',
+    title: 'ANGESPACETER HIPPIE-PREDIGER · PRAISE THE LORD',
+    desc: 'Schwebender Messias in der gestreiften Web-Kapuze mit silbernem Nasenring! Ruft blendende „PRAISE THE LORD!!“-Himmelssäulen, Peace-Mandala-Spiralen, Erleuchtungs-Laser & heilige Lichtkreuze herab!',
+    teaserDesc:
+      'Gefahrenstufe: KOSMISCHER PREDIGER · Spezialangriff: PRAISE THE LORD!! · Spawnt in Dimension C-404 & X-99 mit goldenen Himmelssäulen!',
+    hp: 760,
+    speed: 88,
+    radius: 28,
+    contactDamage: 2,
+    dangerCost: 16,
+    flying: true,
+    isBoss: true,
+    dimensions: [1, 2],
+    primaryColor: '#ede7d7',
+    accentColor: '#ffe03d',
+  },
   boss_andre: {
     kind: 'boss_andre',
     name: 'ANDRE',
@@ -460,7 +478,7 @@ export const DIMENSION_THEMES: Record<DimensionId, DimensionTheme> = {
     rockFill: '#5d6e67',
     rockHighlight: '#859c92',
     pitFill: '#0e1412',
-    bossPool: ['boss_glibber', 'boss_kraken'],
+    bossPool: ['boss_glibber', 'boss_kraken', 'boss_armin'],
     enemyPool: [
       'lab_slime',
       'acid_spitter',
@@ -487,7 +505,7 @@ export const DIMENSION_THEMES: Record<DimensionId, DimensionTheme> = {
     rockFill: '#804d57',
     rockHighlight: '#b07480',
     pitFill: '#1a0a0e',
-    bossPool: ['boss_cronenberg', 'boss_worm_king', 'boss_bureaucrat', 'boss_hydra'],
+    bossPool: ['boss_cronenberg', 'boss_worm_king', 'boss_bureaucrat', 'boss_hydra', 'boss_armin'],
     enemyPool: [
       'flesh_turret',
       'tentacle_worm',

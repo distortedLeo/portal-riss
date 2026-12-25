@@ -677,6 +677,19 @@ export class AudioEngine {
     this.vibrate([60, 25, 80, 25, 90]);
   }
 
+  playPraiseChoir(): void {
+    if (!this.throttle('praise_choir', 180)) return;
+    // Heavenly psychedelic Gospel-Acid Maj7 organ & choir swell (C4-E4-G4-B4-D5-G5)
+    const chord = [261.63, 329.63, 392.0, 493.88, 587.33, 783.99];
+    chord.forEach((freq, i) => {
+      const delay = i * 0.032;
+      this.sTone(freq, freq * 1.012, 0.42, i % 2 === 0 ? 'triangle' : 'sine', 0.078, undefined, delay);
+    });
+    // Radiant golden octave shimmer overtone
+    this.sTone(1046.5, 1174.66, 0.26, 'sine', 0.065, undefined, 0.14);
+    this.vibrate([22, 18, 35]);
+  }
+
   playDoorSlam(): void {
     this.sTone(115, 34, 0.13, 'sine', 0.15);
     this.sNoise(0.09, 0.1, 650);

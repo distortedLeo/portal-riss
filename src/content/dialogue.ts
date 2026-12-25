@@ -185,6 +185,34 @@ export const ANDRE_PHASE3_QUOTES: string[] = [
   'STERN-LASER!! DIE REALITÄT SCHMILZT!!',
 ];
 
+export const ARMIN_INTRO_QUOTES: string[] = [
+  '„Yo Bruder… spürst du die kosmische Schwingung? PRAISE THE LORD!!“',
+  '„Namaste, Professor… zieh dir meine Kapuze rein und PRAISE THE LORD!!“',
+  '„Alles ist Eins, Alter… außer deine HP-Leiste. PRAISE THE LORD!!“',
+];
+
+export const ARMIN_PRAISE_QUOTES: string[] = [
+  '„PRAISE THE LORD!! ✝✨“',
+  '„HALLELUJA, BRUDER — HIMMELSSÄULEN!!“',
+  '„SPÜR DIE ERLEUCHTUNG!! PRAISE THE LORD!!“',
+  '„KOSMISCHER SEGEN VON OBEN, ALTER!!“',
+];
+
+export const ARMIN_PHASE2_QUOTES: string[] = [
+  '„Woah… mein drittes Auge geht auf!! HÖHERE SCHWINGUNG!!“',
+  '„Räucherstäbchen auf 500µg — PRAISE THE LORD!!“',
+];
+
+export const ARMIN_PHASE3_QUOTES: string[] = [
+  '„1000µg ERLEUCHTUNG!! PRAISE THE LORD IM MULTIVERSUM!!“',
+  '„ICH SEH DIE CHAKREN DER DIMENSIONEN!! HALLELUJA!!“',
+];
+
+export const ARMIN_DEATH_QUOTES: string[] = [
+  '„Woah… krasser Trip, Bruder… *peace*… Praise… the… Lord…“',
+  '„Mein Karma schwebt ins Nirvana… geiler Fight, Alter… ☮✨“',
+];
+
 export const SHOP_GREETINGS: string[] = [
   '„Psst! Willkommen in Blorgs Schwarzmarkt-Apotheke — frische 1000µg-Ware gegen ANDRE!“',
   '„Kein Rezept, keine Quittung, keine Garantie — nur bare Smeckles!“',

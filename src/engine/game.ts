@@ -8,6 +8,11 @@ import {
   ANDRE_RADIO_DIM3,
   ANDRE_SLAM_QUOTES,
   ARCADE_GREETINGS,
+  ARMIN_DEATH_QUOTES,
+  ARMIN_INTRO_QUOTES,
+  ARMIN_PHASE2_QUOTES,
+  ARMIN_PHASE3_QUOTES,
+  ARMIN_PRAISE_QUOTES,
   BLORG_BROKE_QUOTES,
   BLORG_BUY_QUOTES,
   BLORG_SAMPLER_BAD_QUOTES,
@@ -275,6 +280,7 @@ export class GameEngine {
   tutorialMoveAcc = 0;
 
   private killerName = 'Dimensions-Anomalie';
+  private lastBossKind?: EnemyKind;
   private tookDamageInBossRoom = false;
   private doorCooldown = 0;
   private portalEntryCooldown = 0;
@@ -400,6 +406,7 @@ export class GameEngine {
     this.comboCount = 0;
     this.comboTimer = 0;
     this.killerName = 'Dimensions-Anomalie';
+    this.lastBossKind = undefined;
     this.shopGreetingShown.clear();
     this.tutorialStep = this.meta.tutorialDone ? 3 : 0;
     this.tutorialMoveAcc = 0;
@@ -635,8 +642,10 @@ export class GameEngine {
       this.difficulty,
       this.meta.unlockedAchievements,
       this.effectiveLuck(),
-      allianzChance
+      allianzChance,
+      this.lastBossKind
     );
+    this.lastBossKind = this.floor.bossKind;
     this.currentRoomKey = this.floor.startKey;
     this.player.x = ROOM_WIDTH * 0.5;
     this.player.y = ROOM_HEIGHT * 0.5;
@@ -805,7 +814,13 @@ export class GameEngine {
         maxTtl: 0.22,
       });
       if (Math.random() < 0.22) {
-        this.addSpeechBubble(best.x, best.y - 24, this.pickEnemyBark(ENEMY_BARK_QUOTES), false, 'enemy');
+        if (best.kind === 'boss_armin') {
+          this.addSpeechBubble(best.x, best.y - 54, pickRandom(ARMIN_PRAISE_QUOTES), false, 'armin');
+        } else if (best.kind === 'boss_andre') {
+          this.addSpeechBubble(best.x, best.y - 46, pickRandom(ANDRE_PHASE1_QUOTES), false, 'andre');
+        } else {
+          this.addSpeechBubble(best.x, best.y - 24, this.pickEnemyBark(ENEMY_BARK_QUOTES), false, 'enemy');
+        }
       }
     }
   }
@@ -1692,17 +1707,18 @@ export class GameEngine {
   private updateDyingBoss(dt: number): void {
     const db = this.dyingBoss!;
     const isAndre = db.entity.kind === 'boss_andre';
+    const isArmin = db.entity.kind === 'boss_armin';
     db.timer -= dt;
     db.nextPop -= dt;
     db.entity.hitFlash = Math.floor(this.time * (isAndre ? 32 : 24)) % 2 === 0 ? 0.1 : 0;
 
     if (db.nextPop <= 0) {
-      db.nextPop = isAndre ? 0.085 : 0.16;
-      const ox = db.entity.x + (Math.random() - 0.5) * db.entity.radius * (isAndre ? 2.1 : 1.5);
-      const oy = db.entity.y + (Math.random() - 0.5) * db.entity.radius * (isAndre ? 2.1 : 1.5);
-      this.spawnBurst(ox, oy, isAndre ? '#ff2e63' : '#ff7e29', isAndre ? 13 : 9, isAndre ? 165 : 130, 'shard');
-      this.spawnBurst(ox, oy, isAndre ? '#ffe03d' : '#ffe052', isAndre ? 8 : 5, isAndre ? 125 : 95, 'spark');
-      if (isAndre) {
+      db.nextPop = isAndre ? 0.085 : isArmin ? 0.11 : 0.16;
+      const ox = db.entity.x + (Math.random() - 0.5) * db.entity.radius * (isAndre || isArmin ? 2.0 : 1.5);
+      const oy = db.entity.y + (Math.random() - 0.5) * db.entity.radius * (isAndre || isArmin ? 2.0 : 1.5);
+      this.spawnBurst(ox, oy, isAndre ? '#ff2e63' : isArmin ? '#ffe03d' : '#ff7e29', isAndre ? 13 : 9, isAndre ? 165 : 130, 'shard');
+      this.spawnBurst(ox, oy, isAndre ? '#ffe03d' : isArmin ? '#ff7be5' : '#ffe052', isAndre ? 8 : 6, isAndre ? 125 : 105, 'spark');
+      if (isAndre || isArmin) {
         this.spawnBurst(ox, oy, '#3ad7f2', 5, 110, 'spark');
       }
       this.triggerShake(isAndre ? 0.18 : 0.14, isAndre ? 7.5 : 5);
@@ -1714,22 +1730,26 @@ export class GameEngine {
       const def = ENEMY_DEFS[e.kind];
       this.dyingBoss = null;
       this.hitStopTimer = isAndre ? 0.15 : 0.11;
-      this.whiteFlashTimer = isAndre ? 0.36 : 0.24;
+      this.whiteFlashTimer = isAndre ? 0.36 : isArmin ? 0.3 : 0.24;
       this.triggerShake(isAndre ? 0.55 : 0.4, isAndre ? 13 : 10);
       this.addDecal(e.x, e.y, isAndre ? 58 : 44, def.primaryColor, 'splat', 0.52);
       this.spawnBurst(e.x, e.y, def.primaryColor, isAndre ? 52 : 36, isAndre ? 260 : 210, 'droplet');
-      this.spawnBurst(e.x, e.y, '#ffe03d', isAndre ? 30 : 18, isAndre ? 225 : 170, 'shard');
+      this.spawnBurst(e.x, e.y, '#ffe03d', isAndre ? 30 : isArmin ? 28 : 18, isAndre ? 225 : 190, 'shard');
       if (isAndre) {
         this.spawnBurst(e.x, e.y, '#3ad7f2', 20, 200, 'spark');
         this.addFloatingText(e.x, e.y - 36, 'ANDRE AUSGELÖSCHT!!', '#ffe03d', 1.55);
+      } else if (isArmin) {
+        this.spawnBurst(e.x, e.y, '#ff7be5', 18, 195, 'spark');
+        this.spawnBurst(e.x, e.y, '#5cf2ff', 14, 180, 'spark');
+        this.addFloatingText(e.x, e.y - 36, 'ARMIN IM NIRVANA!! ☮✨', '#ffe03d', 1.48);
       }
       this.particles.push({
         x: e.x,
         y: e.y,
         vx: 0,
         vy: 0,
-        size: isAndre ? 22 : 16,
-        color: isAndre ? '#ff2e63' : '#b7ff4a',
+        size: isAndre ? 22 : isArmin ? 20 : 16,
+        color: isAndre ? '#ff2e63' : isArmin ? '#ffe03d' : '#b7ff4a',
         shape: 'ring',
         ttl: isAndre ? 0.48 : 0.35,
         maxTtl: isAndre ? 0.48 : 0.35,
@@ -2143,6 +2163,9 @@ export class GameEngine {
                 t === 'andre_cross' &&
                 (Math.abs((p.x - gx) - (p.y - gy)) <= 68 || Math.abs((p.x - gx) + (p.y - gy)) <= 68);
               return nearAxis || nearDiag;
+            }
+            if (t === 'praise_lord' && e.praiseSpots && e.praiseSpots.length > 0) {
+              return e.praiseSpots.some((spot) => Math.hypot(spot.x - p.x, spot.y - p.y) <= 68);
             }
             return false;
           });
@@ -3498,6 +3521,7 @@ export class GameEngine {
       if (e.shieldOpenTimer && e.shieldOpenTimer > 0) e.shieldOpenTimer = Math.max(0, e.shieldOpenTimer - dt);
       if (e.vomitMouthTimer && e.vomitMouthTimer > 0) e.vomitMouthTimer = Math.max(0, e.vomitMouthTimer - dt);
       if (e.slamSweepTimer && e.slamSweepTimer > 0) e.slamSweepTimer = Math.max(0, e.slamSweepTimer - dt);
+      if (e.praiseBeamTimer && e.praiseBeamTimer > 0) e.praiseBeamTimer = Math.max(0, e.praiseBeamTimer - dt);
       if (e.recentDamage && e.recentDamage > 0) e.recentDamage = Math.max(0, e.recentDamage - e.maxHp * 0.18 * dt);
 
       // Always verify boss phase thresholds even while stunned/frozen/telegraphing so phases are NEVER skipped!
@@ -3794,6 +3818,25 @@ export class GameEngine {
           for (const ox of [-52, 52]) {
             const safe = this.findSafeFloorPos(e.x + ox, e.y + 38, 12, true);
             this.room.enemies.push(spawnEnemyEntity('file_drone', safe.x, safe.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.55));
+          }
+        }
+        break;
+      case 'boss_armin':
+        if (ratio <= 0.66 && e.phase === 1) {
+          this.triggerBossPhaseTransition(e, 2, 'PHASE 2: HÖHERE SCHWINGUNG!!', '#ffe03d');
+          this.addSpeechBubble(e.x, e.y - 40, pickRandom(ARMIN_PHASE2_QUOTES), false, 'armin');
+          this.audio.playPraiseChoir();
+        } else if (ratio <= 0.33 && e.phase === 2) {
+          this.triggerBossPhaseTransition(e, 3, 'PHASE 3: 1000µg ERLEUCHTUNG!!', '#ff47d1');
+          this.addSpeechBubble(e.x, e.y - 42, pickRandom(ARMIN_PHASE3_QUOTES), false, 'armin');
+          this.audio.playPraiseChoir();
+          if (this.room.enemies.length < 3) {
+            const s1 = this.findSafeFloorPos(e.x - 58, e.y + 30, 14, true);
+            const s2 = this.findSafeFloorPos(e.x + 58, e.y + 30, 14, true);
+            this.room.enemies.push(
+              spawnEnemyEntity('lsd_eyeball', s1.x, s1.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.55),
+              spawnEnemyEntity('lsd_eyeball', s2.x, s2.y, this.floor.loopCount, this.rng, this.difficulty, undefined, 0.55)
+            );
           }
         }
         break;
@@ -4375,6 +4418,110 @@ export class GameEngine {
         }
         break;
 
+      case 'boss_armin': {
+        // === COSMIC HIPPIE PREACHER BOSS ARMIN („PRAISE THE LORD!!“) ===
+        const hoverMult = e.phase === 3 ? 1.3 : e.phase === 2 ? 1.12 : 0.94;
+        const orbitFreq = e.phase === 3 ? 2.1 : e.phase === 2 ? 1.65 : 1.25;
+        const desiredDist = 148;
+        const radial = dist < desiredDist - 26 ? -0.55 : dist > desiredDist + 36 ? 0.52 : 0.08;
+        e.vx = Math.cos(this.time * orbitFreq + e.animSeed) * spd * hoverMult + (dx / dist) * spd * radial;
+        e.vy = Math.sin(this.time * (orbitFreq * 1.14) + e.animSeed) * spd * hoverMult + (dy / dist) * spd * radial;
+
+        const schedulePraiseTheLord = (pillarCount: number, windup: number) => {
+          const minX = TILE_SIZE + 38;
+          const maxX = ROOM_WIDTH - TILE_SIZE - 38;
+          const minY = TILE_SIZE + 38;
+          const maxY = ROOM_HEIGHT - TILE_SIZE - 38;
+          const spots: Array<{ x: number; y: number }> = [];
+          // First pillar leads player gently so walking/blinking cleanly dodges or Elden-Parries!
+          const lead = this.leadAimPoint(0.24);
+          spots.push({
+            x: Math.max(minX, Math.min(maxX, lead.x)),
+            y: Math.max(minY, Math.min(maxY, lead.y)),
+          });
+          // Remaining pillars spread harmonically around the arena with guaranteed dodge lanes!
+          let attempts = 0;
+          while (spots.length < pillarCount && attempts < 45) {
+            attempts++;
+            const cx = this.rng.float(minX, maxX);
+            const cy = this.rng.float(minY, maxY);
+            if (spots.every((s) => Math.hypot(s.x - cx, s.y - cy) >= 66)) {
+              spots.push({ x: cx, y: cy });
+            }
+          }
+          e.praiseSpots = spots;
+          e.telegraphType = 'praise_lord';
+          e.telegraphTimer = windup;
+          this.addFloatingText(e.x, e.y - 52, 'PRAISE THE LORD!! ✝', '#ffe03d', 1.38);
+          this.addSpeechBubble(e.x, e.y - 54, pickRandom(ARMIN_PRAISE_QUOTES), false, 'armin');
+          this.audio.playPraiseChoir();
+        };
+
+        if (e.attackCooldown <= 0) {
+          const r = this.rng.next();
+          if (e.phase === 3) {
+            if (r < 0.42) {
+              schedulePraiseTheLord(7, 0.6);
+            } else if (r < 0.66) {
+              // Holy Golden-Rainbow 8-Way Light Cross!
+              e.telegraphType = 'andre_cross';
+              e.telegraphX = Math.max(TILE_SIZE + 28, Math.min(ROOM_WIDTH - TILE_SIZE - 28, this.player.x));
+              e.telegraphY = Math.max(TILE_SIZE + 28, Math.min(ROOM_HEIGHT - TILE_SIZE - 28, this.player.y));
+              e.telegraphTimer = 0.68;
+              this.addFloatingText(e.x, e.y - 40, 'HEILIGES LICHTKREUZ!!', '#ffe03d', 1.28);
+            } else if (r < 0.84) {
+              e.telegraphType = 'sweeping_laser';
+              e.sweepStartAngle = ang;
+              e.telegraphX = this.player.x;
+              e.telegraphY = this.player.y;
+              e.telegraphTimer = 0.52;
+              this.addFloatingText(e.x, e.y - 40, 'ERLEUCHTUNGS-STRAHL!!', '#ffe03d', 1.22);
+            } else {
+              e.telegraphType = 'shot';
+              e.telegraphTimer = 0.34;
+            }
+          } else if (e.phase === 2) {
+            if (r < 0.42) {
+              schedulePraiseTheLord(5, 0.64);
+            } else if (r < 0.66) {
+              e.telegraphType = 'sweeping_laser';
+              e.sweepStartAngle = ang;
+              e.telegraphX = this.player.x;
+              e.telegraphY = this.player.y;
+              e.telegraphTimer = 0.56;
+              this.addFloatingText(e.x, e.y - 40, 'ERLEUCHTUNGS-STRAHL!!', '#ffe03d', 1.2);
+            } else if (r < 0.84) {
+              e.telegraphType = 'shot';
+              e.telegraphTimer = 0.36;
+            } else {
+              // Astral Incense Teleport across the arena -> immediate Praise-the-Lord blessing!
+              this.spawnBurst(e.x, e.y, '#d8b4ff', 14, 120, 'smoke');
+              const tx = this.player.x > ROOM_WIDTH * 0.5 ? 108 : ROOM_WIDTH - 108;
+              const ty = this.player.y > ROOM_HEIGHT * 0.5 ? 128 : ROOM_HEIGHT - 128;
+              const safe = this.findSafeFloorPos(tx, ty, e.radius, true);
+              e.x = safe.x;
+              e.y = safe.y;
+              this.spawnBurst(e.x, e.y, '#ffe03d', 16, 130, 'spark');
+              this.audio.playPortalWarp();
+              schedulePraiseTheLord(4, 0.66);
+            }
+          } else {
+            if (r < 0.48) {
+              schedulePraiseTheLord(3, 0.68);
+            } else if (r < 0.8) {
+              e.telegraphType = 'shot';
+              e.telegraphTimer = 0.38;
+            } else {
+              e.telegraphType = 'nova_ring';
+              e.telegraphTimer = 0.56;
+              this.addFloatingText(e.x, e.y - 40, 'PEACE-AURA!! ☮', '#ffe03d', 1.18);
+            }
+          }
+          e.attackCooldown = e.phase === 3 ? 0.92 : e.phase === 2 ? 1.12 : 1.32;
+        }
+        break;
+      }
+
       case 'boss_andre': {
         // === FINAL BOSS ANDRE („GOTT-IMPERATOR DES [ZENSIERT] · FSK 99“) ===
         // Fast aggressive hover strafing that escalates per phase
@@ -4667,6 +4814,27 @@ export class GameEngine {
         const half = e.phase >= 2 ? 3 : 2;
         for (let i = -half; i <= half; i++) {
           this.spawnEnemyBullet(e.x, e.y, ang + i * 0.16, 202, 6, i === 0 ? '#ffe03d' : '#ff4757', { damage: 2 });
+        }
+      } else if (e.kind === 'boss_armin') {
+        // ARMIN Peace-Mandala Spiral: radiant golden-rainbow cosmic blessings!
+        const spin = this.time * 2.1;
+        const cols = ['#ffe03d', '#fff5b8', '#ff7be5', '#5cf2ff'];
+        const count = e.phase === 3 ? 16 : e.phase === 2 ? 12 : 10;
+        for (let i = 0; i < count; i++) {
+          const a = spin + (i * Math.PI * 2) / count;
+          this.spawnEnemyBullet(e.x, e.y, a, e.phase === 3 ? 164 : 148, 6, cols[i % cols.length], {
+            visualStyle: 'rainbow',
+            sineWave: e.phase >= 3,
+            damage: heavyBulletDmg,
+          });
+        }
+        if (e.phase >= 2) {
+          for (let k = -2; k <= 2; k++) {
+            this.spawnEnemyBullet(e.x, e.y, ang + k * 0.17, 188, 5.8, k === 0 ? '#ffe03d' : '#ff7be5', {
+              visualStyle: 'rainbow',
+              damage: heavyBulletDmg,
+            });
+          }
         }
       } else if (e.kind === 'boss_andre') {
         // ANDRE dual-cannon signature: Phase 1 (7-shot fan + 10-arm spiral), Phase 2 (7-shot + 12-arm), Phase 3 (16-arm counter-rotating golden-rainbow bullet-hell!)
@@ -5023,9 +5191,12 @@ export class GameEngine {
       // v5.0 Boss Sweeping Laser: 5 staggered angled beams spanning ±0.55 rad around sweepStartAngle!
       const centerAng = e.sweepStartAngle ?? ang;
       const isAndre = e.kind === 'boss_andre';
+      const isArmin = e.kind === 'boss_armin';
       const sweepCols = isAndre
         ? ['#ff2e63', '#ffe03d', '#ff47d1', '#3ad7f2', '#ff2e63']
-        : ['#ff3d4d', '#ff8a33', '#ffe03d', '#ff8a33', '#ff3d4d'];
+        : isArmin
+          ? ['#ffe03d', '#fff5a6', '#ff7be5', '#5cf2ff', '#ffe03d']
+          : ['#ff3d4d', '#ff8a33', '#ffe03d', '#ff8a33', '#ff3d4d'];
       const len = 500;
       let hitPlayer = false;
       for (let i = 0; i < 5; i++) {
@@ -5090,9 +5261,10 @@ export class GameEngine {
         e.comboStep = 0;
       }
     } else if (t === 'andre_cross') {
-      // 8-Way Star-Laser (+ AND × Diagonals!) — Andre follows immediately with a Blitz-Dash!
+      // 8-Way Star-Laser (+ AND × Diagonals!) — Andre follows immediately with a Blitz-Dash; Armin fires Holy Light Cross!
       const gx = e.telegraphX ?? ROOM_WIDTH * 0.5;
       const gy = e.telegraphY ?? ROOM_HEIGHT * 0.5;
+      const isArmin = e.kind === 'boss_armin';
       const lines: Array<[number, number, number, number]> = [
         [TILE_SIZE, gy, ROOM_WIDTH - TILE_SIZE, gy],
         [gx, TILE_SIZE, gx, ROOM_HEIGHT - TILE_SIZE],
@@ -5106,7 +5278,7 @@ export class GameEngine {
           y1,
           x2,
           y2,
-          color: li < 2 ? '#ff2e63' : '#ffe03d',
+          color: isArmin ? (li < 2 ? '#ffe03d' : '#ff7be5') : li < 2 ? '#ff2e63' : '#ffe03d',
           width: 13,
           ttl: 0.32,
           maxTtl: 0.32,
@@ -5127,6 +5299,49 @@ export class GameEngine {
         e.telegraphY = lead.y;
         e.telegraphTimer = 0.34;
       }
+    } else if (t === 'praise_lord') {
+      // === ARMIN'S SIGNATURE „PRAISE THE LORD!!“ HEAVENLY SKY-PILLAR STRIKES ===
+      const spots = e.praiseSpots ?? [];
+      e.praiseBeamTimer = 0.44;
+      const orbCount = e.phase >= 2 ? 6 : 4;
+      const orbCols = ['#ffe03d', '#fff4b0', '#ff7be5', '#5cf2ff'];
+      let hitPlayer = false;
+      for (let si = 0; si < spots.length; si++) {
+        const spot = spots[si];
+        // Pillar impact damage (exact visual radius 34px + generous player inner overlap)
+        if (!hitPlayer && Math.hypot(this.player.x - spot.x, this.player.y - spot.y) <= 34 + this.player.radius * 0.45) {
+          hitPlayer = true;
+        }
+        // Radiating golden-rainbow blessing orbs bursting out from each heavenly pillar!
+        const offset = (si * Math.PI) / 4 + this.time * 0.6;
+        for (let k = 0; k < orbCount; k++) {
+          const a = offset + (k * Math.PI * 2) / orbCount;
+          this.spawnEnemyBullet(spot.x, spot.y, a, e.phase === 3 ? 148 : 132, 5.6, orbCols[(si + k) % orbCols.length], {
+            visualStyle: 'rainbow',
+            damage: heavyBulletDmg,
+          });
+        }
+        this.particles.push({
+          x: spot.x,
+          y: spot.y,
+          vx: 0,
+          vy: 0,
+          size: 16,
+          color: '#ffe03d',
+          shape: 'ring',
+          ttl: 0.36,
+          maxTtl: 0.36,
+        });
+        this.spawnBurst(spot.x, spot.y, '#ffe03d', 10, 145, 'spark');
+        this.spawnBurst(spot.x, spot.y, '#ff7be5', 5, 110, 'spark');
+        this.addDecal(spot.x, spot.y, 20, '#ffe03d', 'scorch', 0.24);
+      }
+      if (hitPlayer) {
+        this.damagePlayer(heavyBulletDmg, 'ARMIN (PRAISE THE LORD)');
+      }
+      this.whiteFlashTimer = Math.max(this.whiteFlashTimer, 0.14);
+      this.triggerShake(0.26, 7.2);
+      this.audio.playPraiseChoir();
     } else if (t === 'portal') {
       // Telegraphed 4-wall portals fire high-contrast MAGENTA/CRIMSON volleys (5 bolts/portal for Andre, 3 for Bureaucrat/Hydra)!
       const spots = e.portalSpots ?? [];
@@ -5934,22 +6149,32 @@ export class GameEngine {
       e.burrowed = false;
       e.telegraphTimer = 0;
       e.slamSweepTimer = 0;
+      e.praiseBeamTimer = 0;
+      e.praiseSpots = undefined;
       e.z = 0;
       e.vz = 0;
 
       const isAndre = e.kind === 'boss_andre';
+      const isArmin = e.kind === 'boss_armin';
       this.eldenBannerKind = isAndre ? 'andre_win' : 'boss_win';
-      this.eldenBannerText = isAndre ? 'GOTT-IMPERATOR ANDRE GESTÜRZT!' : 'GROSSER GEGNER ERLEGT';
+      this.eldenBannerText = isAndre
+        ? 'GOTT-IMPERATOR ANDRE GESTÜRZT!'
+        : isArmin
+          ? 'ARMIN ERLEUCHTET! ☮'
+          : 'GROSSER GEGNER ERLEGT';
       this.eldenBannerSub =
         def.title ?? (e.kind === 'boss_glibber_half' ? ENEMY_DEFS.boss_glibber.title : undefined) ?? def.name;
       this.eldenBannerTimer = 2.8;
       this.zoomPunch = 0.06;
       this.score += Math.round((isAndre ? 1500 : 600 * this.floor.dimension) * scoreMult);
       this.checkRivalBeaten();
-      this.dyingBoss = { entity: e, timer: isAndre ? 2.0 : 1.35, nextPop: isAndre ? 0.08 : 0.05 };
+      this.dyingBoss = { entity: e, timer: isAndre ? 2.0 : isArmin ? 1.55 : 1.35, nextPop: isAndre ? 0.08 : 0.05 };
       if (isAndre) {
         this.addSpeechBubble(e.x, e.y - 36, 'NEIIIIN!! MEINE ZEITLINIE!!', false, 'andre');
         this.audio.playAndreRoar();
+      } else if (isArmin) {
+        this.addSpeechBubble(e.x, e.y - 40, pickRandom(ARMIN_DEATH_QUOTES), false, 'armin');
+        this.audio.playPraiseChoir();
       }
       this.audio.setMusicContext('off');
       this.handlePossibleUnlocks();
@@ -8172,12 +8397,21 @@ export class GameEngine {
         this.tookDamageInBossRoom = false;
         const bKind = this.floor.bossKind;
         const isAndre = bKind === 'boss_andre';
-        const bName = isAndre ? 'ANDRE — DER ABSOLUTE ENDBOSS' : ENEMY_DEFS[bKind].name;
-        this.bossIntroTimer = isAndre ? 1.75 : 1.3;
+        const isArmin = bKind === 'boss_armin';
+        const bName = isAndre
+          ? 'ANDRE — DER ABSOLUTE ENDBOSS'
+          : isArmin
+            ? 'ARMIN — DER HIPPIE-PREDIGER'
+            : ENEMY_DEFS[bKind].name;
+        this.bossIntroTimer = isAndre ? 1.75 : isArmin ? 1.6 : 1.3;
         if (isAndre) {
           this.audio.playAndreRoar();
           this.triggerShake(0.45, 9);
           this.addSpeechBubble(ROOM_WIDTH * 0.5, 145, pickRandom(ANDRE_PHASE1_QUOTES), false, 'andre');
+        } else if (isArmin) {
+          this.audio.playPraiseChoir();
+          this.triggerShake(0.32, 6.5);
+          this.addSpeechBubble(ROOM_WIDTH * 0.5, 145, pickRandom(ARMIN_INTRO_QUOTES), false, 'armin');
         } else {
           this.audio.playBossIntro();
         }

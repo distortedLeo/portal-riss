@@ -266,6 +266,7 @@ export type EnemyKind =
   | 'boss_worm_king'
   | 'boss_bureaucrat'
   | 'boss_hydra'
+  | 'boss_armin'
   | 'boss_andre';
 
 export interface EnemyDef {
@@ -396,10 +397,13 @@ export interface EnemyEntity {
     | 'andre_slam'
     | 'vomit_fan'
     | 'nova_ring'
-    | 'sweeping_laser';
+    | 'sweeping_laser'
+    | 'praise_lord';
   telegraphX?: number;
   telegraphY?: number;
   portalSpots?: Array<{ x: number; y: number }>;
+  praiseSpots?: Array<{ x: number; y: number }>; // Armin PRAISE THE LORD sky-pillar strike targets!
+  praiseBeamTimer?: number; // active golden-rainbow sky-pillar beam explosion duration
   burrowed?: boolean;
   dyingFuse?: number; // for fair boom_blob 0.65s fuse before exploding!
   phase: number;
@@ -559,7 +563,7 @@ export interface SpeechBubbleWorld {
   ttl: number;
   maxTtl: number;
   followPlayer?: boolean;
-  speaker?: 'vex' | 'blorg' | 'enemy' | 'andre';
+  speaker?: 'vex' | 'blorg' | 'enemy' | 'andre' | 'armin';
 }
 
 export interface HelperMinion {

@@ -566,6 +566,38 @@ export function enemyPortraitSvg(kind: EnemyKind, size = 34): string {
       <path d="M11 25.5q7 2.2 14 0" fill="none" stroke="#ff9cb3" stroke-width="1.5" stroke-linecap="round"/>
     </svg>`;
   }
+  if (kind === 'boss_armin') {
+    return `<svg ${s}>
+      <circle cx="18" cy="17" r="15.5" fill="none" stroke="#ffe03d" stroke-width="1.6" stroke-dasharray="3.2 2.2"/>
+      <polygon points="18,0.8 19.8,7.4 25.5,2.8 24.4,9.6 31.8,7.8 28,14 35,16 28.5,19.2 33.4,24.8 26.2,24.4 27,31.2 18,26 9,31.2 9.8,24.4 2.6,24.8 7.5,19.2 1,16 8,14 4.2,7.8 11.6,9.6 10.5,2.8 16.2,7.4" fill="#ffe03d" opacity="0.34"/>
+      <path d="M5.5 29.5C4.4 17 11.2 5.4 18 2.4c6.8 3 13.6 14.6 12.5 27.1z" fill="#f1ecdf" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M23.8 8.2c3.2 5.6 5.2 13 4.8 20.5" fill="none" stroke="#333a3e" stroke-width="2.1" stroke-dasharray="2.6 1.5" stroke-linecap="round"/>
+      <path d="M9.6 26.8C9 17.8 13.2 9.5 18 7.4c4.8 2.1 9 10.4 8.4 19.4z" fill="#231d1b" stroke="${INK}" stroke-width="1.5"/>
+      <ellipse cx="18" cy="18.2" rx="7.6" ry="8.4" fill="#161313"/>
+      <ellipse cx="18" cy="19.3" rx="6.6" ry="7.6" fill="#c99677" stroke="${INK}" stroke-width="1.45"/>
+      <path d="M11.6 15.6c1-4.2 4.6-5.1 6.7-5 2.4.1 5 1.1 5.9 5-2.5-2.6-6.9-2.8-12.6 0z" fill="#161313"/>
+      <path d="M11.8 17.5q-.8 3.2-.2 6.2M24.2 17.8q.6 2.8.1 5.6" fill="none" stroke="#1b1514" stroke-width="1.15" stroke-linecap="round"/>
+      <path d="M12.7 15.8q2.2-.9 4.2-.1M19.1 15.7q2-.8 4.2.1" fill="none" stroke="#141111" stroke-width="1.45" stroke-linecap="round"/>
+      <ellipse cx="15" cy="18.7" rx="1.95" ry="1.3" fill="#f8f2ea" stroke="${INK}" stroke-width="0.78"/>
+      <ellipse cx="21" cy="18.7" rx="1.95" ry="1.3" fill="#f8f2ea" stroke="${INK}" stroke-width="0.78"/>
+      <circle cx="15.1" cy="18.9" r="0.92" fill="#261812"/>
+      <circle cx="21.1" cy="18.9" r="0.92" fill="#261812"/>
+      <circle cx="14.7" cy="18.5" r="0.32" fill="#ffffff"/>
+      <circle cx="20.7" cy="18.5" r="0.32" fill="#ffffff"/>
+      <path d="M13 18.2c.6-.8 3.4-.8 4 0z" fill="#c28d6f"/>
+      <path d="M19 18.2c.6-.8 3.4-.8 4 0z" fill="#c28d6f"/>
+      <path d="M13 18.2q2-.6 4 0M19 18.2q2-.6 4 0" fill="none" stroke="#141111" stroke-width="0.95" stroke-linecap="round"/>
+      <path d="M17.2 21.1q.8.7 1.6 0" fill="none" stroke="#996449" stroke-width="0.95" stroke-linecap="round"/>
+      <path d="M19.5 20.1a0.95 0.95 0 1 1-.55 1.55" fill="none" stroke="${INK}" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M19.5 20.1a0.95 0.95 0 1 1-.55 1.55" fill="none" stroke="#edf8ff" stroke-width="0.68" stroke-linecap="round"/>
+      <ellipse cx="18" cy="23.8" rx="1.95" ry="0.9" fill="#a6655a" stroke="${INK}" stroke-width="0.65"/>
+      <path d="M13.6 25.3c.2-3.3 3.4-3.2 4.4-3.2s4.2-.1 4.4 3.2c-.9.4-1.3-.5-1.6-1.15-.6-1.05-1.9-1.05-2.8-1.05s-2.2 0-2.8 1.05c-.3.65-.7 1.55-1.6 1.15z" fill="#151212"/>
+      <polygon points="16.7,24.9 19.3,24.9 18,26.9" fill="#151212"/>
+      <path d="M3.2 28.4c5.5-2.6 10.6-1.8 14.8.4 4.2 2.2 9.4 1.6 14.8-1.4L34 34.4H2z" fill="#ede7d7" stroke="${INK}" stroke-width="1.9" stroke-linejoin="round"/>
+      <path d="M4.5 32.8q12.5-1.4 27.2-5.4" fill="none" stroke="#333a3e" stroke-width="2.1" stroke-dasharray="2.6 1.6" stroke-linecap="round"/>
+      <path d="M12 34.2q10-1.1 20.5-3.8" fill="none" stroke="#333a3e" stroke-width="1.5" stroke-dasharray="2.2 1.5" stroke-linecap="round"/>
+    </svg>`;
+  }
   if (kind === 'boss_andre') {
     return `<svg ${s}>
       <polygon points="18,1 21,6.5 27,3.2 26.8,9.4 33,9.6 30,15 35,18 30,21 33,26.4 26.8,26.6 27,32.8 21,29.5 18,35 15,29.5 9,32.8 9.2,26.6 3,26.4 6,21 1,18 6,15 3,9.6 9.2,9.4 9,3.2 15,6.5" fill="#d9164d" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>

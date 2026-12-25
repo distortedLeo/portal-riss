@@ -153,6 +153,7 @@ export class CartoonRenderer {
         this.drawPlayer(ctx, game, game.player);
         this.drawOrbitalsAndDrones(ctx, game, game.player);
         this.drawBeams(ctx, game);
+        this.drawArminPraisePillars(ctx, game);
         this.drawProjectiles(ctx, game);
         this.drawParticles(ctx, game);
         this.drawFloatingTexts(ctx, game);
@@ -4883,6 +4884,80 @@ export class CartoonRenderer {
         ctx.lineTo(e.x + Math.cos(endA) * len, e.y + Math.sin(endA) * len);
         ctx.stroke();
         ctx.setLineDash([]);
+      } else if (e.telegraphType === 'praise_lord' && e.praiseSpots && e.praiseSpots.length > 0) {
+        const pulse = 0.5 + 0.5 * Math.sin(game.time * 24);
+        const hue = (game.time * 240) % 360;
+        const progress = Math.max(0, Math.min(1, 1 - e.telegraphTimer / 0.68));
+        const strikeR = 34;
+
+        for (let i = 0; i < e.praiseSpots.length; i++) {
+          const spot = e.praiseSpots[i];
+          const sHue = (hue + i * 54) % 360;
+
+          // Shimmering translucent sky-beam shaft descending from the heavens!
+          const shaftW = Math.max(8, 12 + progress * 22);
+          const shaftGrad = ctx.createLinearGradient(spot.x - shaftW, 0, spot.x + shaftW, 0);
+          shaftGrad.addColorStop(0, 'rgba(255, 224, 61, 0)');
+          shaftGrad.addColorStop(0.5, `rgba(255, 240, 148, ${clampAlpha(0.16 + progress * 0.28)})`);
+          shaftGrad.addColorStop(1, 'rgba(255, 224, 61, 0)');
+          ctx.fillStyle = shaftGrad;
+          ctx.fillRect(spot.x - shaftW, 0, shaftW * 2, spot.y);
+
+          // Glowing golden-rainbow target zone circle
+          const zoneGrad = ctx.createRadialGradient(spot.x, spot.y, 4, spot.x, spot.y, strikeR);
+          zoneGrad.addColorStop(0, `rgba(255, 252, 200, ${clampAlpha(0.32 + pulse * 0.16)})`);
+          zoneGrad.addColorStop(0.65, `hsla(${sHue}, 95%, 62%, ${clampAlpha(0.24 + progress * 0.18)})`);
+          zoneGrad.addColorStop(1, 'rgba(255, 224, 61, 0.08)');
+          ctx.fillStyle = zoneGrad;
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, strikeR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Outer sacred dashed circle
+          ctx.strokeStyle = i % 2 === 0 ? '#ffe03d' : `hsl(${sHue}, 98%, 68%)`;
+          ctx.lineWidth = 2.6;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, strikeR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Closing Elden-Parry timing ring (shrinks to center right before sky slam!)
+          const innerR = Math.max(2, strikeR * (1 - progress * 0.85));
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, innerR, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Sacred Golden Cross inside the strike zone
+          ctx.strokeStyle = '#fff5b5';
+          ctx.lineWidth = 2.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(spot.x, spot.y - 11);
+          ctx.lineTo(spot.x, spot.y + 11);
+          ctx.moveTo(spot.x - 8, spot.y - 3);
+          ctx.lineTo(spot.x + 8, spot.y - 3);
+          ctx.stroke();
+        }
+
+        // Bold floating golden preacher stamp above Armin
+        const badgeY = Math.max(TILE_SIZE + 14, e.y - 62);
+        ctx.font = '800 10.5px "Chakra Petch", "Fredoka", sans-serif';
+        const stamp = '✝ PRAISE THE LORD!! ✝';
+        const sw = ctx.measureText(stamp).width + 16;
+        ctx.fillStyle = 'rgba(34, 22, 6, 0.92)';
+        ctx.strokeStyle = '#ffe03d';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.roundRect(e.x - sw * 0.5, badgeY - 10, sw, 20, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff3b0';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(stamp, e.x, badgeY + 0.5);
       }
       ctx.restore();
     }
@@ -5777,6 +5852,59 @@ export class CartoonRenderer {
     }
   }
 
+  private drawArminPraisePillars(ctx: CanvasRenderingContext2D, game: GameEngine): void {
+    const hue = (game.time * 280) % 360;
+    for (const e of game.room.enemies) {
+      if (e.kind !== 'boss_armin') continue;
+      const t = e.praiseBeamTimer ?? 0;
+      if (t <= 0 || !e.praiseSpots || e.praiseSpots.length === 0) continue;
+      const ratio = Math.max(0, Math.min(1, t / 0.44));
+      const alpha = clampAlpha(Math.min(1, ratio * 1.45));
+
+      ctx.save();
+      for (let i = 0; i < e.praiseSpots.length; i++) {
+        const spot = e.praiseSpots[i];
+        const sHue = (hue + i * 52) % 360;
+        const beamHalf = Math.max(6, 26 * (0.45 + 0.55 * ratio));
+
+        // 1. Prismatic Rainbow-Gold Outer Sky Pillar descending from the heavens (y = 0 -> spot.y)
+        const outerGrad = ctx.createLinearGradient(spot.x - beamHalf * 1.6, 0, spot.x + beamHalf * 1.6, 0);
+        outerGrad.addColorStop(0, 'rgba(255, 224, 61, 0)');
+        outerGrad.addColorStop(0.25, `hsla(${sHue}, 98%, 64%, ${clampAlpha(0.55 * alpha)})`);
+        outerGrad.addColorStop(0.5, `rgba(255, 252, 220, ${clampAlpha(0.95 * alpha)})`);
+        outerGrad.addColorStop(0.75, `hsla(${(sHue + 120) % 360}, 98%, 64%, ${clampAlpha(0.55 * alpha)})`);
+        outerGrad.addColorStop(1, 'rgba(255, 224, 61, 0)');
+        ctx.fillStyle = outerGrad;
+        ctx.fillRect(spot.x - beamHalf * 1.6, 0, beamHalf * 3.2, spot.y + 8);
+
+        // 2. Blazing Pure White-Gold Core Beam
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = '#fffce0';
+        ctx.fillRect(spot.x - beamHalf * 0.44, 0, beamHalf * 0.88, spot.y + 4);
+
+        // 3. Expanding Ground Impact Shockwave Rings & Golden Glow Pool
+        const impR = Math.max(4, 34 + (1 - ratio) * 20);
+        ctx.fillStyle = `rgba(255, 232, 110, ${clampAlpha(0.45 * alpha)})`;
+        ctx.beginPath();
+        ctx.ellipse(spot.x, spot.y, impR * 0.95, impR * 0.62, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#ffe03d';
+        ctx.lineWidth = Math.max(1.2, 3.6 * ratio);
+        ctx.beginPath();
+        ctx.arc(spot.x, spot.y, impR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(1, 2.0 * ratio);
+        ctx.beginPath();
+        ctx.arc(spot.x, spot.y, Math.max(2, impR * 0.64), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   private drawBombs(ctx: CanvasRenderingContext2D, game: GameEngine): void {
     for (const b of game.bombs) {
       const ratio = Math.max(0, Math.min(1, b.fuse / Math.max(0.01, b.maxFuse)));
@@ -6148,23 +6276,27 @@ export class CartoonRenderer {
       const alpha = Math.max(0, Math.min(1, sb.ttl < 0.25 ? sb.ttl / 0.25 : 0.96));
       const speaker = sb.speaker ?? 'vex';
       const isAndre = speaker === 'andre';
+      const isArmin = speaker === 'armin';
       const isBlorg = speaker === 'blorg';
       const isEnemy = speaker === 'enemy';
 
       const fillCol = isAndre
         ? '#360a1c'
-        : isBlorg
-          ? '#d6fbff'
-          : isEnemy
-            ? '#ffe6d6'
-            : '#f6f3e3';
-      const borderCol = isAndre ? '#ffe03d' : INK;
-      const innerAccent = isBlorg ? '#18b7d4' : isEnemy ? '#ff4d5a' : null;
-      const textCol = isAndre ? '#ffe03d' : INK;
+        : isArmin
+          ? '#fff6d6'
+          : isBlorg
+            ? '#d6fbff'
+            : isEnemy
+              ? '#ffe6d6'
+              : '#f6f3e3';
+      const borderCol = isAndre || isArmin ? '#ffe03d' : INK;
+      const innerAccent = isArmin ? '#d98c00' : isBlorg ? '#18b7d4' : isEnemy ? '#ff4d5a' : null;
+      const textCol = isAndre ? '#ffe03d' : isArmin ? '#261700' : INK;
 
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = isAndre ? '800 10.5px "Chakra Petch", "Fredoka", sans-serif' : '700 10px "Fredoka", sans-serif';
+      ctx.font =
+        isAndre || isArmin ? '800 10.5px "Chakra Petch", "Fredoka", sans-serif' : '700 10px "Fredoka", sans-serif';
       const lines = this.wrapSpeechBubbleLines(ctx, sb.text, maxLineWidth);
       let widest = 0;
       for (const line of lines) {
@@ -6180,8 +6312,8 @@ export class CartoonRenderer {
       const tailX = Math.max(left + 13, Math.min(left + w - 13, sb.x));
       const tailTipX = Math.max(left + 9, Math.min(left + w - 9, sb.x));
 
-      // Outer dark ink halo behind Andre's gold-bordered bubble for ultra readability
-      if (isAndre) {
+      // Outer dark ink halo behind Andre's / Armin's gold-bordered bubble for ultra readability
+      if (isAndre || isArmin) {
         ctx.strokeStyle = INK;
         ctx.lineWidth = 5.2;
         ctx.lineJoin = 'round';

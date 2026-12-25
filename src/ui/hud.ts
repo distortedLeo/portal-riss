@@ -323,13 +323,19 @@ export class HudController {
 
   showBossIntro(name: string, kind: EnemyKind): void {
     const isAndre = kind === 'boss_andre';
+    const isArmin = kind === 'boss_armin';
     const epithet = ENEMY_DEFS[kind]?.title?.trim() ?? '';
     this.bossIntro.classList.toggle('andre-boss', isAndre);
-    this.bossIntroTag.textContent = isAndre ? 'DER ABSOLUTE ENDBOSS' : 'DIMENSIONS-ANOMALIE';
+    this.bossIntro.classList.toggle('armin-boss', isArmin);
+    this.bossIntroTag.textContent = isAndre
+      ? 'DER ABSOLUTE ENDBOSS'
+      : isArmin
+        ? 'KOSMISCHER PREDIGER'
+        : 'DIMENSIONS-ANOMALIE';
     this.bossIntroName.textContent = name;
     this.bossIntroTitle.textContent = epithet;
     this.bossIntroTitle.classList.toggle('hidden', !epithet);
-    this.bossIntroArt.innerHTML = enemyPortraitSvg(kind, isAndre ? 104 : 88);
+    this.bossIntroArt.innerHTML = enemyPortraitSvg(kind, isAndre || isArmin ? 104 : 88);
     this.bossIntro.classList.remove('hidden');
   }
 
@@ -535,8 +541,10 @@ export class HudController {
       const lead = bosses[0];
       const leadDef = ENEMY_DEFS[lead.kind];
       const isAndre = lead.kind === 'boss_andre';
+      const isArmin = lead.kind === 'boss_armin';
       this.bossBar.classList.remove('hidden');
       this.bossBar.classList.toggle('andre-boss', isAndre);
+      this.bossBar.classList.toggle('armin-boss', isArmin);
       this.bossName.textContent = game.room.bossName ?? leadDef.name;
       const epithet = leadDef.title?.trim() ?? '';
       this.bossTitle.textContent = epithet;
@@ -547,7 +555,7 @@ export class HudController {
     } else {
       if (!this.bossBar.classList.contains('hidden')) {
         this.bossBar.classList.add('hidden');
-        this.bossBar.classList.remove('andre-boss');
+        this.bossBar.classList.remove('andre-boss', 'armin-boss');
         this.bossTitle.classList.add('hidden');
         this.bossFill.style.width = '100%';
         this.bossLag.style.width = '100%';
